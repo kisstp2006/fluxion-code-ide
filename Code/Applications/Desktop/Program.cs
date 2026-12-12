@@ -20,16 +20,48 @@ internal static class Program
         var fontPath = FindMonospaceFont();
         using var font = new FontFace(File.ReadAllBytes(fontPath));
 
-        var documentPath = args.Length > 0 ? args[0] : GetWelcomeDocumentPath();
+        var (documentPath, workspaceRoot) = ResolveStartup(args);
         var document = EditorDocument.Open(documentPath);
         window.Title = $"Fluxion Code — {Path.GetFileName(document.Path)}";
 
-        var themePath = Path.Combine(AppContext.BaseDirectory, "Data", "Base", "Themes", "Dark.theme");
-        using var editor = new EditorView(graphics, font, document, themePath);
-        var workbench = new WorkbenchShell(context, window, graphics, editor);
+        var themeDirectory = Path.Combine(AppContext.BaseDirectory, "Data", "Base", "Themes");
+        var darkThemePath = Path.Combine(themeDirectory, "Dark.theme");
+        var lightThemePath = Path.Combine(themeDirectory, "Light.theme");
+        using var editor = new EditorView(graphics, font, document, darkThemePath);
+        using var workbench = new WorkbenchShell(context, window, graphics, editor, workspaceRoot,
+            File.ReadAllText(darkThemePath), File.ReadAllText(lightThemePath));
         workbench.Run();
         return 0;
     }
+
+    private static (string DocumentPath, string WorkspaceRoot) ResolveStartup(string[] args)
+    {
+        if (args.Length == 0)
+        {
+            var welcome = GetWelcomeDocumentPath();
+            return (welcome, Path.GetDirectoryName(welcome)!);
+        }
+
+        var target = Path.GetFullPath(args[0]);
+        if (Directory.Exists(target))
+        {
+            var firstSource = FindSourceFile(target);
+            return (firstSource ?? GetWelcomeDocumentPath(), target);
+        }
+
+        if (!File.Exists(target)) throw new FileNotFoundException("The requested file or workspace could not be found.", target);
+        var root = Path.GetDirectoryName(target)!;
+        if (Path.GetExtension(target).Equals(".cs", StringComparison.OrdinalIgnoreCase) ||
+            Path.GetExtension(target).Equals(".csx", StringComparison.OrdinalIgnoreCase))
+            return (target, root);
+
+        return (FindSourceFile(root) ?? GetWelcomeDocumentPath(), root);
+    }
+
+    private static string? FindSourceFile(string directory) => Directory
+        .EnumerateFiles(directory, "*.cs", SearchOption.TopDirectoryOnly)
+        .Order(StringComparer.OrdinalIgnoreCase)
+        .FirstOrDefault();
 
     private static string FindMonospaceFont()
     {

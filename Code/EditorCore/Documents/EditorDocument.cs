@@ -29,7 +29,7 @@ public sealed class EditorDocument
     public string Text => _buffer.Text;
     public EditorBuffer Buffer => _buffer;
     public int LineCount => _lines.Count;
-    public bool IsModified => _revision != _savedRevision;
+    public bool IsModified => Interlocked.Read(ref _revision) != Interlocked.Read(ref _savedRevision);
 
     public static EditorDocument Open(string path)
     {
@@ -48,7 +48,7 @@ public sealed class EditorDocument
         var previous = Text;
         _lines.Update(previous, normalized);
         _buffer.SynchronizeText(normalized);
-        _revision++;
+        Interlocked.Increment(ref _revision);
         return true;
     }
 
@@ -67,23 +67,45 @@ public sealed class EditorDocument
 
     public void Save()
     {
-        var directory = System.IO.Path.GetDirectoryName(Path)!;
-        var fileName = System.IO.Path.GetFileName(Path);
+        var snapshot = CaptureSaveSnapshot();
+        SaveSnapshot(snapshot, CancellationToken.None);
+        Interlocked.Exchange(ref _savedRevision, snapshot.Revision);
+    }
+
+    public Task SaveAsync(CancellationToken cancellationToken = default)
+    {
+        var snapshot = CaptureSaveSnapshot();
+        return Task.Run(() =>
+        {
+            SaveSnapshot(snapshot, cancellationToken);
+            Interlocked.Exchange(ref _savedRevision, snapshot.Revision);
+        }, cancellationToken);
+    }
+
+    private SaveSnapshotData CaptureSaveSnapshot() => new(Path, Text, _encoding, _hasByteOrderMark, _lineEnding,
+        Interlocked.Read(ref _revision));
+
+    private static void SaveSnapshot(SaveSnapshotData snapshot, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var directory = System.IO.Path.GetDirectoryName(snapshot.Path)!;
+        var fileName = System.IO.Path.GetFileName(snapshot.Path);
         var temporaryPath = System.IO.Path.Combine(directory, $".{fileName}.{Guid.NewGuid():N}.tmp");
-        var text = _lineEnding == "\n" ? Text : Text.Replace("\n", _lineEnding, StringComparison.Ordinal);
-        var contents = _encoding.GetBytes(text);
+        var text = snapshot.LineEnding == "\n" ? snapshot.Text : snapshot.Text.Replace("\n", snapshot.LineEnding, StringComparison.Ordinal);
+        var contents = snapshot.Encoding.GetBytes(text);
 
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                if (_hasByteOrderMark) stream.Write(_encoding.GetPreamble());
+                if (snapshot.HasByteOrderMark) stream.Write(snapshot.Encoding.GetPreamble());
                 stream.Write(contents);
                 stream.Flush(flushToDisk: true);
             }
 
-            File.Move(temporaryPath, Path, overwrite: true);
-            _savedRevision = _revision;
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporaryPath, snapshot.Path, overwrite: true);
         }
         catch
         {
@@ -91,6 +113,9 @@ public sealed class EditorDocument
             throw;
         }
     }
+
+    private readonly record struct SaveSnapshotData(string Path, string Text, Encoding Encoding, bool HasByteOrderMark,
+        string LineEnding, long Revision);
 
     private static (Encoding Encoding, int PreambleLength) DetectEncoding(ReadOnlySpan<byte> bytes)
     {

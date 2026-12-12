@@ -11,6 +11,7 @@ var checks = new List<(string Name, Action Run)>
     ("undo memory and entry limits are enforced", BoundedHistory),
     ("document save preserves UTF-8 BOM and CRLF", SaveRoundTrip),
     ("line and column mapping uses UTF-16 offsets", PositionMapping),
+    ("Tab indentation advances and removes to named stops", IndentationStops),
 };
 
 foreach (var (name, run) in checks)
@@ -140,6 +141,17 @@ static void PositionMapping()
     {
         File.Delete(path);
     }
+}
+
+static void IndentationStops()
+{
+    Equal(4, EditorIndentation.SpacesToNextStop(0, 4));
+    Equal(1, EditorIndentation.SpacesToNextStop(3, 4));
+    Equal(4, EditorIndentation.SpacesToNextStop(4, 4));
+    Equal(3, EditorIndentation.SpacesToNextStop(5, 4));
+    Equal(4, EditorIndentation.LeadingCharactersToRemove("        "u8, 4));
+    Equal(1, EditorIndentation.LeadingCharactersToRemove("\t  "u8, 4));
+    Equal(0, EditorIndentation.LeadingCharactersToRemove("text"u8, 4));
 }
 
 static void True(bool value)

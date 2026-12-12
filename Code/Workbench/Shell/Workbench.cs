@@ -1,7 +1,10 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.RendererCore.EditorView;
+using Fluxion.Code.Workbench.Output;
+using Fluxion.Code.Workbench.ProjectExplorer;
 using Fluxion.Core.Graphics;
 using Fluxion.Platform;
 using Fluxion.RendererCore.UI;
@@ -10,68 +13,990 @@ using PlatformDialogOptions = Fluxion.Platform.DialogOptions;
 
 namespace Fluxion.Code.Workbench.Shell;
 
-public sealed class Workbench(Context context, Window window, GraphicsDevice graphics, EditorView editor)
+public sealed record WorkbenchOptions
 {
-    private readonly byte[] _typed = new byte[sizeof(int)];
+    public float DefaultExplorerWidth { get; init; } = 280;
+    public float MinimumExplorerWidth { get; init; } = 190;
+    public float MinimumEditorWidth { get; init; } = 360;
+    public float DefaultBottomPanelHeight { get; init; } = 210;
+    public float MinimumEditorPanelHeight { get; init; } = 150;
+    public float MinimumBottomPanelHeight { get; init; } = 110;
+    public float InitialEditorPanelRatio { get; init; } = 0.68f;
+    public float QuickOpenWidth { get; init; } = 640;
+    public float QuickOpenHeight { get; init; } = 520;
+    public float QuickOpenHeightRatio { get; init; } = 0.72f;
+    public float CommandPaletteWidth { get; init; } = 560;
+    public float CommandPaletteMaximumHeight { get; init; } = 540;
+    public float SearchMinimumWidth { get; init; } = 220;
+    public int IndentationWidth { get; init; } = 4;
+    public ushort MinimumFontSize { get; init; } = 10;
+    public ushort MaximumFontSize { get; init; } = 28;
+    public WorkspaceSearchOptions FileSearch { get; init; } = new();
+}
+
+public sealed class Workbench : IDisposable
+{
+    private static readonly byte[] QuickOpenId = "quick-open"u8.ToArray();
+    private static readonly byte[] CommandSearchId = "command-search"u8.ToArray();
+    private static readonly byte[] ExplorerId = "explorer"u8.ToArray();
+    private static readonly byte[] ProblemsId = "problems"u8.ToArray();
+    private static readonly byte[] OutputId = "output"u8.ToArray();
+    private static readonly byte[] CloseTabTip = "Close tab"u8.ToArray();
+    private static readonly PaletteItem[] PaletteItems =
+    [
+        new("command-open-file"u8.ToArray(), "Open File…  Ctrl+O"u8.ToArray(), "open file", PaletteCommand.OpenFile),
+        new("command-open-folder"u8.ToArray(), "Open Folder…  Ctrl+Shift+O"u8.ToArray(), "open folder workspace", PaletteCommand.OpenFolder),
+        new("command-save-all"u8.ToArray(), "Save All  Ctrl+Shift+S"u8.ToArray(), "save all", PaletteCommand.SaveAll),
+        new("command-toggle-explorer"u8.ToArray(), "Toggle Explorer  Ctrl+B"u8.ToArray(), "toggle explorer project tree", PaletteCommand.ToggleExplorer),
+        new("command-toggle-problems"u8.ToArray(), "Show Problems"u8.ToArray(), "problems diagnostics", PaletteCommand.ShowProblems),
+        new("command-show-output"u8.ToArray(), "Show Output"u8.ToArray(), "output log", PaletteCommand.ShowOutput),
+        new("command-toggle-theme"u8.ToArray(), "Toggle Theme"u8.ToArray(), "theme light dark", PaletteCommand.ToggleTheme),
+        new("command-font-down"u8.ToArray(), "Decrease Editor Font"u8.ToArray(), "font size smaller", PaletteCommand.FontDown),
+        new("command-font-up"u8.ToArray(), "Increase Editor Font"u8.ToArray(), "font size larger", PaletteCommand.FontUp),
+    ];
+
+    private readonly Context _context;
+    private readonly Window _window;
+    private readonly GraphicsDevice _graphics;
+    private readonly EditorView _editor;
+    private readonly WorkbenchOptions _options;
+    private readonly WorkbenchOutput _output = new();
+    private readonly ConcurrentQueue<Action> _mainThreadActions = new();
+    private readonly CancellationTokenSource _stop = new();
+    private readonly List<OpenDocumentTab> _documents = [];
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly HashSet<string> _openingPaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _savingPaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly string _darkTheme;
+    private readonly string _lightTheme;
+    private readonly string _configuration = "Debug";
+    private WorkspaceTree _tree;
+    private CancellationTokenSource? _searchCancellation;
+    private IReadOnlyList<WorkspaceSearchResult> _searchResults = [];
+    private bool _searchWasTruncated;
+    private string _searchQuery = string.Empty;
+    private byte[] _searchQueryBytes = [];
+    private string _commandQuery = string.Empty;
+    private int _selectedSearchIndex;
+    private int _selectedCommandIndex;
+    private string? _searchError;
+    private string _workspaceRoot;
+    private string? _workspaceProject;
+    private string _workspaceStatus = "Ready";
+    private string? _notice;
+    private float _explorerWidth;
+    private float _editorPaneHeight;
+    private float _logicalWidth;
+    private float _logicalHeight;
+    private uint? _openDialog;
+    private DialogKind _dialogRequest;
+    private byte? _cursor;
     private bool _redrawRequested = true;
     private bool _leftButtonDown;
-    private uint? _openDialog;
-    private byte? _cursor;
+    private bool _explorerVisible = true;
+    private bool _bottomPanelVisible = true;
+    private bool _showProblems;
+    private bool _quickOpenVisible;
+    private bool _commandPaletteVisible;
+    private bool _lightThemeActive;
+    private ushort _fontSize;
+    private TimeSpan _previousFrame;
+
+    public Workbench(Context context, Window window, GraphicsDevice graphics, EditorView editor, string workspaceRoot,
+        string darkTheme, string lightTheme, WorkbenchOptions? options = null)
+    {
+        _context = context;
+        _window = window;
+        _graphics = graphics;
+        _editor = editor;
+        _options = options ?? new WorkbenchOptions();
+        _darkTheme = darkTheme;
+        _lightTheme = lightTheme;
+        _fontSize = editor.FontSize;
+        _explorerWidth = _options.DefaultExplorerWidth;
+        _workspaceRoot = Path.GetFullPath(workspaceRoot);
+        _workspaceProject = FindWorkspaceProject(_workspaceRoot);
+        _tree = new WorkspaceTree(_workspaceRoot);
+        _documents.Add(new OpenDocumentTab(editor.Document));
+        _output.Add($"Workspace opened: {_workspaceRoot}");
+        UpdateWorkspaceStatus();
+        RequestDirectoryLoad(_tree.Root);
+    }
 
     public void Run()
     {
-        var clock = Stopwatch.StartNew();
-        var previousFrame = clock.Elapsed;
-        var (pointerX, pointerY) = context.CursorPos;
-        _leftButtonDown = context.MouseDown(MouseButton.Left);
-        editor.Interface.SetPointer((float)pointerX, (float)pointerY, _leftButtonDown);
+        var (pointerX, pointerY) = _context.CursorPos;
+        _leftButtonDown = _context.MouseDown(MouseButton.Left);
+        _editor.Interface.SetPointer((float)pointerX, (float)pointerY, _leftButtonDown);
 
-        while (!window.ShouldClose)
+        try
         {
-            if (_redrawRequested && window.IsIconified) _redrawRequested = false;
-
-            if (_redrawRequested)
+            while (!_window.ShouldClose)
             {
-                var now = clock.Elapsed;
-                var seconds = (float)(now - previousFrame).TotalSeconds;
-                previousFrame = now;
-                var scale = window.ContentScale;
-                var surfaceScale = Math.Max(scale.X, scale.Y);
-                if (!float.IsFinite(surfaceScale) || surfaceScale <= 0)
-                    throw new InvalidOperationException("The window reported an invalid content scale.");
+                DrawPendingFrame();
+                if (_redrawRequested) continue;
 
-                editor.SynchronizeText();
-                editor.UpdateDocumentStatus();
-                editor.BuildFrame(graphics.Width, graphics.Height, surfaceScale, seconds);
-                graphics.DrawFrame();
-                UpdateWindowTextState();
-                _redrawRequested = false;
-                ProcessEditorRequests();
+                var blinkInterval = _window.IsFocused && !_window.IsIconified && _editor.Interface.FocusedEdit(out _)
+                    ? _context.CaretBlinkTimeMs
+                    : 0;
+                _context.PumpWait(blinkInterval > 0 ? (int)Math.Min(blinkInterval, int.MaxValue) : -1);
+                if (blinkInterval > 0) _redrawRequested = true;
+                while (_context.Poll(out var happened)) Handle(happened);
             }
-
-            var blinkInterval = window.IsFocused && !window.IsIconified && editor.Interface.FocusedEdit(out _)
-                ? context.CaretBlinkTimeMs
-                : 0;
-            context.PumpWait(blinkInterval > 0 ? (int)Math.Min(blinkInterval, int.MaxValue) : -1);
-            if (blinkInterval > 0) _redrawRequested = true;
-            while (context.Poll(out var happened)) Handle(happened);
+        }
+        finally
+        {
+            _stop.Cancel();
+            _searchCancellation?.Cancel();
         }
     }
 
-    private void Handle(in Event happened)
+    internal void DrawPendingFrame()
     {
-        if (happened.Window != 0 && happened.Window != window.Id) return;
+        DrainMainThreadActions();
+        if (_redrawRequested && _window.IsIconified) _redrawRequested = false;
+        if (!_redrawRequested) return;
+        _redrawRequested = false;
+
+        var now = _clock.Elapsed;
+        var seconds = (float)(now - _previousFrame).TotalSeconds;
+        _previousFrame = now;
+        var scale = _window.ContentScale;
+        var surfaceScale = Math.Max(scale.X, scale.Y);
+        if (!float.IsFinite(surfaceScale) || surfaceScale <= 0)
+            throw new InvalidOperationException("The window reported an invalid content scale.");
+
+        var (width, height) = _window.FramebufferSize;
+        _logicalWidth = width / surfaceScale;
+        _logicalHeight = height / surfaceScale;
+        _editor.SynchronizeText();
+        _editor.UpdateDocumentStatus();
+        _editor.BuildFrame(width, height, surfaceScale, seconds, DrawWorkbench);
+        _graphics.DrawFrame();
+        var pointer = _editor.Interface.PointerState();
+        if (pointer.State is PointerState.PressedThisFrame or PointerState.ReleasedThisFrame)
+            _editor.Interface.SetPointer(pointer.Position.X, pointer.Position.Y, _leftButtonDown);
+        CaptureSearchText();
+        RefreshTabLabels();
+        UpdateWindowTextState();
+    }
+
+    private void DrawWorkbench(Ui ui)
+    {
+        DrawToolbar(ui);
+        if (_commandPaletteVisible) DrawCommandPalette(ui);
+        if (_quickOpenVisible && _searchQuery.Length != 0) DrawQuickOpenResults(ui);
+
+        ui.Open(new Declaration
+        {
+            Width = Sizing.Grow(),
+            Height = Sizing.Grow(),
+            Direction = Direction.LeftToRight,
+            Gap = 0,
+        });
+
+        if (_explorerVisible)
+        {
+            var minimumLeft = Math.Min(_options.MinimumExplorerWidth, Math.Max(0, _logicalWidth - _options.MinimumEditorWidth));
+            var maximumLeft = Math.Max(minimumLeft, _logicalWidth - _options.MinimumEditorWidth);
+            _explorerWidth = Math.Clamp(_explorerWidth, minimumLeft, maximumLeft);
+            ui.Open(new Declaration
+            {
+                Id = Str.Of("project-pane"u8),
+                Width = Sizing.Fixed(_explorerWidth),
+                Height = Sizing.Grow(),
+                Direction = Direction.TopToBottom,
+                Padding = Padding.All(ui.Sizes.Tight),
+                Gap = ui.Sizes.Tight,
+                BackgroundColor = ui.Ink((byte)Inks.Panel),
+            });
+            DrawProjectExplorer(ui);
+            ui.Close();
+            ui.Splitter("explorer-splitter"u8, ref _explorerWidth, minimumLeft, maximumLeft, vertical: false);
+        }
+
+        DrawEditorAndPanels(ui);
+        ui.Close();
+    }
+
+    private void DrawToolbar(Ui ui)
+    {
+        var sizes = ui.Sizes;
+        ui.Toolbar(new ToolbarOptions
+        {
+            HasPadding = true,
+            Padding = Padding.Xy(sizes.Normal, sizes.Hair),
+            Gap = sizes.Tight,
+            Background = (byte)Look.Bar,
+            LeastHeight = sizes.MenubarHeight,
+        });
+        ui.Heading("Fluxion Code"u8);
+        ui.Badge("C#"u8, accent: true);
+        ui.BarDivider();
+        if (ui.Button("toolbar-open-file"u8, "Open File"u8)) RequestOpenFile();
+        if (ui.Button("toolbar-open-folder"u8, "Open Folder"u8)) RequestOpenFolder();
+        if (ui.Button("toolbar-save"u8, "Save All"u8, new ButtonOptions { Disabled = _documents.All(static tab => !tab.Document.IsModified) }))
+            SaveAll();
+        ui.BarDivider();
+        if (ui.Button("toolbar-explorer"u8, "Explorer"u8, new ButtonOptions { Primary = _explorerVisible }))
+        {
+            _explorerVisible = !_explorerVisible;
+            _redrawRequested = true;
+        }
+        if (ui.Button("toolbar-problems"u8, "Problems"u8, new ButtonOptions { Primary = _bottomPanelVisible && _showProblems }))
+        {
+            _bottomPanelVisible = true;
+            _showProblems = true;
+            _redrawRequested = true;
+        }
+        if (ui.Button("toolbar-output"u8, "Output"u8, new ButtonOptions { Primary = _bottomPanelVisible && !_showProblems }))
+        {
+            _bottomPanelVisible = true;
+            _showProblems = false;
+            _redrawRequested = true;
+        }
+        ui.Empty(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(sizes.Hair) });
+        ui.SearchField(QuickOpenId, "Open files…  Ctrl+P"u8, _options.SearchMinimumWidth);
+        if (ui.Button("toolbar-palette"u8, "Commands  Ctrl+Shift+P"u8)) ToggleCommandPalette();
+        if (ui.Button("toolbar-theme"u8, _lightThemeActive ? "Light"u8 : "Dark"u8)) ToggleTheme();
+        if (ui.Button("toolbar-font-down"u8, "A−"u8)) ChangeFontSize(-1);
+        ui.Text(Encoding.UTF8.GetBytes($"{_fontSize}"));
+        if (ui.Button("toolbar-font-up"u8, "A+"u8)) ChangeFontSize(1);
+        ui.Close();
+    }
+
+    private void DrawProjectExplorer(Ui ui)
+    {
+        ui.Open(new Declaration
+        {
+            Width = Sizing.Grow(),
+            Height = Sizing.Fixed(ui.Sizes.HeaderHeight),
+            Direction = Direction.LeftToRight,
+            AlignY = AlignY.CenterY,
+            Gap = ui.Sizes.Tight,
+        });
+        ui.Heading("EXPLORER"u8);
+        ui.Empty(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(ui.Sizes.Hair) });
+        if (ui.Button("explorer-refresh"u8, "Refresh"u8)) RefreshWorkspace();
+        ui.Close();
+
+        ui.Open(new Declaration
+        {
+            Width = Sizing.Grow(),
+            Height = Sizing.Fixed(ui.Sizes.HeaderHeight),
+            Direction = Direction.LeftToRight,
+            AlignY = AlignY.CenterY,
+            Gap = ui.Sizes.Tight,
+        });
+        if (ui.Button("workspace-root"u8, Encoding.UTF8.GetBytes(Path.GetFileName(_workspaceRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)))))
+            RequestOpenFolder();
+        ui.Close();
+
+        if (_tree.VisibleNodes.Count == 0 && !_tree.Root.IsLoading)
+        {
+            ui.EmptyState(0, "Empty workspace"u8, "Open a folder to browse source files."u8);
+            return;
+        }
+
+        if (_tree.VisibleNodes.Count == 0)
+        {
+            ui.Text("Loading workspace…"u8);
+            return;
+        }
+
+        WorkspaceNode? changedDirectory = null;
+        var nextExpanded = false;
+        var activePath = _activeDocumentPath;
+        ui.VirtualList("workspace-tree-list"u8, checked((uint)_tree.VisibleNodes.Count), ui.Sizes.TreeRow, out var first, out var end);
+        for (var index = first; index < end; index++)
+        {
+            var row = _tree.VisibleNodes[(int)index];
+            var node = row.Node;
+            var expanded = node.IsExpanded;
+            var flags = ui.TreeNode(node.IdBytes, node.NameBytes, ref expanded, new TreeOptions
+            {
+                Depth = row.Depth,
+                HasChildren = node.HasChildren,
+                Selected = string.Equals(activePath, node.Path, StringComparison.OrdinalIgnoreCase),
+                Guides = true,
+            });
+
+            if (node.IsPlaceholder) continue;
+
+            var toggled = (flags & NodeFlags.Toggled) != 0;
+            var clicked = (flags & NodeFlags.Clicked) != 0;
+            if (node.IsDirectory && (toggled || clicked))
+            {
+                changedDirectory = node;
+                nextExpanded = toggled ? expanded : !node.IsExpanded;
+            }
+            else if (clicked) RequestDocumentOpen(node.Path);
+        }
+        ui.VirtualListEnd();
+
+        if (changedDirectory is null) return;
+        changedDirectory.IsExpanded = nextExpanded;
+        if (nextExpanded && !changedDirectory.IsLoaded && !changedDirectory.IsLoading)
+            RequestDirectoryLoad(changedDirectory);
+        else _tree.RebuildVisibleNodes();
+        _redrawRequested = true;
+    }
+
+    private void DrawEditorAndPanels(Ui ui)
+    {
+        ui.Open(new Declaration
+        {
+            Width = Sizing.Grow(),
+            Height = Sizing.Grow(),
+            Direction = Direction.TopToBottom,
+            Gap = 0,
+            BackgroundColor = ui.Ink((byte)Inks.Panel),
+        });
+
+        if (_documents.Count == 0)
+        {
+            ui.EmptyState(0, "No file open"u8, "Open a source file from the workspace or use Open File."u8);
+        }
+        else
+        {
+            var sizes = ui.Sizes;
+            var contentHeight = Math.Max(0, _logicalHeight - sizes.MenubarHeight - sizes.RowHeight);
+            var minEditor = Math.Min(_options.MinimumEditorPanelHeight, contentHeight);
+            var maxEditor = Math.Max(minEditor, contentHeight - _options.MinimumBottomPanelHeight - sizes.RowHeight);
+            if (_editorPaneHeight <= 0)
+                _editorPaneHeight = Math.Clamp(contentHeight * _options.InitialEditorPanelRatio, minEditor, maxEditor);
+
+            if (_bottomPanelVisible)
+            {
+                _editorPaneHeight = Math.Clamp(_editorPaneHeight, minEditor, maxEditor);
+                ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(_editorPaneHeight), Direction = Direction.TopToBottom, Gap = 0 });
+            }
+            else
+            {
+                ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom, Gap = 0 });
+            }
+
+            DrawDocumentTabs(ui);
+            ui.Open(new Declaration
+            {
+                Width = Sizing.Grow(),
+                Height = Sizing.Grow(),
+                Padding = Padding.All(ui.Sizes.Tight),
+            });
+            if (_editor.DrawEditorInput()) _redrawRequested = true;
+            ui.Close();
+            ui.Close();
+
+            if (_bottomPanelVisible)
+            {
+                ui.Splitter("bottom-panel-splitter"u8, ref _editorPaneHeight, minEditor, maxEditor, vertical: true);
+                DrawBottomPanel(ui);
+            }
+        }
+
+        ui.Close();
+    }
+
+    private void DrawDocumentTabs(Ui ui)
+    {
+        ui.TabBar("documents"u8);
+        var selectedDocument = -1;
+        var closedDocument = -1;
+        for (var index = 0; index < _documents.Count; index++)
+        {
+            var tab = _documents[index];
+            var selected = ReferenceEquals(tab.Document, _editor.Document);
+            ui.Open(new Declaration
+            {
+                Width = Sizing.Fit(),
+                Height = Sizing.Grow(),
+                Direction = Direction.LeftToRight,
+                AlignY = AlignY.CenterY,
+                Gap = ui.Sizes.Hair,
+            });
+            var result = ui.Tab(tab.IdBytes, tab.LabelBytes, selected, closable: false);
+            if (result == TabResult.Clicked) selectedDocument = index;
+            if (ui.IconButton(tab.CloseIdBytes, (ushort)Icon.Close, on: false,
+                    new ButtonOptions { Tip = Str.Of(CloseTabTip) })) closedDocument = index;
+            ui.Close();
+        }
+        ui.TabBarEnd();
+
+        if (selectedDocument >= 0) ActivateDocument(_documents[selectedDocument]);
+        if (closedDocument >= 0) CloseDocument(_documents[closedDocument]);
+    }
+
+    private void DrawBottomPanel(Ui ui)
+    {
+        ui.Open(new Declaration
+        {
+            Width = Sizing.Grow(),
+            Height = Sizing.Grow(),
+            Direction = Direction.TopToBottom,
+            Padding = Padding.All(ui.Sizes.Tight),
+            Gap = ui.Sizes.Tight,
+        });
+        ui.Open(new Declaration
+        {
+            Width = Sizing.Grow(),
+            Height = Sizing.Fixed(ui.Sizes.HeaderHeight),
+            Direction = Direction.LeftToRight,
+            AlignY = AlignY.CenterY,
+            Gap = ui.Sizes.Tight,
+        });
+        if (ui.Button("panel-problems-tab"u8, Encoding.UTF8.GetBytes($"Problems ({0})"), new ButtonOptions { Primary = _showProblems }))
+            _showProblems = true;
+        if (ui.Button("panel-output-tab"u8, "Output"u8, new ButtonOptions { Primary = !_showProblems }))
+            _showProblems = false;
+        if (!_showProblems && ui.Button("panel-clear-output"u8, "Clear"u8)) _output.Clear();
+        ui.Empty(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(ui.Sizes.Hair) });
+        if (ui.Button("panel-hide"u8, "Hide"u8))
+        {
+            _bottomPanelVisible = false;
+            _redrawRequested = true;
+        }
+        ui.Close();
+
+        if (_showProblems)
+        {
+            ui.EmptyState(0, "No problems"u8, "Build diagnostics will appear here."u8);
+        }
+        else
+        {
+            var lines = _output.Snapshot;
+            if (lines.Count == 0) ui.EmptyState(0, "Output is empty"u8, "Workspace and editor messages will appear here."u8);
+            else
+            {
+                ui.VirtualList("output-list"u8, checked((uint)lines.Count), ui.Sizes.RowHeight, out var first, out var end);
+                for (var index = first; index < end; index++) ui.Text(lines[(int)index].Utf8);
+                ui.VirtualListEnd();
+            }
+        }
+        ui.Close();
+    }
+
+    private void DrawQuickOpenResults(Ui ui)
+    {
+        ui.Open(new Declaration
+        {
+            Width = Sizing.Fixed(Math.Min(_options.QuickOpenWidth, _logicalWidth - ui.Sizes.Normal)),
+            Height = Sizing.Fixed(Math.Min(_options.QuickOpenHeight, _logicalHeight * _options.QuickOpenHeightRatio)),
+            Padding = Padding.All(ui.Sizes.Tight),
+            Gap = ui.Sizes.Hair,
+            Direction = Direction.TopToBottom,
+            BackgroundColor = ui.Ink((byte)Inks.Menu),
+            ZIndex = 1,
+        });
+        if (_searchError is { } error) ui.Message(Encoding.UTF8.GetBytes(error), (byte)Tones.Warning);
+        else if (_searchResults.Count == 0)
+        {
+            if (_searchWasTruncated) ui.Message("Search reached its workspace limit. Refine the query."u8, (byte)Tones.Warning);
+            ui.EmptyState(0, "No matching files"u8, "Search by file name."u8);
+        }
+        else
+        {
+            if (_searchWasTruncated) ui.Message("More files may match; narrow the search."u8, (byte)Tones.Warning);
+            ui.VirtualList("quick-open-list"u8, checked((uint)_searchResults.Count), ui.Sizes.RowHeight, out var first, out var end);
+            for (var index = first; index < end; index++)
+            {
+                var result = _searchResults[(int)index];
+                if (ui.Button(result.IdBytes, result.NameBytes, new ButtonOptions
+                    {
+                        Width = Sizing.Grow(),
+                        Primary = index == _selectedSearchIndex,
+                        Tip = Str.Of(result.PathBytes),
+                    })) OpenSearchResult((int)index);
+            }
+            ui.VirtualListEnd();
+        }
+        ui.Close();
+    }
+
+    private void DrawCommandPalette(Ui ui)
+    {
+        ui.Open(new Declaration
+        {
+            Width = Sizing.Fixed(_options.CommandPaletteWidth),
+            Height = Sizing.Fit(0, _options.CommandPaletteMaximumHeight),
+            Padding = Padding.All(ui.Sizes.Normal),
+            Gap = ui.Sizes.Tight,
+            Direction = Direction.TopToBottom,
+            BackgroundColor = ui.Ink((byte)Inks.Menu),
+            ZIndex = 2,
+        });
+        ui.Heading("Command Palette"u8);
+        ui.SearchField(CommandSearchId, "Search commands…"u8, _options.SearchMinimumWidth);
+        var matches = 0;
+        foreach (var item in PaletteItems)
+            if (item.SearchText.Contains(_commandQuery, StringComparison.OrdinalIgnoreCase)) matches++;
+        if (matches == 0) ui.EmptyState(0, "No matching commands"u8, "Try a shorter search."u8);
+        else
+        {
+            _selectedCommandIndex = Math.Clamp(_selectedCommandIndex, 0, matches - 1);
+            var matchIndex = 0;
+            foreach (var item in PaletteItems)
+            {
+                if (!item.SearchText.Contains(_commandQuery, StringComparison.OrdinalIgnoreCase)) continue;
+                if (ui.Button(item.IdBytes, item.LabelBytes, new ButtonOptions
+                    {
+                        Width = Sizing.Grow(),
+                        Primary = matchIndex == _selectedCommandIndex,
+                    })) RunPaletteCommand(item.Command);
+                matchIndex++;
+            }
+        }
+        ui.Close();
+    }
+
+    private void RunPaletteCommand(PaletteCommand command)
+    {
+        CloseCommandPalette();
+        switch (command)
+        {
+            case PaletteCommand.OpenFile: RequestOpenFile(); break;
+            case PaletteCommand.OpenFolder: RequestOpenFolder(); break;
+            case PaletteCommand.SaveAll: SaveAll(); break;
+            case PaletteCommand.ToggleExplorer: _explorerVisible = !_explorerVisible; break;
+            case PaletteCommand.ShowProblems: _bottomPanelVisible = true; _showProblems = true; break;
+            case PaletteCommand.ShowOutput: _bottomPanelVisible = true; _showProblems = false; break;
+            case PaletteCommand.ToggleTheme: ToggleTheme(); break;
+            case PaletteCommand.FontDown: ChangeFontSize(-1); break;
+            case PaletteCommand.FontUp: ChangeFontSize(1); break;
+        }
+        _redrawRequested = true;
+    }
+
+    private void CaptureSearchText()
+    {
+        var ui = _editor.Interface;
+        if (ui.TextChanged(QuickOpenId) && ui.TextValueOf(QuickOpenId, out var value))
+        {
+            var bytes = value.Span;
+            if (!_searchQueryBytes.AsSpan().SequenceEqual(bytes))
+            {
+                _searchQueryBytes = bytes.ToArray();
+                _searchQuery = Encoding.UTF8.GetString(bytes);
+                _searchError = null;
+                _selectedSearchIndex = 0;
+                StartFileSearch();
+                _redrawRequested = true;
+            }
+        }
+
+        if (ui.TextChanged(CommandSearchId) && ui.TextValueOf(CommandSearchId, out var commandValue))
+        {
+            var query = commandValue.ToString();
+            if (!string.Equals(_commandQuery, query, StringComparison.Ordinal))
+            {
+                _commandQuery = query;
+                _selectedCommandIndex = 0;
+                _redrawRequested = true;
+            }
+        }
+    }
+
+    private void OpenSearchResult(int index)
+    {
+        if ((uint)index >= (uint)_searchResults.Count) return;
+        var path = _searchResults[index].Path;
+        _quickOpenVisible = false;
+        _searchQuery = string.Empty;
+        _searchQueryBytes = [];
+        _editor.Interface.SetTextValue(QuickOpenId, []);
+        RequestDocumentOpen(path);
+        _redrawRequested = true;
+    }
+
+    private void ToggleCommandPalette()
+    {
+        if (_commandPaletteVisible)
+        {
+            CloseCommandPalette();
+            return;
+        }
+
+        _commandPaletteVisible = true;
+        _quickOpenVisible = false;
+        _commandQuery = string.Empty;
+        _selectedCommandIndex = 0;
+        _editor.Interface.SetTextValue(CommandSearchId, []);
+        _editor.Interface.SetFocus(CommandSearchId);
+        _redrawRequested = true;
+    }
+
+    private void CloseCommandPalette()
+    {
+        _commandPaletteVisible = false;
+        FocusEditor();
+        _redrawRequested = true;
+    }
+
+    private void FocusEditor()
+    {
+        if (_documents.Count > 0) _editor.Interface.SetFocus("source"u8);
+        else _editor.Interface.ClearFocus();
+    }
+
+    private void StartFileSearch()
+    {
+        _searchCancellation?.Cancel();
+        _searchCancellation?.Dispose();
+        _searchResults = [];
+        _searchWasTruncated = false;
+        _searchError = null;
+        if (string.IsNullOrWhiteSpace(_searchQuery)) return;
+
+        _quickOpenVisible = true;
+        var source = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        _searchCancellation = source;
+        var root = _workspaceRoot;
+        var query = _searchQuery;
+        var token = source.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(_options.FileSearch.Debounce, token).ConfigureAwait(false);
+                var results = WorkspaceSearch.FindFiles(root, query, _options.FileSearch, token);
+                if (token.IsCancellationRequested) return;
+                _mainThreadActions.Enqueue(() =>
+                {
+                    if (token.IsCancellationRequested || !string.Equals(query, _searchQuery, StringComparison.Ordinal)) return;
+                    _searchResults = results.Results;
+                    _searchWasTruncated = results.IsTruncated;
+                    _redrawRequested = true;
+                });
+                _context.Post();
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception failed)
+            {
+                if (token.IsCancellationRequested) return;
+                _mainThreadActions.Enqueue(() =>
+                {
+                    _searchError = failed.Message;
+                    _redrawRequested = true;
+                });
+                _context.Post();
+            }
+        }, token);
+    }
+
+    private void RequestDirectoryLoad(WorkspaceNode node)
+    {
+        if (!node.IsDirectory || node.IsLoaded || node.IsLoading) return;
+        node.IsLoading = true;
+        _tree.RebuildVisibleNodes();
+        _redrawRequested = true;
+        var token = _stop.Token;
+        _ = Task.Run(() =>
+        {
+            IReadOnlyList<WorkspaceNode> children = [];
+            string? error = null;
+            try { children = WorkspaceTree.ReadChildren(node, token); }
+            catch (OperationCanceledException) { return; }
+            catch (Exception failed) when (failed is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                error = failed.Message;
+            }
+
+            if (token.IsCancellationRequested) return;
+            _mainThreadActions.Enqueue(() =>
+            {
+                _tree.SetChildren(node, children, error);
+                if (error is not null) _output.Add($"Could not read {node.Path}: {error}");
+                _redrawRequested = true;
+            });
+            _context.Post();
+        }, token);
+    }
+
+    private void RequestOpenFile() => RequestDialog(DialogKind.OpenFile);
+    private void RequestOpenFolder() => RequestDialog(DialogKind.OpenFolder);
+
+    private void RequestDialog(DialogKind kind)
+    {
+        if (_openDialog is not null) return;
+        try
+        {
+            _dialogRequest = kind;
+            _openDialog = _context.OpenDialog(new PlatformDialogOptions
+            {
+                Window = _window,
+                Title = kind == DialogKind.OpenFolder ? "Open workspace folder" : "Open source file",
+                Folder = kind == DialogKind.OpenFolder,
+                Filters = kind == DialogKind.OpenFolder ? [] : [new FileFilter("C# source", "cs", "csx"), new FileFilter("All files", "*")],
+                InitialFolder = _workspaceRoot,
+            });
+            _notice = kind == DialogKind.OpenFolder ? "Choose a workspace folder." : "Choose a source file.";
+            UpdateWorkspaceStatus();
+        }
+        catch (PlatformException failed)
+        {
+            _notice = $"Open failed: {failed.Message}";
+            _output.Add(_notice);
+        }
+        _redrawRequested = true;
+    }
+
+    private void RequestDocumentOpen(string path)
+    {
+        path = Path.GetFullPath(path);
+        var existing = _documents.FirstOrDefault(tab => string.Equals(tab.Document.Path, path, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            ActivateDocument(existing);
+            return;
+        }
+        if (!_openingPaths.Add(path)) return;
+
+        _workspaceStatus = "Opening file…";
+        _editor.SetWorkspaceStatus(_workspaceStatus);
+        _output.Add($"Opening {path}");
+        _redrawRequested = true;
+        var token = _stop.Token;
+        _ = Task.Run(() => EditorDocument.Open(path), token).ContinueWith(task =>
+        {
+            if (token.IsCancellationRequested) return;
+            var error = task.IsFaulted ? task.Exception?.GetBaseException() : null;
+            var document = task.Status == TaskStatus.RanToCompletion ? task.Result : null;
+            _mainThreadActions.Enqueue(() =>
+            {
+                _openingPaths.Remove(path);
+                _workspaceStatus = "Ready";
+                if (error is not null)
+                {
+                    _notice = $"Open failed: {error.Message}";
+                    _output.Add(_notice);
+                }
+                else if (document is not null)
+                {
+                    var duplicate = _documents.FirstOrDefault(tab => string.Equals(tab.Document.Path, document.Path, StringComparison.OrdinalIgnoreCase));
+                    if (duplicate is null)
+                    {
+                        duplicate = new OpenDocumentTab(document);
+                        _documents.Add(duplicate);
+                    }
+                    ActivateDocument(duplicate);
+                    _output.Add($"Opened {document.Path}");
+                }
+                UpdateWorkspaceStatus();
+                _redrawRequested = true;
+            });
+            _context.Post();
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    private void ActivateDocument(OpenDocumentTab tab)
+    {
+        if (ReferenceEquals(_editor.Document, tab.Document)) return;
+        _editor.SynchronizeText();
+        _editor.SetDocument(tab.Document);
+        _window.Title = $"Fluxion Code — {Path.GetFileName(tab.Document.Path)}";
+        _notice = null;
+        UpdateWorkspaceStatus();
+        _redrawRequested = true;
+    }
+
+    private void CloseDocument(OpenDocumentTab tab)
+    {
+        if (ReferenceEquals(_editor.Document, tab.Document)) _editor.SynchronizeText();
+        if (tab.Document.IsModified)
+        {
+            _notice = "Save this file before closing its tab.";
+            _editor.SetNotice(_notice);
+            _redrawRequested = true;
+            return;
+        }
+
+        var wasActive = ReferenceEquals(tab.Document, _editor.Document);
+        var index = _documents.IndexOf(tab);
+        if (index < 0) return;
+        _documents.RemoveAt(index);
+        if (wasActive && _documents.Count > 0) ActivateDocument(_documents[Math.Min(index, _documents.Count - 1)]);
+        else if (_documents.Count == 0)
+        {
+            _editor.Interface.ClearFocus();
+            _window.Title = "Fluxion Code";
+        }
+        _output.Add($"Closed {tab.Document.Path}");
+        _redrawRequested = true;
+    }
+
+    private void SaveAll()
+    {
+        _editor.SynchronizeText();
+        foreach (var tab in _documents) SaveDocument(tab);
+    }
+
+    private void SaveDocument(OpenDocumentTab tab)
+    {
+        var document = tab.Document;
+        if (ReferenceEquals(_editor.Document, document)) _editor.SynchronizeText();
+        if (!document.IsModified || !_savingPaths.Add(document.Path)) return;
+        _workspaceStatus = "Saving…";
+        UpdateWorkspaceStatus();
+        _output.Add($"Saving {document.Path}");
+        _redrawRequested = true;
+        Task save;
+        try { save = document.SaveAsync(_stop.Token); }
+        catch (Exception failed)
+        {
+            _savingPaths.Remove(document.Path);
+            _notice = $"Save failed: {failed.Message}";
+            _output.Add(_notice);
+            return;
+        }
+
+        var token = _stop.Token;
+        _ = save.ContinueWith(task =>
+        {
+            if (token.IsCancellationRequested) return;
+            var error = task.IsFaulted ? task.Exception?.GetBaseException() : null;
+            _mainThreadActions.Enqueue(() =>
+            {
+                _savingPaths.Remove(document.Path);
+                _workspaceStatus = "Ready";
+                if (error is not null)
+                {
+                    _notice = $"Save failed: {error.Message}";
+                    _output.Add(_notice);
+                }
+                else
+                {
+                    _notice = "Saved";
+                    _output.Add($"Saved {document.Path}");
+                    if (ReferenceEquals(_editor.Document, document)) _editor.SetNotice(_notice);
+                }
+                UpdateWorkspaceStatus();
+                _redrawRequested = true;
+            });
+            _context.Post();
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    private void RefreshWorkspace()
+    {
+        _tree = new WorkspaceTree(_workspaceRoot);
+        _searchCancellation?.Cancel();
+        _searchCancellation?.Dispose();
+        _searchResults = [];
+        _searchWasTruncated = false;
+        _output.Add($"Refreshed workspace tree: {_workspaceRoot}");
+        RequestDirectoryLoad(_tree.Root);
+    }
+
+    private void SetWorkspaceRoot(string path)
+    {
+        _workspaceRoot = Path.GetFullPath(path);
+        _workspaceProject = FindWorkspaceProject(_workspaceRoot);
+        _tree = new WorkspaceTree(_workspaceRoot);
+        _searchCancellation?.Cancel();
+        _searchCancellation?.Dispose();
+        _searchResults = [];
+        _searchWasTruncated = false;
+        _searchQuery = string.Empty;
+        _searchQueryBytes = [];
+        _quickOpenVisible = false;
+        _notice = null;
+        _output.Add($"Workspace opened: {_workspaceRoot}");
+        UpdateWorkspaceStatus();
+        RequestDirectoryLoad(_tree.Root);
+    }
+
+    private void ToggleTheme()
+    {
+        _lightThemeActive = !_lightThemeActive;
+        try
+        {
+            _editor.ApplyTheme(_lightThemeActive ? _lightTheme : _darkTheme, _fontSize);
+            _output.Add($"Theme: {(_lightThemeActive ? "Light" : "Dark")}");
+        }
+        catch (InvalidDataException failed)
+        {
+            _notice = failed.Message;
+            _output.Add(_notice);
+        }
+        _redrawRequested = true;
+    }
+
+    private void ChangeFontSize(int delta)
+    {
+        var next = Math.Clamp(_fontSize + delta, _options.MinimumFontSize, _options.MaximumFontSize);
+        if (next == _fontSize) return;
+        _fontSize = (ushort)next;
+        _editor.ApplyTheme(_lightThemeActive ? _lightTheme : _darkTheme, _fontSize);
+        _output.Add($"Editor font size: {_fontSize}");
+        _redrawRequested = true;
+    }
+
+    private void UpdateWorkspaceStatus()
+    {
+        var workspace = Path.GetFileName(_workspaceRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        if (string.IsNullOrEmpty(workspace)) workspace = _workspaceRoot;
+        var notice = string.IsNullOrWhiteSpace(_notice) ? string.Empty : $" · {_notice}";
+        var project = _workspaceProject is null ? "Folder" : Path.GetFileName(_workspaceProject);
+        var activity = string.Equals(_workspaceStatus, "Ready", StringComparison.Ordinal) ? string.Empty : $" · {_workspaceStatus}";
+        _editor.SetWorkspaceStatus($"{workspace} · {project} · {_configuration}{activity}{notice}");
+    }
+
+    private static string? FindWorkspaceProject(string root)
+    {
+        if (!Directory.Exists(root)) return null;
+        string[] extensions = [".slnx", ".sln", ".csproj"];
+        foreach (var extension in extensions)
+        {
+            var project = Directory.EnumerateFiles(root, $"*{extension}", SearchOption.TopDirectoryOnly)
+                .Order(StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+            if (project is not null) return project;
+        }
+
+        return null;
+    }
+
+    private void RefreshTabLabels()
+    {
+        foreach (var tab in _documents)
+        {
+            if (tab.RefreshLabel()) _redrawRequested = true;
+        }
+    }
+
+    private string? _activeDocumentPath => _documents.FirstOrDefault(tab => ReferenceEquals(tab.Document, _editor.Document))?.Document.Path;
+
+    private void UpdateWindowTextState()
+    {
+        var editing = _editor.Interface.FocusedEdit(out _);
+        if (_window.TextInput != editing) _window.TextInput = editing;
+        if (editing && _editor.Interface.Caret(out var caret))
+        {
+            var lineHeight = Math.Max(caret.Height, _editor.Interface.Sizes.FontSize);
+            _window.SetTextInputArea((int)MathF.Floor(caret.X), (int)MathF.Floor(caret.Y),
+                (uint)MathF.Ceiling(caret.Width), (uint)MathF.Ceiling(lineHeight));
+        }
+
+        var cursor = _editor.Interface.Cursor();
+        if (_cursor == cursor) return;
+        _cursor = cursor;
+        _window.CursorShape = cursor == Cursor.None ? CursorShape.Arrow : (CursorShape)(cursor - 1);
+    }
+
+    internal void Handle(in Event happened)
+    {
+        if (happened.Window != 0 && happened.Window != _window.Id) return;
 
         switch (happened.Kind)
         {
             case EventKind.Close:
-                editor.SynchronizeText();
-                if (editor.Document.IsModified)
+                _editor.SynchronizeText();
+                if (_documents.Any(static tab => tab.Document.IsModified))
                 {
-                    editor.SetNotice("Save the current file before closing.");
+                    _notice = "Save all modified files before closing.";
+                    UpdateWorkspaceStatus();
                     _redrawRequested = true;
                 }
-                else window.ShouldClose = true;
+                else _window.ShouldClose = true;
                 break;
             case EventKind.Refresh:
             case EventKind.Resize:
@@ -82,24 +1007,23 @@ public sealed class Workbench(Context context, Window window, GraphicsDevice gra
                 _redrawRequested = true;
                 break;
             case EventKind.FramebufferResize:
-                graphics.Resize(happened.Size.Width, happened.Size.Height);
+                _graphics.Resize(happened.Size.Width, happened.Size.Height);
                 _redrawRequested = true;
                 break;
             case EventKind.Cursor:
-                editor.Interface.SetPointer((float)happened.Cursor.X, (float)happened.Cursor.Y, _leftButtonDown);
-                _redrawRequested = true;
+                SetPointer(happened.Cursor.X, happened.Cursor.Y, _leftButtonDown);
                 break;
             case EventKind.MouseButton:
-                if (happened.Button.Button == MouseButton.Left)
-                    _leftButtonDown = happened.Button.Action != KeyAction.Release;
-                editor.Interface.SetPointer((float)happened.Button.X, (float)happened.Button.Y, _leftButtonDown);
-                _redrawRequested = true;
+                var down = happened.Button.Button == MouseButton.Left
+                    ? happened.Button.Action != KeyAction.Release
+                    : _leftButtonDown;
+                SetPointer(happened.Button.X, happened.Button.Y, down);
                 break;
             case EventKind.Scroll:
-                editor.Interface.ScrollHovered((float)happened.Scroll.X, (float)happened.Scroll.Y);
+                _editor.Interface.ScrollHovered((float)happened.Scroll.X, (float)happened.Scroll.Y);
                 _redrawRequested = true;
                 break;
-            case EventKind.Char when editor.Interface.WantsKeyboard():
+            case EventKind.Char when _editor.Interface.WantsKeyboard():
                 TypeCharacter(happened.Character.Codepoint);
                 _redrawRequested = true;
                 break;
@@ -112,43 +1036,172 @@ public sealed class Workbench(Context context, Window window, GraphicsDevice gra
                 break;
             case EventKind.FileDialog when _openDialog == happened.Paths.Dialog:
                 _openDialog = null;
-                if (happened.Paths.Count > 0) OpenFile(happened.Paths[0]);
-                else editor.SetNotice(null);
+                var selected = happened.Paths.Count > 0 ? happened.Paths[0] : null;
+                if (selected is not null)
+                {
+                    if (_dialogRequest == DialogKind.OpenFolder) SetWorkspaceRoot(selected);
+                    else RequestDocumentOpen(selected);
+                }
+                else
+                {
+                    _notice = null;
+                    UpdateWorkspaceStatus();
+                }
                 _redrawRequested = true;
                 break;
             case EventKind.Drop when happened.Paths.Count > 0:
-                OpenFile(happened.Paths[0]);
-                _redrawRequested = true;
+                RequestDocumentOpen(happened.Paths[0]);
                 break;
         }
+    }
+
+    private void SetPointer(double x, double y, bool down)
+    {
+        // Fluxion UI keeps one button transition. Consume it before another pointer event replaces it.
+        if (_editor.Interface.PointerState().State is PointerState.PressedThisFrame or PointerState.ReleasedThisFrame)
+            DrawPendingFrame();
+
+        _leftButtonDown = down;
+        _editor.Interface.SetPointer((float)x, (float)y, down);
+        _redrawRequested = true;
     }
 
     private void HandleKey(KeyData key)
     {
         if (key.Action == KeyAction.Release) return;
         var control = (key.Mods & (Mods.Control | Mods.Super)) != 0;
-        editor.Interface.SetShift((key.Mods & Mods.Shift) != 0);
-
-        if (control && key.Action == KeyAction.Press && key.Key == Key.S)
-        {
-            SaveFile();
-            _redrawRequested = true;
-            return;
-        }
+        var shift = (key.Mods & Mods.Shift) != 0;
+        _editor.Interface.SetShift(shift);
 
         if (control && key.Action == KeyAction.Press && key.Key == Key.O)
         {
-            RequestOpenFile();
+            if (shift) RequestOpenFolder();
+            else RequestOpenFile();
             _redrawRequested = true;
             return;
         }
 
-        if (!editor.Interface.WantsKeyboard()) return;
+        if (control && key.Action == KeyAction.Press && key.Key == Key.S)
+        {
+            if (shift) SaveAll();
+            else if (_activeDocumentPath is { } path) SaveDocumentForPath(path);
+            _redrawRequested = true;
+            return;
+        }
+
+        if (control && key.Action == KeyAction.Press && key.Key == Key.P)
+        {
+            if (shift) ToggleCommandPalette();
+            else
+            {
+                _commandPaletteVisible = false;
+                _quickOpenVisible = true;
+                _searchQuery = string.Empty;
+                _searchQueryBytes = [];
+                _searchResults = [];
+                _searchCancellation?.Cancel();
+                _editor.Interface.SetTextValue(QuickOpenId, []);
+                _editor.Interface.SetFocus(QuickOpenId);
+            }
+            _redrawRequested = true;
+            return;
+        }
+
+        if (control && key.Action == KeyAction.Press && key.Key == Key.B)
+        {
+            _explorerVisible = !_explorerVisible;
+            _redrawRequested = true;
+            return;
+        }
+
+        if (control && key.Action == KeyAction.Press && key.Key == Key.J)
+        {
+            _bottomPanelVisible = !_bottomPanelVisible;
+            _redrawRequested = true;
+            return;
+        }
+
+        if (control && key.Action == KeyAction.Press && key.Key == Key.W)
+        {
+            var active = _documents.FirstOrDefault(tab => ReferenceEquals(tab.Document, _editor.Document));
+            if (active is not null) CloseDocument(active);
+            return;
+        }
+
+        if (control && key.Action == KeyAction.Press && key.Key == Key.Tab && _documents.Count > 1)
+        {
+            var index = _documents.FindIndex(tab => ReferenceEquals(tab.Document, _editor.Document));
+            var next = (index + (shift ? _documents.Count - 1 : 1)) % _documents.Count;
+            ActivateDocument(_documents[next]);
+            return;
+        }
+
+        if (key.Key == Key.Escape)
+        {
+            if (_commandPaletteVisible) CloseCommandPalette();
+            if (_quickOpenVisible)
+            {
+                _quickOpenVisible = false;
+                FocusEditor();
+            }
+            _redrawRequested = true;
+            return;
+        }
+
+        if (!control && key.Action == KeyAction.Press && key.Key is Key.Up or Key.Down)
+        {
+            if (_quickOpenVisible)
+            {
+                _selectedSearchIndex = MoveSelection(_selectedSearchIndex, _searchResults.Count, key.Key == Key.Down);
+                _editor.Interface.ScrollTo("quick-open-list"u8, 0, _selectedSearchIndex * _editor.Interface.Sizes.RowHeight);
+                _redrawRequested = true;
+                return;
+            }
+
+            if (_commandPaletteVisible)
+            {
+                var matchCount = PaletteItems.Count(item => item.SearchText.Contains(_commandQuery, StringComparison.OrdinalIgnoreCase));
+                _selectedCommandIndex = MoveSelection(_selectedCommandIndex, matchCount, key.Key == Key.Down);
+                _redrawRequested = true;
+                return;
+            }
+        }
+
+        if (!control && key.Action == KeyAction.Press && key.Key is Key.Enter or Key.KpEnter)
+        {
+            if (_quickOpenVisible)
+            {
+                OpenSearchResult(_selectedSearchIndex);
+                return;
+            }
+
+            if (_commandPaletteVisible)
+            {
+                var matchIndex = 0;
+                foreach (var item in PaletteItems)
+                {
+                    if (!item.SearchText.Contains(_commandQuery, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (matchIndex++ == _selectedCommandIndex)
+                    {
+                        RunPaletteCommand(item.Command);
+                        return;
+                    }
+                }
+
+                return;
+            }
+        }
+
+        if (!_editor.Interface.WantsKeyboard() || _documents.Count == 0) return;
 
         if (key.Key == Key.Tab)
         {
-            if ((key.Mods & Mods.Shift) != 0) editor.Interface.Navigate((byte)Way.Previous);
-            else editor.Interface.TypeText("\t"u8);
+            var focusId = _editor.Interface.FocusId();
+            if (_quickOpenVisible || _commandPaletteVisible || focusId == Ui.Identify(QuickOpenId) ||
+                focusId == Ui.Identify(CommandSearchId) || focusId != Ui.Identify("source"u8))
+                _editor.Interface.Navigate((byte)(shift ? Way.Previous : Way.Next));
+            else if (shift) _editor.RemoveIndent(_options.IndentationWidth);
+            else _editor.InsertIndent(_options.IndentationWidth);
             _redrawRequested = true;
             return;
         }
@@ -159,7 +1212,6 @@ public sealed class Workbench(Context context, Window window, GraphicsDevice gra
             return;
         }
 
-        var shift = (key.Mods & Mods.Shift) != 0;
         var word = control;
         var action = key.Key switch
         {
@@ -178,129 +1230,98 @@ public sealed class Workbench(Context context, Window window, GraphicsDevice gra
             _ => new EditAction { Kind = byte.MaxValue },
         };
 
-        if (key.Key is Key.Enter or Key.KpEnter) editor.Interface.TypeText("\n"u8);
-        else if (action.Kind != byte.MaxValue) editor.Interface.TextAction(action);
+        if (key.Key is Key.Enter or Key.KpEnter) _editor.Interface.TypeText("\n"u8);
+        else if (action.Kind != byte.MaxValue) _editor.Interface.TextAction(action);
         else if (!control) return;
         _redrawRequested = true;
     }
 
-    private unsafe bool HandleClipboardShortcut(Key key)
+    private bool HandleClipboardShortcut(Key key)
     {
         if (key == Key.V)
         {
-            var paste = Encoding.UTF8.GetBytes(context.ClipboardText);
-            fixed (byte* bytes = paste)
-                editor.Interface.TextAction(new EditAction { Kind = EditKind.Paste, Text = new Str(bytes, (nuint)paste.Length) });
+            var paste = Encoding.UTF8.GetBytes(_context.ClipboardText);
+            unsafe
+            {
+                fixed (byte* bytes = paste)
+                    _editor.Interface.TextAction(new EditAction { Kind = EditKind.Paste, Text = new Str(bytes, (nuint)paste.Length) });
+            }
             return true;
         }
 
         if (key is not (Key.C or Key.X)) return false;
-        var selected = editor.Interface.TextAction(new EditAction { Kind = (byte)(key == Key.C ? EditKind.Copy : EditKind.Cut) });
-        if (selected.Len > 0) context.ClipboardText = selected.ToString();
+        var selected = _editor.Interface.TextAction(new EditAction { Kind = (byte)(key == Key.C ? EditKind.Copy : EditKind.Cut) });
+        if (selected.Len > 0) _context.ClipboardText = selected.ToString();
         return true;
     }
 
     private void TypeCharacter(uint codepoint)
     {
+        Span<byte> encoded = stackalloc byte[sizeof(int)];
         if (!Rune.IsValid((int)codepoint)) return;
         var rune = new Rune((int)codepoint);
-        var length = rune.EncodeToUtf8(_typed);
-        editor.Interface.TypeText(_typed.AsSpan(0, length));
+        var length = rune.EncodeToUtf8(encoded);
+        _editor.Interface.TypeText(encoded[..length]);
     }
 
     private void ApplyPlatformText()
     {
-        var edited = context.EditedText;
+        var edited = _context.EditedText;
         var bytes = Encoding.UTF8.GetBytes(edited.Text);
-        editor.Interface.ReplaceFocusedText(bytes, edited.SelectionStart, edited.SelectionEnd);
+        _editor.Interface.ReplaceFocusedText(bytes, edited.SelectionStart, edited.SelectionEnd);
     }
 
-    private void ProcessEditorRequests()
+    private void SaveDocumentForPath(string path)
     {
-        var requested = editor.TakeSaveRequest();
-        if (requested) SaveFile();
-        var openRequested = editor.TakeOpenRequest();
-        if (openRequested) RequestOpenFile();
-        if (requested || openRequested) _redrawRequested = true;
+        var tab = _documents.FirstOrDefault(item => string.Equals(item.Document.Path, path, StringComparison.OrdinalIgnoreCase));
+        if (tab is not null) SaveDocument(tab);
     }
 
-    private void SaveFile()
+    private void DrainMainThreadActions()
     {
-        try
-        {
-            editor.SynchronizeText();
-            editor.Document.Save();
-            editor.SetNotice("Saved");
-        }
-        catch (Exception failed) when (failed is IOException or UnauthorizedAccessException or EncoderFallbackException)
-        {
-            editor.SetNotice($"Save failed: {failed.Message}");
-        }
-    }
-
-    private void RequestOpenFile()
-    {
-        editor.SynchronizeText();
-        if (editor.Document.IsModified)
-        {
-            editor.SetNotice("Save the current file before opening another.");
-            return;
-        }
-        if (_openDialog is not null) return;
-
-        try
-        {
-            _openDialog = context.OpenDialog(new PlatformDialogOptions
-            {
-                Window = window,
-                Title = "Open C# source",
-                Filters = [new FileFilter("C# source", "cs", "csx"), new FileFilter("All files", "*")],
-                InitialFolder = Path.GetDirectoryName(editor.Document.Path),
-            });
-            editor.SetNotice("Choose a source file.");
-        }
-        catch (PlatformException failed)
-        {
-            editor.SetNotice($"Open failed: {failed.Message}");
-        }
-    }
-
-    private void OpenFile(string path)
-    {
-        editor.SynchronizeText();
-        if (editor.Document.IsModified)
-        {
-            editor.SetNotice("Save the current file before opening another.");
-            return;
-        }
-
-        try
-        {
-            editor.SetDocument(EditorDocument.Open(path));
-            window.Title = $"Fluxion Code — {Path.GetFileName(path)}";
-        }
-        catch (Exception failed) when (failed is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
-        {
-            editor.SetNotice($"Open failed: {failed.Message}");
-        }
-    }
-
-    private void UpdateWindowTextState()
-    {
-        var editing = editor.Interface.FocusedEdit(out _);
-        if (window.TextInput != editing) window.TextInput = editing;
-        if (editing && editor.Interface.Caret(out var caret))
-        {
-            var lineHeight = Math.Max(caret.Height, editor.Interface.Sizes.FontSize);
-            window.SetTextInputArea((int)MathF.Floor(caret.X), (int)MathF.Floor(caret.Y),
-                (uint)MathF.Ceiling(caret.Width), (uint)MathF.Ceiling(lineHeight));
-        }
-
-        var cursor = editor.Interface.Cursor();
-        if (_cursor == cursor) return;
-        _cursor = cursor;
-        window.CursorShape = cursor == Cursor.None ? CursorShape.Arrow : (CursorShape)(cursor - 1);
+        while (_mainThreadActions.TryDequeue(out var action)) action();
     }
 
     private static EditAction Move(int to, bool select) => new() { Kind = EditKind.Move, To = (byte)to, Select = select };
+
+    private static int MoveSelection(int current, int count, bool down)
+    {
+        if (count == 0) return 0;
+        return down ? (current + 1) % count : (current + count - 1) % count;
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _searchCancellation?.Cancel();
+        _searchCancellation?.Dispose();
+        _stop.Dispose();
+    }
+
+    private enum DialogKind { OpenFile, OpenFolder }
+    private enum PaletteCommand { OpenFile, OpenFolder, SaveAll, ToggleExplorer, ShowProblems, ShowOutput, ToggleTheme, FontDown, FontUp }
+
+    private sealed record PaletteItem(byte[] IdBytes, byte[] LabelBytes, string SearchText, PaletteCommand Command);
+
+    private sealed class OpenDocumentTab(EditorDocument document)
+    {
+        private bool _modified = document.IsModified;
+        private string _label = string.Empty;
+
+        public EditorDocument Document { get; } = document;
+        public byte[] IdBytes { get; } = Encoding.UTF8.GetBytes($"document:{document.Path}");
+        public byte[] CloseIdBytes { get; } = Encoding.UTF8.GetBytes($"document:{document.Path}:close");
+        public byte[] LabelBytes { get; private set; } = [];
+
+        public bool RefreshLabel()
+        {
+            var modified = Document.IsModified;
+            if (_label.Length != 0 && modified == _modified) return false;
+            _modified = modified;
+            var fileName = Path.GetFileName(Document.Path);
+            _label = modified ? $"● {fileName}" : fileName;
+            LabelBytes = Encoding.UTF8.GetBytes(_label);
+            return true;
+        }
+    }
 }

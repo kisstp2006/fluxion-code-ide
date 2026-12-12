@@ -7,6 +7,10 @@
   </Folder>
   <Folder Name="/UnitTests/">
     <Project Path="UnitTests/EditorCoreTest/Fluxion.Code.EditorCore.Tests.csproj" />
+    <Project Path="UnitTests/WorkbenchTest/Fluxion.Code.Workbench.Tests.csproj" />
+  </Folder>
+  <Folder Name="/IntegrationTests/">
+    <Project Path="IntegrationTests/DesktopTest/Fluxion.Code.Desktop.Tests.csproj" />
   </Folder>
   <Folder Name="/Tools/">
     <Project Path="Tools/Bench/Fluxion.Code.EditorCore.Bench.csproj" />

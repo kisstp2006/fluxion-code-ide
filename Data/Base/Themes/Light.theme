@@ -1,0 +1,4 @@
+palette = light
+accent = #3568C0
+metrics = compact
+metrics.font_size = 14

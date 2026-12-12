@@ -8,4 +8,7 @@
     <ProjectReference Include="../RendererCore/Fluxion.Code.RendererCore.csproj" />
     <ProjectReference Include="$(FluxionDeps)fluxion-platform/Code/Foundation/Platform/Managed/Fluxion.Platform/Fluxion.Platform.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fluxion.Code.Desktop.Tests" />
+  </ItemGroup>
 </Project>
