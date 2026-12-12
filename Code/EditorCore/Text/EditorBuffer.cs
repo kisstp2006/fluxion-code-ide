@@ -1,0 +1,458 @@
+using System.Globalization;
+using System.Text;
+
+namespace Fluxion.Code.EditorCore.Text;
+
+/// <summary>Mutable text with UTF-16 offsets and a bounded edit history.</summary>
+public sealed class EditorBuffer
+{
+    private const int EstimatedEditOverheadBytes = 64;
+    private readonly EditorBufferOptions _options;
+    private readonly List<Edit> _undo = [];
+    private readonly Stack<Edit> _redo = new();
+    private char[] _storage;
+    private int _gapStart;
+    private int _gapEnd;
+    private string? _snapshot;
+    private int _anchor;
+    private int _caret;
+    private long _historyBytes;
+    private DateTimeOffset _lastTypingAt;
+
+    public EditorBuffer(string text = "", EditorBufferOptions? options = null)
+    {
+        _options = options ?? EditorBufferOptions.Default;
+        Validate(_options);
+        _storage = new char[checked(text.Length + _options.InitialGapCapacity)];
+        _gapStart = text.Length;
+        _gapEnd = _storage.Length;
+        text.AsSpan().CopyTo(_storage);
+        _snapshot = text;
+        _anchor = _caret = text.Length;
+    }
+
+    public int Length => _storage.Length - (_gapEnd - _gapStart);
+    public int Caret => _caret;
+    public int Anchor => _anchor;
+    public bool HasSelection => _anchor != _caret;
+    public bool CanUndo => _undo.Count != 0;
+    public bool CanRedo => _redo.Count != 0;
+    public long HistoryBytes => _historyBytes;
+    public string Text => _snapshot ??= Materialize();
+
+    public void SetText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        _storage = new char[checked(text.Length + _options.InitialGapCapacity)];
+        text.AsSpan().CopyTo(_storage);
+        _gapStart = text.Length;
+        _gapEnd = _storage.Length;
+        _snapshot = text;
+        _anchor = _caret = text.Length;
+        ClearHistory();
+    }
+
+    /// <summary>Reconciles text supplied by an external view without duplicating its undo history.</summary>
+    public bool SynchronizeText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var current = Text;
+        if (string.Equals(current, text, StringComparison.Ordinal)) return false;
+
+        var prefix = CommonPrefixLength(current, text);
+        var suffix = CommonSuffixLength(current, text, prefix);
+        var removedLength = current.Length - prefix - suffix;
+        var inserted = text.Substring(prefix, text.Length - prefix - suffix);
+        ReplaceRange(prefix, removedLength, inserted);
+        _snapshot = text;
+        _anchor = _caret = Math.Clamp(_caret, 0, Length);
+        ClearHistory();
+        return true;
+    }
+
+    public void Select(int anchor, int caret)
+    {
+        _anchor = ClampTextElementBoundary(anchor);
+        _caret = ClampTextElementBoundary(caret);
+        BreakTypingGroup();
+    }
+
+    public void SelectAll()
+    {
+        _anchor = 0;
+        _caret = Length;
+        BreakTypingGroup();
+    }
+
+    public bool Insert(string text, bool typed = false)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (text.Length == 0 && !HasSelection) return false;
+
+        var beforeAnchor = _anchor;
+        var beforeCaret = _caret;
+        var start = Math.Min(_anchor, _caret);
+        var removed = GetRange(start, Math.Abs(_caret - _anchor));
+        ReplaceRange(start, removed.Length, text);
+        _anchor = _caret = start + text.Length;
+        RecordEdit(start, removed, text, beforeAnchor, beforeCaret, typed);
+        return true;
+    }
+
+    public bool Backspace()
+    {
+        if (HasSelection) return Insert(string.Empty);
+        if (_caret == 0) return false;
+        var start = PreviousTextElement(_caret);
+        return Replace(start, _caret - start, string.Empty, false);
+    }
+
+    public bool Delete()
+    {
+        if (HasSelection) return Insert(string.Empty);
+        if (_caret == Length) return false;
+        return Replace(_caret, NextTextElement(_caret) - _caret, string.Empty, false);
+    }
+
+    public void MoveLeft(bool extendSelection = false)
+    {
+        MoveTo(HasSelection && !extendSelection ? Math.Min(_anchor, _caret) : PreviousTextElement(_caret), extendSelection);
+    }
+
+    public void MoveRight(bool extendSelection = false)
+    {
+        MoveTo(HasSelection && !extendSelection ? Math.Max(_anchor, _caret) : NextTextElement(_caret), extendSelection);
+    }
+
+    public void MoveHome(bool extendSelection = false)
+    {
+        var lineStart = _caret;
+        while (lineStart > 0 && GetCharAt(lineStart - 1) != '\n') lineStart--;
+        MoveTo(lineStart, extendSelection);
+    }
+
+    public void MoveEnd(bool extendSelection = false)
+    {
+        var lineEnd = _caret;
+        while (lineEnd < Length && GetCharAt(lineEnd) != '\n') lineEnd++;
+        MoveTo(lineEnd, extendSelection);
+    }
+
+    public bool Undo()
+    {
+        if (_undo.Count == 0) return false;
+        var index = _undo.Count - 1;
+        var edit = _undo[index];
+        _undo.RemoveAt(index);
+        ReplaceRange(edit.Start, edit.Inserted.Length, edit.Removed);
+        _anchor = edit.BeforeAnchor;
+        _caret = edit.BeforeCaret;
+        _redo.Push(edit);
+        BreakTypingGroup();
+        return true;
+    }
+
+    public bool Redo()
+    {
+        if (_redo.Count == 0) return false;
+        var edit = _redo.Pop();
+        ReplaceRange(edit.Start, edit.Removed.Length, edit.Inserted.ToString());
+        _anchor = edit.AfterAnchor;
+        _caret = edit.AfterCaret;
+        _undo.Add(edit);
+        BreakTypingGroup();
+        return true;
+    }
+
+    private void MoveTo(int offset, bool extendSelection)
+    {
+        _caret = ClampTextElementBoundary(offset);
+        if (!extendSelection) _anchor = _caret;
+        BreakTypingGroup();
+    }
+
+    private int ClampTextElementBoundary(int offset)
+    {
+        offset = Math.Clamp(offset, 0, Length);
+        if (offset > 0 && offset < Length && char.IsLowSurrogate(GetCharAt(offset)) && char.IsHighSurrogate(GetCharAt(offset - 1)))
+            return offset - 1;
+        return offset;
+    }
+
+    private int PreviousTextElement(int offset)
+    {
+        if (offset <= 0) return 0;
+        var index = PreviousScalarStart(offset);
+        while (index < offset && IsExtendingAt(index))
+        {
+            offset = index;
+            if (offset == 0) return 0;
+            index = PreviousScalarStart(offset);
+        }
+
+        while (index > 0 && GetRuneAt(PreviousScalarStart(index)).Value == 0x200D)
+        {
+            var joiner = PreviousScalarStart(index);
+            index = PreviousScalarStart(joiner);
+            while (index > 0 && IsExtendingAt(index)) index = PreviousScalarStart(index);
+        }
+
+        if (IsRegionalIndicator(GetRuneAt(index)))
+        {
+            var regionalCount = 1;
+            var preceding = index;
+            while (preceding > 0)
+            {
+                preceding = PreviousScalarStart(preceding);
+                if (!IsRegionalIndicator(GetRuneAt(preceding))) break;
+                regionalCount++;
+            }
+
+            if (regionalCount % 2 == 0) index = PreviousScalarStart(index);
+        }
+
+        return index;
+    }
+
+    private int PreviousScalarStart(int offset)
+    {
+        var start = offset - 1;
+        if (start > 0 && char.IsLowSurrogate(GetCharAt(start)) && char.IsHighSurrogate(GetCharAt(start - 1))) start--;
+        return start;
+    }
+
+    private bool IsExtendingAt(int start)
+    {
+        var character = GetRuneAt(start);
+        var category = Rune.GetUnicodeCategory(character);
+        return category is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark ||
+            character.Value is >= 0x1F3FB and <= 0x1F3FF || character.Value is >= 0xFE00 and <= 0xFE0F ||
+            character.Value is >= 0xE0100 and <= 0xE01EF || character.Value is >= 0xE0020 and <= 0xE007F;
+    }
+
+    private int NextTextElement(int offset)
+    {
+        if (offset >= Length) return Length;
+        var first = GetRuneAt(offset);
+        var next = NextScalarEnd(offset);
+        if (IsRegionalIndicator(first) && next < Length && IsRegionalIndicator(GetRuneAt(next)))
+            next = NextScalarEnd(next);
+
+        while (next < Length && IsExtendingAt(next)) next = NextScalarEnd(next);
+        while (next < Length && GetRuneAt(next).Value == 0x200D)
+        {
+            next = NextScalarEnd(next);
+            if (next == Length) break;
+            next = NextScalarEnd(next);
+            while (next < Length && IsExtendingAt(next)) next = NextScalarEnd(next);
+        }
+
+        return next;
+    }
+
+    private void ReplaceRange(int start, int removeLength, string inserted)
+    {
+        MoveGap(start);
+        _gapEnd += removeLength;
+        EnsureGap(inserted.Length);
+        inserted.AsSpan().CopyTo(_storage.AsSpan(_gapStart));
+        _gapStart += inserted.Length;
+        _snapshot = null;
+    }
+
+    private bool Replace(int start, int removeLength, string inserted, bool typed)
+    {
+        var beforeAnchor = _anchor;
+        var beforeCaret = _caret;
+        var removed = GetRange(start, removeLength);
+        ReplaceRange(start, removeLength, inserted);
+        _anchor = _caret = start + inserted.Length;
+        RecordEdit(start, removed, inserted, beforeAnchor, beforeCaret, typed);
+        return true;
+    }
+
+    private void MoveGap(int position)
+    {
+        if (position < _gapStart)
+        {
+            var count = _gapStart - position;
+            Array.Copy(_storage, position, _storage, _gapEnd - count, count);
+            _gapStart = position;
+            _gapEnd -= count;
+        }
+        else if (position > _gapStart)
+        {
+            var count = position - _gapStart;
+            Array.Copy(_storage, _gapEnd, _storage, _gapStart, count);
+            _gapStart += count;
+            _gapEnd += count;
+        }
+    }
+
+    private string GetRange(int start, int length) => string.Create(length, (Buffer: this, Start: start),
+        static (destination, state) => state.Buffer.CopyRange(state.Start, destination));
+
+    private void CopyRange(int start, Span<char> destination)
+    {
+        if (destination.Length == 0) return;
+        var end = start + destination.Length;
+        if (start < _gapStart)
+        {
+            var prefixLength = Math.Min(end, _gapStart) - start;
+            _storage.AsSpan(start, prefixLength).CopyTo(destination);
+            destination = destination[prefixLength..];
+            start += prefixLength;
+        }
+
+        if (destination.Length > 0)
+        {
+            var gapLength = _gapEnd - _gapStart;
+            _storage.AsSpan(start + gapLength, destination.Length).CopyTo(destination);
+        }
+    }
+
+    private char GetCharAt(int index)
+    {
+        var gapLength = _gapEnd - _gapStart;
+        return _storage[index < _gapStart ? index : index + gapLength];
+    }
+
+    private Rune GetRuneAt(int index)
+    {
+        var current = GetCharAt(index);
+        if (char.IsHighSurrogate(current) && index + 1 < Length && char.IsLowSurrogate(GetCharAt(index + 1)))
+            return new Rune(current, GetCharAt(index + 1));
+        return char.IsSurrogate(current) ? Rune.ReplacementChar : new Rune(current);
+    }
+
+    private int NextScalarEnd(int start) => start + (char.IsHighSurrogate(GetCharAt(start)) && start + 1 < Length &&
+        char.IsLowSurrogate(GetCharAt(start + 1)) ? 2 : 1);
+
+    private bool IsRegionalIndicator(Rune rune) => rune.Value is >= 0x1F1E6 and <= 0x1F1FF;
+
+    private void EnsureGap(int required)
+    {
+        var gapLength = _gapEnd - _gapStart;
+        if (gapLength >= required) return;
+        var proportionalGrowth = checked((int)Math.Ceiling(Length * _options.GapGrowthRatio));
+        var growth = Math.Max(required - gapLength, Math.Max(_options.InitialGapCapacity, proportionalGrowth));
+        var expanded = new char[checked(_storage.Length + growth)];
+        var suffixLength = _storage.Length - _gapEnd;
+        Array.Copy(_storage, 0, expanded, 0, _gapStart);
+        var newGapEnd = expanded.Length - suffixLength;
+        Array.Copy(_storage, _gapEnd, expanded, newGapEnd, suffixLength);
+        _storage = expanded;
+        _gapEnd = newGapEnd;
+    }
+
+    private string Materialize()
+    {
+        return string.Create(Length, this, static (destination, buffer) =>
+        {
+            buffer._storage.AsSpan(0, buffer._gapStart).CopyTo(destination);
+            buffer._storage.AsSpan(buffer._gapEnd).CopyTo(destination[buffer._gapStart..]);
+        });
+    }
+
+    private void RecordEdit(int start, string removed, string inserted, int beforeAnchor, int beforeCaret, bool typed)
+    {
+        var now = DateTimeOffset.UtcNow;
+        ClearRedo();
+        var canCoalesce = typed && removed.Length == 0 && inserted.Length == 1 && IsIdentifierPart(inserted[0]) &&
+            _undo.Count > 0 && _undo[^1].Removed.Length == 0 && _undo[^1].Start + _undo[^1].Inserted.Length == start &&
+            _undo[^1].Inserted.Length > 0 && IsIdentifierPart(_undo[^1].Inserted[^1]) &&
+            now - _lastTypingAt <= _options.TypingCoalesceInterval;
+
+        if (canCoalesce)
+        {
+            var previousSize = _undo[^1].EstimatedBytes;
+            _undo[^1].Inserted.Append(inserted);
+            _undo[^1].AfterAnchor = _anchor;
+            _undo[^1].AfterCaret = _caret;
+            _historyBytes += _undo[^1].EstimatedBytes - previousSize;
+            _lastTypingAt = now;
+            TrimHistory();
+            _redo.Clear();
+            return;
+        }
+
+        var edit = new Edit(start, removed, inserted, beforeAnchor, beforeCaret, _anchor, _caret);
+        AddToUndo(edit);
+        _lastTypingAt = now;
+    }
+
+    private void AddToUndo(Edit edit)
+    {
+        _undo.Add(edit);
+        _historyBytes += edit.EstimatedBytes;
+        TrimHistory();
+    }
+
+    private void TrimHistory()
+    {
+        while (_undo.Count + _redo.Count > _options.MaximumHistoryEntries || _historyBytes > _options.MaximumHistoryBytes)
+        {
+            if (_undo.Count == 0) break;
+            _historyBytes -= _undo[0].EstimatedBytes;
+            _undo.RemoveAt(0);
+        }
+
+        if (_undo.Count == 0) _historyBytes = 0;
+    }
+
+    private void ClearHistory()
+    {
+        _undo.Clear();
+        _redo.Clear();
+        _historyBytes = 0;
+        BreakTypingGroup();
+    }
+
+    private void BreakTypingGroup() => _lastTypingAt = DateTimeOffset.MinValue;
+
+    private void ClearRedo()
+    {
+        foreach (var edit in _redo) _historyBytes -= edit.EstimatedBytes;
+        _redo.Clear();
+    }
+
+    private static bool IsIdentifierPart(char character) => char.IsLetterOrDigit(character) || character == '_';
+
+    private static int CommonPrefixLength(string left, string right)
+    {
+        var length = Math.Min(left.Length, right.Length);
+        var index = 0;
+        while (index < length && left[index] == right[index]) index++;
+        return index;
+    }
+
+    private static int CommonSuffixLength(string left, string right, int commonPrefix)
+    {
+        var length = Math.Min(left.Length, right.Length) - commonPrefix;
+        var index = 0;
+        while (index < length && left[left.Length - index - 1] == right[right.Length - index - 1]) index++;
+        return index;
+    }
+
+    private static void Validate(EditorBufferOptions options)
+    {
+        if (options.InitialGapCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(options.InitialGapCapacity));
+        if (!double.IsFinite(options.GapGrowthRatio) || options.GapGrowthRatio <= 0 || options.GapGrowthRatio > 1)
+            throw new ArgumentOutOfRangeException(nameof(options.GapGrowthRatio));
+        if (options.MaximumHistoryEntries < 0) throw new ArgumentOutOfRangeException(nameof(options.MaximumHistoryEntries));
+        if (options.MaximumHistoryBytes < 0) throw new ArgumentOutOfRangeException(nameof(options.MaximumHistoryBytes));
+        if (options.TypingCoalesceInterval < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(options.TypingCoalesceInterval));
+    }
+
+    private sealed class Edit(int start, string removed, string inserted, int beforeAnchor, int beforeCaret, int afterAnchor, int afterCaret)
+    {
+        public int Start { get; } = start;
+        public string Removed { get; } = removed;
+        public System.Text.StringBuilder Inserted { get; } = new(inserted);
+        public int BeforeAnchor { get; } = beforeAnchor;
+        public int BeforeCaret { get; } = beforeCaret;
+        public int AfterAnchor { get; set; } = afterAnchor;
+        public int AfterCaret { get; set; } = afterCaret;
+        public long EstimatedBytes => EstimatedEditOverheadBytes + (long)(Removed.Length + Inserted.Capacity) * sizeof(char);
+    }
+}

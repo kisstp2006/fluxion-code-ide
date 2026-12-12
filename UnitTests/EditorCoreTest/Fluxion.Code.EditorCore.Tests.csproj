@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Fluxion.Code.EditorCore.Tests</RootNamespace>
+    <AssemblyName>Fluxion.Code.EditorCore.Tests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Code/EditorCore/Fluxion.Code.EditorCore.csproj" />
+  </ItemGroup>
+</Project>

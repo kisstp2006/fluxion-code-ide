@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/Code/">
+    <Project Path="Code/EditorCore/Fluxion.Code.EditorCore.csproj" />
+    <Project Path="Code/RendererCore/Fluxion.Code.RendererCore.csproj" />
+    <Project Path="Code/Workbench/Fluxion.Code.Workbench.csproj" />
+    <Project Path="Code/Applications/Desktop/Fluxion.Code.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/UnitTests/">
+    <Project Path="UnitTests/EditorCoreTest/Fluxion.Code.EditorCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Tools/">
+    <Project Path="Tools/Bench/Fluxion.Code.EditorCore.Bench.csproj" />
+  </Folder>
+</Solution>

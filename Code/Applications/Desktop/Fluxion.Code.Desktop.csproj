@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>Fluxion.Code.Desktop</RootNamespace>
+    <AssemblyName>FluxionCode</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Workbench/Fluxion.Code.Workbench.csproj" />
+    <None Include="../../../Data/Base/Themes/Dark.theme" Link="Data/Base/Themes/Dark.theme" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../Data/Samples/Welcome.cs" Link="Data/Samples/Welcome.cs" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

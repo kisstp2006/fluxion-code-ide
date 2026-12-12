@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Fluxion.Code.RendererCore</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EditorCore/Fluxion.Code.EditorCore.csproj" />
+    <ProjectReference Include="$(FluxionEngine)Code/EnginePlugins/UI/Fluxion.Interface.csproj" />
+    <ProjectReference Include="$(FluxionDeps)fluxion-ui/Code/RendererCore/UI/Managed/Fluxion.UI.csproj" />
+    <ProjectReference Include="$(FluxionDeps)fluxion-font/Code/RendererCore/Fonts/Managed/Fluxion.Font.csproj" />
+  </ItemGroup>
+</Project>
