@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.RendererCore.EditorView;
 using Fluxion.Code.Workbench.Shell;
