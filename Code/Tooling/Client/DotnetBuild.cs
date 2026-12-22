@@ -37,8 +37,8 @@ public static class DotnetBuild
         // The program that is run is no background work; a build is, and leaves the processors to whoever types.
         if (request.Operation != BuildOperation.Run) DotnetToolchain.RunBehind(process);
         using var cancellation = token.Register(() => DotnetToolchain.Stop(process));
-        var stdout = DrainAsync(process.StandardOutput, false);
-        var stderr = DrainAsync(process.StandardError, true);
+        var stdout = DotnetToolchain.ReadLines(process.StandardOutput, line => Take(line, false));
+        var stderr = DotnetToolchain.ReadLines(process.StandardError, line => Take(line, true));
         var ending = Task.WhenAll(process.WaitForExitAsync(CancellationToken.None), stdout, stderr);
         try
         {
@@ -53,22 +53,20 @@ public static class DotnetBuild
 
         return process.ExitCode;
 
-        async Task DrainAsync(StreamReader stream, bool isError)
+        bool Take(string line, bool isError)
         {
-            while (await stream.ReadLineAsync().ConfigureAwait(false) is { } line)
+            if (!BuildDiagnosticWire.TryRead(line, out var item))
             {
-                if (!BuildDiagnosticWire.TryRead(line, out var item))
-                {
-                    output(line, isError);
-                    continue;
-                }
-
-                var location = item.Line <= 0 || item.File.Length == 0 ? null : new SourceLocation(
-                    Path.GetFullPath(item.File, item.Project.Length > 0 ? Path.GetDirectoryName(Path.GetFullPath(item.Project, directory))! : directory),
-                    item.Line, item.Column);
-                problem(new CodeProblem(item.Error ? ProblemSeverity.Error : ProblemSeverity.Warning,
-                    item.Code, item.Message, location, item.Project));
+                output(line, isError);
+                return true;
             }
+
+            var location = item.Line <= 0 || item.File.Length == 0 ? null : new SourceLocation(
+                Path.GetFullPath(item.File, item.Project.Length > 0 ? Path.GetDirectoryName(Path.GetFullPath(item.Project, directory))! : directory),
+                item.Line, item.Column);
+            problem(new CodeProblem(item.Error ? ProblemSeverity.Error : ProblemSeverity.Warning,
+                item.Code, item.Message, location, item.Project));
+            return true;
         }
     }
 

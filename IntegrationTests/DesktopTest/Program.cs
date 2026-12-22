@@ -651,7 +651,7 @@ if (args.Length == 2)
             desktop.Key(Key.F12, Mods.Shift);
             desktop.WaitFor(() => desktop.HasBox("result:4"), "The references did not show up with their files.");
             desktop.Check(!desktop.HasBox("result:5"), "There are more references than there should be.");
-            Rename();
+            using (new HeldThreads()) Rename();
             desktop.Check(desktop.Text == original && File.ReadAllText(desktop.SecondPath) == second, "A rename over files was made before it was accepted.");
             desktop.Click("results-drop");
             desktop.WaitFor(() => !desktop.HasBox("results-apply"), "The changes did not go when they were dropped.");
@@ -1068,5 +1068,35 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
     public void Check(bool condition, string error)
     {
         if (!condition) throw new InvalidOperationException(error);
+    }
+}
+
+/// <summary>Leaves two of the threads that all background work shares, as a busy computer does: nothing may wait for more.</summary>
+sealed class HeldThreads : IDisposable
+{
+    private const int LeftFree = 2;
+    private readonly ManualResetEventSlim _released = new();
+    private readonly Task[] _held;
+    private readonly (int Workers, int Ports) _most;
+
+    public HeldThreads()
+    {
+        ThreadPool.GetMaxThreads(out _most.Workers, out _most.Ports);
+        ThreadPool.SetMaxThreads(Environment.ProcessorCount, _most.Ports);
+        using var started = new CountdownEvent(Math.Max(0, Environment.ProcessorCount - LeftFree));
+        _held = [.. Enumerable.Range(0, started.InitialCount).Select(_ => Task.Run(() =>
+        {
+            started.Signal();
+            _released.Wait();
+        }))];
+        started.Wait();
+    }
+
+    public void Dispose()
+    {
+        _released.Set();
+        Task.WaitAll(_held);
+        ThreadPool.SetMaxThreads(_most.Workers, _most.Ports);
+        _released.Dispose();
     }
 }

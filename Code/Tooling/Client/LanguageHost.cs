@@ -128,8 +128,12 @@ public sealed class LanguageHost(string hostAssembly, string workspace, Action<s
         var connection = new Connection(Process.Start(start) ?? throw new IOException("Could not start the C# language host."));
         _connection = connection;
         connection.Stopping = lifetime.Register(() => DotnetToolchain.Stop(connection.Process));
-        connection.Reading = Task.Run(() => ReadRepliesAsync(connection), CancellationToken.None);
-        connection.Logging = Task.Run(() => LogErrorsAsync(connection.Process.StandardError), CancellationToken.None);
+        connection.Reading = ReadRepliesAsync(connection);
+        connection.Logging = DotnetToolchain.ReadLines(connection.Process.StandardError, line =>
+        {
+            log(line);
+            return true;
+        });
         return connection;
     }
 
@@ -137,11 +141,12 @@ public sealed class LanguageHost(string hostAssembly, string workspace, Action<s
     {
         try
         {
-            while (await connection.Process.StandardOutput.ReadLineAsync().ConfigureAwait(false) is { } line)
+            await DotnetToolchain.ReadLines(connection.Process.StandardOutput, line =>
             {
-                if (line.Length > ToolingProtocol.MaximumMessageCharacters || JsonSerializer.Deserialize(line, ToolingJson.Default.LanguageReply) is not { Version: ToolingProtocol.Version } reply) break;
+                if (line.Length > ToolingProtocol.MaximumMessageCharacters || JsonSerializer.Deserialize(line, ToolingJson.Default.LanguageReply) is not { Version: ToolingProtocol.Version } reply) return false;
                 if (connection.Waiting.TryRemove(reply.Id, out var waiting)) waiting.TrySetResult(reply);
-            }
+                return true;
+            }).ConfigureAwait(false);
         }
         catch (Exception failed) when (failed is IOException or JsonException or ObjectDisposedException)
         {
@@ -158,11 +163,6 @@ public sealed class LanguageHost(string hostAssembly, string workspace, Action<s
         connection.IsOver = true;
         foreach (var id in connection.Waiting.Keys)
             if (connection.Waiting.TryRemove(id, out var waiting)) waiting.TrySetException(new IOException("The C# language host has stopped."));
-    }
-
-    private async Task LogErrorsAsync(StreamReader reader)
-    {
-        while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line) log(line);
     }
 
     private async Task StopAsync()

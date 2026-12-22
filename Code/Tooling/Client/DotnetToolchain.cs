@@ -45,6 +45,12 @@ public sealed record DotnetToolchain(string Executable, string Version, string S
         return start;
     }
 
+    /// <summary>Reads what a process says, line by line until it is told to stop. It has a thread of its own: waiting would hold one that all background work shares.</summary>
+    internal static Task ReadLines(StreamReader from, Func<string, bool> take) => Task.Factory.StartNew(() =>
+    {
+        while (from.ReadLine() is { } line && take(line)) { }
+    }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
     /// <summary>Has a process and all it starts take only the time nobody else wants.</summary>
     internal static void RunBehind(Process process)
     {

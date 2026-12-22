@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Collections.Concurrent;
 using Fluxion.Code.EditorCore.Commands;
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.Tooling.Contracts;
@@ -27,8 +28,12 @@ public sealed partial class Workbench
         var activity = Word("status.changing");
         BeginActivity(activity);
         var open = _tabs.Select(tab => tab.Document.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        InBackground(() => changes.Where(change => change.Before is not null && !open.Contains(change.Path)).AsParallel().Select(ClosedFiles.Read)
-            .ToDictionary(document => document.Path, StringComparer.OrdinalIgnoreCase), read =>
+        InBackground(() =>
+        {
+            var closed = new ConcurrentDictionary<string, EditorDocument>(StringComparer.OrdinalIgnoreCase);
+            Parallel.ForEach(changes.Where(change => change.Before is not null && !open.Contains(change.Path)), change => closed[change.Path] = ClosedFiles.Read(change));
+            return closed;
+        }, read =>
         {
             EndActivity(activity);
             var stale = changes.FirstOrDefault(change => TabOf(change.Path) is { } tab
@@ -42,7 +47,7 @@ public sealed partial class Workbench
             Notify(Tones.Bad, "changes.failed", error.Message);
         });
 
-        void Apply(Dictionary<string, EditorDocument> read)
+        void Apply(ConcurrentDictionary<string, EditorDocument> read)
         {
             var files = new List<ChangedFile>();
             var closed = new List<Action>();

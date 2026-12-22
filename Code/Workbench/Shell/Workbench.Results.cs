@@ -40,8 +40,17 @@ public sealed partial class Workbench
     {
         var root = _tree?.Root.Path;
         var open = _tabs.ToDictionary(tab => tab.Document.Path, tab => tab.Document.Text, StringComparer.OrdinalIgnoreCase);
-        InBackground(() => changes.Index().AsParallel().AsOrdered().SelectMany(item => RowsOf(item.Index, item.Item,
-                item.Item.Before is null ? string.Empty : open.GetValueOrDefault(item.Item.Path) ?? ClosedFiles.Read(item.Item).Text, root)).Take(MostPreviewed).ToArray(),
+        InBackground(() =>
+            {
+                // No parallel query: the parts of an ordered one wait for each other, and on a busy computer one of them gets no thread.
+                var files = new List<ResultRow>[changes.Length];
+                Parallel.For(0, changes.Length, index =>
+                {
+                    var change = changes[index];
+                    files[index] = RowsOf(index, change, change.Before is null ? string.Empty : open.GetValueOrDefault(change.Path) ?? ClosedFiles.Read(change).Text, root);
+                });
+                return files.SelectMany(static rows => rows).Take(MostPreviewed).ToArray();
+            },
             rows => ShowResults(new Results(title, rows, changes, hasErrors)), error => Notify(Tones.Bad, "changes.failed", error.Message));
     }
 
