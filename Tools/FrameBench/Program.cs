@@ -2,11 +2,11 @@
 using System.Diagnostics;
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.RendererCore.EditorView;
+using Fluxion.Code.Workbench.Configuration;
 using Fluxion.Code.Workbench.Shell;
 using Fluxion.Core.Graphics;
 using Fluxion.Platform;
 using Event = Fluxion.Platform.Event;
-using FontFace = Fluxion.RendererCore.Fonts.Font;
 
 const int WarmUpFrames = 200;
 const int SampleCount = 600;
@@ -37,12 +37,10 @@ static void Measure(int lines, Samples typing, Samples redrawing)
         var window = context.CreateWindow(new WindowOptions { Title = "Fluxion Code Frame Bench", Width = 1440, Height = 900, Visible = false });
         var (width, height) = window.FramebufferSize;
         using var graphics = GraphicsDevice.ForWindow((nint)window.NativeHandle, width, height, capture: true);
-        using var font = new FontFace(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "consola.ttf")));
-        var themes = Path.Combine(AppContext.BaseDirectory, "Data", "Base", "Themes");
-        var dark = Path.Combine(themes, "Dark.theme");
-        using var editor = new EditorView(graphics, font, EditorDocument.Open(path), dark);
-        using var workbench = new Workbench(context, window, graphics, editor, folder.FullName,
-            File.ReadAllText(dark), File.ReadAllText(Path.Combine(themes, "Light.theme")));
+        var data = WorkbenchData.Load();
+        using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Icons, data.Fonts.Code);
+        using var editor = new EditorView(graphics, fonts, EditorDocument.Open(path));
+        using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions { WorkspaceRoot = folder.FullName });
         var refresh = new Event { Kind = EventKind.Refresh, Window = window.Id };
         var key = new Event { Kind = EventKind.Char, Window = window.Id, Character = new CharData { Codepoint = 'x' } };
         var erase = new Event { Kind = EventKind.Key, Window = window.Id, Key = new KeyData { Key = Key.Backspace, Action = KeyAction.Press } };

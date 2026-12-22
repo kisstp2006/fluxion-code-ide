@@ -1,67 +1,200 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Text;
-using Fluxion.Code.EditorCore.Commands;
+using Fluxion.Code.Workbench.Configuration;
 using Fluxion.Platform;
 using Fluxion.RendererCore.UI;
+using Event = Fluxion.Platform.Event;
 
 namespace Fluxion.Code.Workbench.Shell;
 
 public sealed partial class Workbench
 {
-    /// <summary>Does what a key means to the code. False when it means nothing there.</summary>
-    private bool HandleCodeKey(Key key, bool control, bool shift)
-    {
-        EditorCommand? command = key switch
-        {
-            Key.Left => control ? EditorCommand.WordLeft : EditorCommand.Left,
-            Key.Right => control ? EditorCommand.WordRight : EditorCommand.Right,
-            Key.Up => EditorCommand.Up,
-            Key.Down => EditorCommand.Down,
-            Key.PageUp => EditorCommand.PageUp,
-            Key.PageDown => EditorCommand.PageDown,
-            Key.Home => control ? EditorCommand.TextStart : EditorCommand.LineStart,
-            Key.End => control ? EditorCommand.TextEnd : EditorCommand.LineEnd,
-            Key.Backspace => control ? EditorCommand.DeleteWordLeft : EditorCommand.Backspace,
-            Key.Delete => control ? EditorCommand.DeleteWordRight : EditorCommand.Delete,
-            Key.Enter or Key.KpEnter => EditorCommand.NewLine,
-            Key.Tab => shift ? EditorCommand.Unindent : EditorCommand.Indent,
-            Key.A when control => EditorCommand.SelectAll,
-            Key.Z when control => shift ? EditorCommand.Redo : EditorCommand.Undo,
-            Key.Y when control => EditorCommand.Redo,
-            _ => null,
-        };
-        if (command is { } known) _editor.Code.Perform(known, shift);
-        else if (control && key == Key.V) _editor.Code.Insert(_context.ClipboardText);
-        else if (control && key is Key.C or Key.X)
-        {
-            if (!_editor.Document.Buffer.HasSelection) return true;
-            _context.ClipboardText = _editor.Document.Buffer.SelectedText;
-            if (key == Key.X) _editor.Code.Insert(string.Empty);
-        }
-        else return false;
+    private const string GlobalKeys = "global", TextKeys = "text", ListKeys = "list", FieldKeys = "field", FindKeys = "find", MenuKeys = "menu", DialogKeys = "dialog";
 
-        _editor.WakeCaret();
+    private bool TakesText => _editor.SourceFocused || _editor.Interface.FocusedEdit(out _);
+
+    private Box? CaretBox => _editor.SourceFocused ? _editor.Code.CaretBox : _editor.Interface.Caret(out var caret) ? caret : null;
+
+    /// <summary>Where a key is looked up, the nearest place first.</summary>
+    private string[] KeyContexts =>
+        _dialog is not null ? [DialogKeys, FieldKeys]
+        : _menu is not null || _contextMenu is not null ? [MenuKeys]
+        : _quick is not null ? [ListKeys, FieldKeys, GlobalKeys]
+        : _editor.SourceFocused ? _completions.Length > 0 ? [ListKeys, TextKeys, GlobalKeys] : [TextKeys, GlobalKeys]
+        : _editor.Interface.IsFocused(_text[FindField]) || _editor.Interface.IsFocused(_text[ReplaceField]) ? [FindKeys, FieldKeys, GlobalKeys]
+        : _editor.Interface.FocusedEdit(out _) ? [FieldKeys, GlobalKeys]
+        : [GlobalKeys];
+
+    internal void Handle(in Event happened)
+    {
+        if (happened.Window != 0 && happened.Window != _window.Id) return;
+        switch (happened.Kind)
+        {
+            case EventKind.Close:
+                RequestExit();
+                break;
+            case EventKind.Focus:
+                RefreshBranch();
+                break;
+            case EventKind.FramebufferResize:
+                _graphics.Resize(happened.Size.Width, happened.Size.Height);
+                break;
+            case EventKind.Cursor:
+                SetPointer(happened.Cursor.X, happened.Cursor.Y, _leftButtonDown);
+                if (_leftButtonDown) _editor.Code.DragTo((float)happened.Cursor.X, (float)happened.Cursor.Y);
+                UpdateHover((float)happened.Cursor.X, (float)happened.Cursor.Y);
+                break;
+            case EventKind.MouseButton:
+                HandleMouseButton(happened.Button);
+                break;
+            case EventKind.Scroll:
+                HandleScroll((float)happened.Scroll.X, (float)happened.Scroll.Y);
+                break;
+            case EventKind.Char:
+                HandleCharacter(happened.Character.Codepoint);
+                break;
+            case EventKind.Key:
+                HandleKey(happened.Key);
+                break;
+            case EventKind.Preedit:
+                ApplyPreedit();
+                break;
+            case EventKind.TextEdited:
+                var edited = _context.EditedText;
+                _editor.Interface.ReplaceFocusedText(Encoding.UTF8.GetBytes(edited.Text), edited.SelectionStart, edited.SelectionEnd);
+                break;
+            case EventKind.FileDialog when _fileDialog?.Id == happened.Paths.Dialog:
+                FileDialogClosed(happened.Paths.Count > 0 ? happened.Paths[0] : null);
+                break;
+            case EventKind.Drop:
+                for (var index = 0; index < happened.Paths.Count; index++) RequestDocumentOpen(happened.Paths[index]);
+                break;
+        }
+
         _redrawRequested = true;
-        return true;
     }
 
-    private void HandleCodePointer(in ButtonData button)
+    private void SetPointer(double x, double y, bool down)
     {
-        if (button.Button != MouseButton.Left) return;
-        if (button.Action == KeyAction.Release) _editor.Code.Release();
-        else if (_editor.Interface.IsPointerOver("source"u8))
+        // The interface keeps one button transition. Consume it before another pointer event replaces it.
+        if (_editor.Interface.PointerState().State is PointerState.PressedThisFrame or PointerState.ReleasedThisFrame)
         {
-            _editor.Code.Press((float)button.X, (float)button.Y, (button.Mods & Mods.Shift) != 0);
-            _editor.WakeCaret();
+            _redrawRequested = true;
+            DrawPendingFrame();
+        }
+
+        _leftButtonDown = down;
+        _editor.Interface.SetPointer((float)x, (float)y, down);
+    }
+
+    private void HandleMouseButton(in ButtonData button)
+    {
+        var (x, y) = ((float)button.X, (float)button.Y);
+        var isPressed = button.Action != KeyAction.Release;
+        SetPointer(x, y, button.Button == MouseButton.Left ? isPressed : _leftButtonDown);
+        var isOverSource = _editor.IsPointerOverSource;
+        if (!isPressed)
+        {
+            if (button.Button == MouseButton.Left) _editor.Code.Release();
+            return;
+        }
+
+        ClearLanguagePopup();
+        if (_dialog is not null) return;
+        switch (button.Button)
+        {
+            case MouseButton.Left when isOverSource && _menu is null && _contextMenu is null:
+                _editor.Code.Press(x, y, (button.Mods & Mods.Shift) != 0);
+                _editor.WakeCaret();
+                if ((button.Mods & Mods.Control) != 0) _commands.TryRun("go.definition");
+                break;
+            case MouseButton.Right:
+                OpenContextMenuAt(x, y, isOverSource);
+                break;
+            case MouseButton.Middle when TabAtPointer() is { } tab:
+                CloseTab(tab);
+                break;
+            case MouseButton.Button4:
+                _commands.TryRun("go.back");
+                break;
+            case MouseButton.Button5:
+                _commands.TryRun("go.forward");
+                break;
+        }
+    }
+
+    private DocumentTab? TabAtPointer() => _tabs.Find(tab => _editor.Interface.IsPointerWithin(tab.Id));
+
+    private void OpenContextMenuAt(float x, float y, bool isOverSource)
+    {
+        CloseMenus();
+        if (isOverSource)
+        {
+            var buffer = _editor.Document.Buffer;
+            var offset = _editor.Code.OffsetAtPoint(x, y);
+            // A click in the selection keeps it: it is what the menu is for.
+            if (offset is null || offset < Math.Min(buffer.Anchor, buffer.Caret) || offset >= Math.Max(buffer.Anchor, buffer.Caret))
+            {
+                _editor.Code.Press(x, y, extendSelection: false);
+                _editor.Code.Release();
+            }
+
+            OpenContextMenu("editor", null);
+        }
+        else if (TabAtPointer() is { } tab) OpenContextMenu("tab", tab.Document.Path);
+        else if (_sideBarShown && _sideView == ExplorerView && !_showsProjects && _tree is not null && _editor.Interface.IsPointerWithin(_text["project-pane"]))
+        {
+            foreach (var (node, _) in _tree.VisibleNodes)
+                if (_editor.Interface.IsPointerWithin(node.IdBytes))
+                {
+                    OpenContextMenu("tree", node.Path);
+                    return;
+                }
+
+            OpenContextMenu("tree", _tree.Root.Path);
         }
     }
 
     private void HandleScroll(float x, float y)
     {
-        if (_editor.Interface.IsPointerOver("source"u8)) _editor.Code.Wheel(x, y);
+        if (_editor.IsPointerOverSource) _editor.Code.Wheel(x, y);
         else _editor.Interface.ScrollHovered(x, y);
-        ClearLanguagePopupOnScroll();
-        _redrawRequested = true;
+        if (_editor.IsPointerOverSource) ClearLanguagePopup();
+    }
+
+    private void HandleKey(KeyData key)
+    {
+        SettleFields(beforeKey: true);
+        var ui = _editor.Interface;
+        ui.SetShift((key.Mods & Mods.Shift) != 0);
+        ui.SetControl((key.Mods & Mods.Control) != 0);
+        if (key.Action == KeyAction.Release || Chord.Of(key.Key, key.Mods) is not { } chord) return;
+        _mouseHover = false;
+        if (key.Key == Key.Escape) ui.PressEscape();
+        foreach (var context in KeyContexts)
+        {
+            if (_keymap.CommandFor(context, chord) is not { } command) continue;
+            if (key.Action == KeyAction.Repeat && context == GlobalKeys) return;
+            _commands.TryRun(command);
+            return;
+        }
+    }
+
+    private void HandleCharacter(uint codepoint)
+    {
+        SettleFields(beforeKey: false);
+        if (!Rune.IsValid((int)codepoint) || new Rune((int)codepoint) is var rune && Rune.IsControl(rune)) return;
+        if (_menu is not null || _contextMenu is not null) return;
+        if (_editor.SourceFocused)
+        {
+            if (!_editor.Code.Type(rune.ToString())) return;
+            CharacterTyped(rune);
+            return;
+        }
+
+        Span<byte> encoded = stackalloc byte[4];
+        _editor.Interface.TypeText(encoded[..rune.EncodeToUtf8(encoded)]);
+        _fieldWasTyped = true;
     }
 
     private void ApplyPreedit()
@@ -70,6 +203,103 @@ public sealed partial class Workbench
         var bytes = Encoding.UTF8.GetBytes(preedit.Text);
         var caret = preedit.CursorBegin < 0 ? bytes.Length : Math.Min(preedit.CursorBegin, bytes.Length);
         _editor.Code.SetPreedit(_editor.SourceFocused ? preedit.Text : string.Empty, Encoding.UTF8.GetCharCount(bytes, 0, caret));
+    }
+
+    private enum FieldFocus { None, AtEnd, Selected }
+
+    private readonly List<(string Field, string Text, FieldFocus Focus)> _fills = [];
+
+    /// <summary>Puts text into a field. One that was never drawn has no text yet: it takes it after the next frame.</summary>
+    private void FillField(string field, string text, FieldFocus focus = FieldFocus.None)
+    {
+        if (focus != FieldFocus.None) _editor.Interface.SetFocus(_text[field]);
+        _fills.RemoveAll(fill => fill.Field == field);
+        _fills.Add((field, text, focus));
         _redrawRequested = true;
+    }
+
+    private bool _fieldWasTyped;
+
+    private void ApplyFills()
+    {
+        var ui = _editor.Interface;
+        foreach (var (field, text, focus) in _fills)
+        {
+            ui.SetTextValue(_text[field], _text[text]);
+            if (focus == FieldFocus.None) continue;
+            ui.SetFocus(_text[field]);
+            ui.TextAction(focus == FieldFocus.Selected ? new EditAction { Kind = EditKind.SelectAll } : new EditAction { Kind = EditKind.Move, To = MoveTo.TextEnd });
+        }
+
+        if (_fills.Count > 0) _redrawRequested = true;
+        _fills.Clear();
+    }
+
+    /// <summary>
+    /// Fields take their text with a frame. One is drawn before the next event where that event depends on it: what is typed
+    /// goes after the text a field was just given, and a key acts on all that was typed before it.
+    /// </summary>
+    private void SettleFields(bool beforeKey)
+    {
+        if (_fills.Count == 0 && !(beforeKey && _fieldWasTyped)) return;
+        _redrawRequested = true;
+        DrawPendingFrame();
+    }
+
+    /// <summary>Takes what was typed into the shell's fields since the last frame.</summary>
+    private void ReadFields()
+    {
+        _fieldWasTyped = false;
+        if (_quick is not null && Changed(QuickField, _quickText, out var quick))
+        {
+            _quickText = quick;
+            RefreshQuickItems();
+        }
+
+        if (_findShown)
+        {
+            if (Changed(FindField, _find.Text, out var find)) SetFind(_find with { Text = find });
+            if (Changed(ReplaceField, _replacement, out var replacement)) _replacement = replacement;
+            UpdateFound();
+        }
+
+        if (Changed(SearchField, _search.Text, out var search)) SetSearch(_search with { Text = search });
+        if (_dialog?.Check is not null && Changed(NameField, _dialogName, out var name))
+        {
+            _dialogName = name;
+            _redrawRequested = true;
+        }
+
+        if (!_settingsShown) return;
+        if (Changed(SettingsSearch, _settingsQuery, out var query))
+        {
+            _settingsQuery = query;
+            _redrawRequested = true;
+        }
+
+        foreach (var setting in _data.Settings)
+            if (setting.Kind == SettingKind.Text && Changed(setting.Id, _settings.Text(setting.Id), out var text)) _settings.Set(setting.Id, text);
+    }
+
+    private bool Changed(string field, string known, out string value)
+    {
+        value = known;
+        if (!_editor.Interface.TextChanged(_text[field]) || !_editor.Interface.TextValueOf(_text[field], out var bytes)) return false;
+        value = bytes.ToString();
+        return value != known;
+    }
+
+    private void UpdateWindowTextState()
+    {
+        var editing = TakesText;
+        if (_window.TextInput != editing) _window.TextInput = editing;
+        if (editing && CaretBox is { } caret)
+            _window.SetTextInputArea((int)MathF.Floor(caret.X), (int)MathF.Floor(caret.Y), (uint)MathF.Ceiling(caret.Width),
+                (uint)MathF.Ceiling(Math.Max(caret.Height, _editor.Interface.Sizes.FontSize)));
+
+        var cursor = _editor.Interface.Cursor();
+        if (_cursor == cursor) return;
+        _cursor = cursor;
+        _window.CursorShape = cursor == Cursor.None ? CursorShape.Arrow : (CursorShape)(cursor - 1);
     }
 }

@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Fluxion.Code.EditorCore.Languages;
+
+namespace Fluxion.Code.Workbench.Configuration;
+
+/// <summary>Sizes, in pixels at a scale of one.</summary>
+public sealed record LayoutMetrics
+{
+    public ushort Gap { get; init; }
+    public float ToolbarHeight { get; init; }
+    public float StatusHeight { get; init; }
+    public float ActivityWidth { get; init; }
+    public float ActivityButton { get; init; }
+    public float ActivityIcon { get; init; }
+    public float ToolButton { get; init; }
+    public float ToolIcon { get; init; }
+    public float TabHeight { get; init; }
+    public float TabMinimumWidth { get; init; }
+    public float TabMaximumWidth { get; init; }
+    public float HeaderHeight { get; init; }
+    public float BreadcrumbHeight { get; init; }
+    public float RowHeight { get; init; }
+    public float PanelRadius { get; init; }
+    public float TabRadius { get; init; }
+    public float SideWidth { get; init; }
+    public float SideMinimumWidth { get; init; }
+    public float SideMaximumWidth { get; init; }
+    public float EditorMinimumWidth { get; init; }
+    public float PanelHeight { get; init; }
+    public float PanelMinimumHeight { get; init; }
+    public float EditorMinimumHeight { get; init; }
+    public float SearchWidth { get; init; }
+    public float QuickWidth { get; init; }
+    public int QuickRows { get; init; }
+    public float QuickRowHeight { get; init; }
+    public float PopupWidth { get; init; }
+    public int PopupRows { get; init; }
+    public float MenuWidth { get; init; }
+    public float FindWidth { get; init; }
+    public float DialogWidth { get; init; }
+    public float SettingsWidth { get; init; }
+    public float SettingsNavigationWidth { get; init; }
+    public float SettingsControlWidth { get; init; }
+    public float WelcomeWidth { get; init; }
+    public float FoldWidth { get; init; }
+    public float AccentLine { get; init; }
+    public uint WindowWidth { get; init; }
+    public uint WindowHeight { get; init; }
+    public uint WindowMinimumWidth { get; init; }
+    public uint WindowMinimumHeight { get; init; }
+    public float WideToolbar { get; init; }
+    public float NarrowToolbar { get; init; }
+}
+
+public sealed record MenuLayout(string Id, string[] Items);
+public sealed record ToolbarLayout(string[] Left, string[] Center, string[] Right);
+public sealed record ActivityBarLayout(string[] Top, string[] Bottom);
+public sealed record StatusBarLayout(string[] Left, string[] Right);
+
+/// <summary>What stands where. Every entry is a command's id, or the name of a part the shell draws.</summary>
+public sealed record WorkbenchLayout
+{
+    /// <summary>The line between two groups of a menu.</summary>
+    public const string Separator = "-";
+
+    public required LayoutMetrics Metrics { get; init; }
+    public required MenuLayout[] MenuBar { get; init; }
+    public required Dictionary<string, string[]> ContextMenus { get; init; }
+    public required Dictionary<string, string> QuickPrefixes { get; init; }
+    public required string[] Welcome { get; init; }
+    public required ToolbarLayout Toolbar { get; init; }
+    public required ActivityBarLayout ActivityBar { get; init; }
+    public required string[] Panels { get; init; }
+    public required StatusBarLayout StatusBar { get; init; }
+    public required Dictionary<string, string> Icons { get; init; }
+    /// <summary>The tint of a command that stands out: good, warning, bad or accent.</summary>
+    public required Dictionary<string, string> Tints { get; init; }
+    /// <summary>What the file dialog offers, by the word for it.</summary>
+    public required Dictionary<string, string[]> OpenFilters { get; init; }
+}
+
+/// <summary>Letters of the icon font, as hexadecimal code points.</summary>
+public sealed record IconFont
+{
+    public required Dictionary<string, string> Kit { get; init; }
+    public required Dictionary<string, string> Own { get; init; }
+}
+
+/// <summary>Font files, the best first.</summary>
+public sealed record FontChoices(string[] Text, string[] Strong, string[] Code, string[] Icons);
+
+public sealed class DataException(string file, Exception inner) : Exception($"{file}: {inner.Message}", inner);
+
+/// <summary>Everything of the program's look, words and keys that is not code: read once from its data files.</summary>
+public sealed class WorkbenchData
+{
+    private const string DefaultLocale = "en";
+
+    private WorkbenchData(string directory, string? userDirectory)
+    {
+        UserDirectory = userDirectory;
+        Layout = Read(Path.Combine(directory, "Layouts", "Default.json"), DataJson.Default.WorkbenchLayout);
+        Icons = Read(Path.Combine(directory, "Icons", "Icons.json"), DataJson.Default.IconFont);
+        Fonts = Read(Path.Combine(directory, "Fonts", "Fonts.json"), DataJson.Default.FontChoices);
+        Settings = Read(Path.Combine(directory, "Settings", "Settings.json"), DataJson.Default.SettingDefinitionArray);
+        Languages = Read(Path.Combine(directory, "Languages", "Languages.json"), DataJson.Default.LanguageDefinitionArray);
+        Syntax = Read(Path.Combine(directory, "Languages", "Syntax.json"), DataJson.Default.DictionaryStringString);
+        Keys = Read(Path.Combine(directory, "Keymaps", "Default.json"), DataJson.Default.DictionaryStringDictionaryStringString);
+        Themes = Theme.ReadAll(Files(directory, "Themes", "*.theme"));
+        var words = Files(directory, "Locales", "*.json")
+            .ToDictionary(path => Path.GetFileNameWithoutExtension(path)!, path => Read(path, DataJson.Default.DictionaryStringString), StringComparer.OrdinalIgnoreCase);
+        Locales = words.ToDictionary(pair => pair.Key, pair => new Locale(pair.Value, words[DefaultLocale]), StringComparer.OrdinalIgnoreCase);
+    }
+
+    public string? UserDirectory { get; }
+    public WorkbenchLayout Layout { get; }
+    public IconFont Icons { get; }
+    public FontChoices Fonts { get; }
+    public SettingDefinition[] Settings { get; }
+    public LanguageDefinition[] Languages { get; }
+    /// <summary>A classification's name to a theme's code colour.</summary>
+    public Dictionary<string, string> Syntax { get; }
+    public Dictionary<string, Dictionary<string, string>> Keys { get; }
+    public IReadOnlyDictionary<string, Theme> Themes { get; }
+    public IReadOnlyDictionary<string, Locale> Locales { get; }
+
+    /// <summary>The program's data, with the person's own themes and languages beside it.</summary>
+    public static WorkbenchData Load(string? directory = null, string? userDirectory = null) =>
+        new(directory ?? Path.Combine(AppContext.BaseDirectory, "Data", "Base"), userDirectory);
+
+    public string? UserFile(string name) => UserDirectory is null ? null : Path.Combine(UserDirectory, name);
+
+    private readonly Dictionary<string, LanguageDefinition?> _languageByName = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The language of a file, by its name without folders.</summary>
+    public LanguageDefinition? LanguageOf(string name)
+    {
+        if (_languageByName.TryGetValue(name, out var known)) return known;
+        return _languageByName[name] = FindLanguage(name);
+    }
+
+    private LanguageDefinition? FindLanguage(string name)
+    {
+        var extension = Path.GetExtension(name);
+        return Array.Find(Languages, language => language.FileNames.Contains(name, StringComparer.OrdinalIgnoreCase)) ??
+            Array.Find(Languages, language => language.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase));
+    }
+
+    internal static T Read<T>(string path, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize(File.ReadAllBytes(path), type) ?? throw new JsonException("The file is empty.");
+        }
+        catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
+        {
+            throw new DataException(path, error);
+        }
+    }
+
+    private string[] Files(string directory, string folder, string pattern)
+    {
+        var own = UserDirectory is null ? null : Path.Combine(UserDirectory, folder);
+        var files = Directory.GetFiles(Path.Combine(directory, folder), pattern);
+        return own is not null && Directory.Exists(own) ? [.. files, .. Directory.GetFiles(own, pattern)] : files;
+    }
+}
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, ReadCommentHandling = JsonCommentHandling.Skip,
+    AllowTrailingCommas = true, WriteIndented = true, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(WorkbenchLayout))]
+[JsonSerializable(typeof(IconFont))]
+[JsonSerializable(typeof(FontChoices))]
+[JsonSerializable(typeof(SettingDefinition[]))]
+[JsonSerializable(typeof(LanguageDefinition[]))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
+[JsonSerializable(typeof(Dictionary<string, Dictionary<string, string>>))]
+[JsonSerializable(typeof(Dictionary<string, JsonElement>))]
+[JsonSerializable(typeof(Session))]
+[JsonSerializable(typeof(bool))]
+[JsonSerializable(typeof(double))]
+[JsonSerializable(typeof(string))]
+internal sealed partial class DataJson : JsonSerializerContext;

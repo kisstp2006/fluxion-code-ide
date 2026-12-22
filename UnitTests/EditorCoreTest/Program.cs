@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Text;
+using Fluxion.Code.EditorCore.Commands;
 using Fluxion.Code.EditorCore.Documents;
+using Fluxion.Code.EditorCore.Languages;
+using Fluxion.Code.EditorCore.Search;
 using Fluxion.Code.EditorCore.Text;
 
 var checks = new List<(string Name, Action Run)>
@@ -17,7 +20,144 @@ var checks = new List<(string Name, Action Run)>
     ("the line index matches the text after any edit", LineIndexFollowsEdits),
     ("undoing back to the saved text clears the modified mark", SavedState),
     ("words, double clicks and word deletion", Words),
+    ("lines are duplicated, moved, deleted and commented", LineCommands),
+    ("Enter keeps the indentation and deepens it in braces", NewLines),
+    ("brackets and quotes close themselves and find each other", Pairs),
+    ("search by text, whole word and pattern", Searching),
+    ("the lexer knows comments, strings, numbers and words", Lexing),
+    ("a reload is an edit, and keeping mine goes over the disk", DiskChanges),
 };
+
+static EditorDocument Generated(string text, int caret)
+{
+    var path = Path.GetTempFileName();
+    File.WriteAllText(path, text);
+    var document = EditorDocument.Open(path);
+    File.Delete(path);
+    document.Buffer.Select(caret, caret);
+    return document;
+}
+
+static void LineCommands()
+{
+    var rules = new EditingRules { LineComment = "//" };
+    var document = Generated("one\ntwo\nthree", 5);
+    document.Perform(EditorCommand.MoveLinesUp, false, rules);
+    Equal("two\none\nthree", document.Text);
+    Equal(1, document.Buffer.Caret);
+    document.Perform(EditorCommand.MoveLinesDown, false, rules);
+    document.Perform(EditorCommand.MoveLinesDown, false, rules);
+    Equal("one\nthree\ntwo", document.Text);
+    document.Perform(EditorCommand.DuplicateLines, false, rules);
+    Equal("one\nthree\ntwo\ntwo", document.Text);
+    document.Perform(EditorCommand.DeleteLines, false, rules);
+    Equal("one\nthree\ntwo", document.Text);
+    document.Buffer.Select(0, document.Buffer.Length);
+    document.Perform(EditorCommand.ToggleComment, false, rules);
+    Equal("// one\n// three\n// two", document.Text);
+    document.Perform(EditorCommand.ToggleComment, false, rules);
+    Equal("one\nthree\ntwo", document.Text);
+    document.Buffer.Select(0, document.Buffer.Length);
+    document.Perform(EditorCommand.Indent, false, rules);
+    Equal("    one\n    three\n    two", document.Text);
+    document.Perform(EditorCommand.Unindent, false, rules);
+    Equal("one\nthree\ntwo", document.Text);
+}
+
+static void NewLines()
+{
+    var document = Generated("    if (x) {}", 12);
+    document.Perform(EditorCommand.NewLine, false, new EditingRules());
+    Equal("    if (x) {\n        \n    }", document.Text);
+    document.Type("y", new EditingRules());
+    document.Perform(EditorCommand.NewLine, false, new EditingRules());
+    Equal("    if (x) {\n        y\n        \n    }", document.Text);
+    var plain = Generated("  x", 3);
+    plain.Perform(EditorCommand.NewLine, false, new EditingRules { KeepIndentation = false });
+    Equal("  x\n", plain.Text);
+}
+
+static void Pairs()
+{
+    var rules = new EditingRules();
+    var document = Generated(string.Empty, 0);
+    document.Type("(", rules);
+    Equal("()", document.Text);
+    document.Type("\"", rules);
+    document.Type("a", rules);
+    document.Type("\"", rules);
+    document.Type(")", rules);
+    Equal("(\"a\")", document.Text);
+    Equal(5, document.Buffer.Caret);
+    Equal((4, 0), TypedPairs.FindMatch(document.Buffer, 5) ?? default);
+    document.Type("[", rules);
+    document.Perform(EditorCommand.Backspace, false, rules);
+    Equal("(\"a\")", document.Text);
+    document.Buffer.Select(0, document.Buffer.Length);
+    document.Type("{", rules);
+    Equal("{(\"a\")}", document.Text);
+    // An apostrophe in a word is no quote.
+    var word = Generated("don", 3);
+    word.Type("'", rules);
+    Equal("don'", word.Text);
+}
+
+static void Searching()
+{
+    const string Text = "Cat cat concat\ncat";
+    Equal(4, TextSearch.Create(new SearchQuery("cat"), out _)!.FindAll(Text, 100).Count);
+    Equal(3, TextSearch.Create(new SearchQuery("cat", MatchCase: true), out _)!.FindAll(Text, 100).Count);
+    Equal(3, TextSearch.Create(new SearchQuery("cat", WholeWord: true), out _)!.FindAll(Text, 100).Count);
+    Equal(2, TextSearch.Create(new SearchQuery("cat"), out _)!.FindAll(Text, 2).Count);
+    var pattern = TextSearch.Create(new SearchQuery("(c)at", IsPattern: true, MatchCase: true), out _)!;
+    Equal("Cat cow concow\ncow", pattern.ReplaceAll(Text, "$1ow", out var count));
+    Equal(3, count);
+    // Without a pattern the replacement is taken as it stands.
+    Equal("$1", TextSearch.Create(new SearchQuery("x"), out _)!.ReplaceAll("x", "$1", out _));
+    True(TextSearch.Create(new SearchQuery("(", IsPattern: true), out var problem) is null && problem is not null);
+    True(TextSearch.Create(new SearchQuery(string.Empty), out problem) is null && problem is null);
+}
+
+static void Lexing()
+{
+    var language = new LanguageDefinition
+    {
+        Name = "Test", LineComment = "//", BlockCommentStart = "/*", BlockCommentEnd = "*/", Quotes = "\"", Keywords = ["if"], Types = ["int"],
+    };
+    const string Text = "if 42 \"if\" // if\nint /* if\nif */ iffy";
+    var found = new SourceLexer(language).Read(Text).Select(run => (Text.Substring(run.Start, run.Length), run.Name)).ToArray();
+    Equal(6, found.Length);
+    Equal(("if", SourceLexer.Keyword), found[0]);
+    Equal(("42", SourceLexer.Number), found[1]);
+    Equal(("\"if\"", SourceLexer.Text), found[2]);
+    Equal(("// if", SourceLexer.Comment), found[3]);
+    Equal(("int", SourceLexer.Type), found[4]);
+    Equal(("/* if\nif */", SourceLexer.Comment), found[5]);
+}
+
+static void DiskChanges()
+{
+    var file = Path.GetTempFileName();
+    try
+    {
+        File.WriteAllText(file, "mine");
+        var document = EditorDocument.Open(file);
+        True(!document.HasChangedOnDisk());
+        File.WriteAllText(file, "theirs");
+        True(document.HasChangedOnDisk());
+        document.Reload();
+        Equal("theirs", document.Text);
+        True(!document.IsModified && !document.HasChangedOnDisk());
+        True(document.Buffer.Undo());
+        Equal("mine", document.Text);
+        True(document.IsModified);
+        File.WriteAllText(file, "theirs again");
+        document.KeepOverDisk();
+        document.Save();
+        Equal("mine", File.ReadAllText(file));
+    }
+    finally { File.Delete(file); }
+}
 
 static void SaveConflict()
 {

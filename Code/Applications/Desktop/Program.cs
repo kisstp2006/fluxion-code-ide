@@ -2,10 +2,10 @@
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.RendererCore.EditorView;
 using Fluxion.Code.Tooling.Client;
+using Fluxion.Code.Workbench.Configuration;
 using Fluxion.Code.Workbench.Shell;
 using Fluxion.Core.Graphics;
 using Fluxion.Platform;
-using FontFace = Fluxion.RendererCore.Fonts.Font;
 using WorkbenchShell = Fluxion.Code.Workbench.Shell.Workbench;
 
 namespace Fluxion.Code.Desktop;
@@ -14,94 +14,44 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        var data = WorkbenchData.Load(userDirectory: UserDirectory());
+        var session = Session.Load(data);
+        var (file, root, project) = ResolveStartup(args, session, new Settings(data.Settings, data.UserFile(Settings.FileName)));
+
+        var metrics = data.Layout.Metrics;
         using var context = Context.Create();
-        var window = context.CreateWindow(new WindowOptions { Title = "Fluxion Code" });
+        var window = context.CreateWindow(new WindowOptions { Title = nameof(Fluxion), Width = metrics.WindowWidth, Height = metrics.WindowHeight, Visible = false });
+        window.SetSizeLimits(metrics.WindowMinimumWidth, metrics.WindowMinimumHeight);
         var (width, height) = window.FramebufferSize;
         using var graphics = GraphicsDevice.ForWindow((nint)window.NativeHandle, width, height);
-
-        var fontPath = FindMonospaceFont();
-        using var font = new FontFace(File.ReadAllBytes(fontPath));
-
-        var (documentPath, workspaceRoot, workspaceProject) = ResolveStartup(args);
-        var document = EditorDocument.Open(documentPath);
-        window.Title = $"Fluxion Code — {Path.GetFileName(document.Path)}";
-
-        var themeDirectory = Path.Combine(AppContext.BaseDirectory, "Data", "Base", "Themes");
-        var darkThemePath = Path.Combine(themeDirectory, "Dark.theme");
-        var lightThemePath = Path.Combine(themeDirectory, "Light.theme");
-        using var editor = new EditorView(graphics, font, document, darkThemePath);
-        var tooling = new ToolingPaths(
-            Path.Combine(AppContext.BaseDirectory, "Tooling", "Language", "Fluxion.Code.Tooling.Host.dll"),
-            Path.Combine(AppContext.BaseDirectory, "Tooling", "Build", "Fluxion.Code.Tooling.BuildLogger.dll"));
-        using var workbench = new WorkbenchShell(context, window, graphics, editor, workspaceRoot,
-            File.ReadAllText(darkThemePath), File.ReadAllText(lightThemePath), tooling: tooling, workspaceProject: workspaceProject);
+        using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Icons, data.Fonts.Code);
+        using var editor = new EditorView(graphics, fonts, file is null ? null : EditorDocument.Open(file));
+        using var workbench = new WorkbenchShell(context, window, graphics, editor, data, new WorkbenchOptions
+        {
+            WorkspaceRoot = root, WorkspaceProject = project, Session = session, Tooling = new ToolingPaths(
+                Path.Combine(AppContext.BaseDirectory, "Tooling", "Language", "Fluxion.Code.Tooling.Host.dll"),
+                Path.Combine(AppContext.BaseDirectory, "Tooling", "Build", "Fluxion.Code.Tooling.BuildLogger.dll")),
+        });
         workbench.Run();
         return 0;
     }
 
-    private static (string DocumentPath, string WorkspaceRoot, string? WorkspaceProject) ResolveStartup(string[] args)
+    /// <summary>What to open: the file, project or folder that was named, else what was open the last time.</summary>
+    private static (string? File, string? Root, string? Project) ResolveStartup(string[] args, Session session, Settings settings)
     {
         if (args.Length == 0)
-        {
-            var welcome = GetWelcomeDocumentPath();
-            return (welcome, Path.GetDirectoryName(welcome)!, null);
-        }
+            return settings.IsOn("files.restoreSession") && Directory.Exists(session.Workspace) ? (null, session.Workspace, session.Project) : (null, null, null);
 
         var target = Path.GetFullPath(args[0]);
-        if (Directory.Exists(target))
-        {
-            var firstSource = FindSourceFile(target);
-            return (firstSource ?? GetWelcomeDocumentPath(), target, null);
-        }
-
+        if (Directory.Exists(target)) return (null, target, null);
         if (!File.Exists(target)) throw new FileNotFoundException("The requested file or workspace could not be found.", target);
-        var root = Path.GetDirectoryName(target)!;
-        return ProjectTarget.IsSupported(target)
-            ? (FindSourceFile(root) ?? GetWelcomeDocumentPath(), root, target)
-            : (target, root, null);
+        var folder = Path.GetDirectoryName(target)!;
+        return ProjectTarget.IsSupported(target) ? (null, folder, target) : (target, folder, null);
     }
 
-    private static string? FindSourceFile(string directory) => Directory
-        .EnumerateFiles(directory, "*.cs", SearchOption.TopDirectoryOnly)
-        .Order(StringComparer.OrdinalIgnoreCase)
-        .FirstOrDefault();
-
-    private static string FindMonospaceFont()
+    private static string? UserDirectory()
     {
-        string[] candidates = OperatingSystem.IsWindows()
-            ? [@"C:\Windows\Fonts\consola.ttf", @"C:\Windows\Fonts\cour.ttf"]
-            : OperatingSystem.IsMacOS()
-                ? ["/System/Library/Fonts/Menlo.ttc", "/System/Library/Fonts/Monaco.ttf"]
-                : [
-                    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
-                    "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
-                    "/usr/share/fonts/truetype/liberation2/LiberationMono-Regular.ttf",
-                ];
-
-        foreach (var candidate in candidates)
-            if (File.Exists(candidate)) return candidate;
-
-        throw new FileNotFoundException("A supported system monospace font could not be found.");
-    }
-
-    private static string GetWelcomeDocumentPath()
-    {
-        var localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (string.IsNullOrWhiteSpace(localData))
-            throw new InvalidOperationException("The current user data directory could not be resolved.");
-
-        var shippedSample = Path.Combine(AppContext.BaseDirectory, "Data", "Samples", "Welcome.cs");
-        try
-        {
-            var directory = Path.Combine(localData, "Fluxion", "Code");
-            Directory.CreateDirectory(directory);
-            var destination = Path.Combine(directory, "Welcome.cs");
-            if (!File.Exists(destination)) File.Copy(shippedSample, destination);
-            return destination;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return shippedSample;
-        }
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return local.Length == 0 ? null : Path.Combine(local, "Fluxion", "Code");
     }
 }

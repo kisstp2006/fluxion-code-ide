@@ -1,0 +1,110 @@
+{
+  "name": "Magyar",
+  "app.title": "Fluxion Code",
+  "app.windowTitle": "{0} — Fluxion Code",
+
+  "menu.file": "Fájl", "menu.edit": "Szerkesztés", "menu.view": "Nézet", "menu.go": "Ugrás", "menu.build": "Fordítás", "menu.help": "Súgó",
+  "toolbar.menu": "Menü", "toolbar.search": "Fájl keresése, vagy > a parancsokhoz", "toolbar.target": "Indítandó projekt", "toolbar.noTarget": "Nincs indítandó projekt",
+
+  "file.new": "Új fájl…", "file.open": "Fájl megnyitása…", "file.openFolder": "Mappa megnyitása…", "file.save": "Mentés", "file.saveAll": "Összes mentése",
+  "file.reload": "Újratöltés lemezről", "file.close": "Lap bezárása", "file.closeAll": "Összes lap bezárása", "file.closeOthers": "Többi lap bezárása",
+  "file.copyPath": "Útvonal másolása", "file.reveal": "Megjelenítés a Fájlkezelőben",
+  "app.settings": "Beállítások", "app.exit": "Kilépés", "app.keymapFile": "Billentyűparancsok szerkesztése", "app.settingsFile": "Beállításfájl szerkesztése",
+
+  "text.undo": "Visszavonás", "text.redo": "Újra", "text.cut": "Kivágás", "text.copy": "Másolás", "text.paste": "Beillesztés", "text.selectAll": "Összes kijelölése",
+  "text.toggleComment": "Sor megjegyzésbe / vissza", "text.duplicateLines": "Sor kettőzése", "text.moveLinesUp": "Sor mozgatása fel",
+  "text.moveLinesDown": "Sor mozgatása le", "text.deleteLines": "Sor törlése", "text.matchingBracket": "Ugrás a zárójel párjára",
+
+  "find.show": "Keresés", "find.replace": "Csere", "find.next": "Következő találat", "find.previous": "Előző találat", "find.close": "Bezárás",
+  "find.inFiles": "Keresés a fájlokban", "find.replaceOne": "Ennek a cseréje", "find.replaceAll": "Összes cseréje", "find.placeholder": "Keresés",
+  "find.replacePlaceholder": "Csere erre", "find.matchCase": "Kis- és nagybetű számít", "find.wholeWord": "Csak teljes szó", "find.pattern": "Reguláris kifejezés",
+  "find.matchCaseMark": "Aa", "find.wholeWordMark": "ab", "find.patternMark": ".*",
+  "find.count": "{0} / {1}", "find.none": "Nincs találat", "find.replaced": "{0} találat lecserélve", "find.badPattern": "A minta nem értelmezhető",
+
+  "view.palette": "Parancspaletta", "view.explorer": "Fájlkezelő", "view.search": "Keresés", "view.outline": "Vázlat", "view.problems": "Problémák",
+  "view.output": "Kimenet", "view.sideBar": "Oldalsáv be / ki", "view.panel": "Alsó panel be / ki", "view.theme": "Színtéma…",
+  "view.language": "Megjelenítési nyelv…", "view.zoomIn": "Nagyobb betű a szerkesztőben", "view.zoomOut": "Kisebb betű a szerkesztőben",
+  "view.nextTab": "Következő lap", "view.previousTab": "Előző lap",
+
+  "go.back": "Vissza", "go.forward": "Előre", "go.file": "Ugrás fájlhoz…", "go.line": "Ugrás sorhoz…", "go.symbol": "Ugrás szimbólumhoz…",
+  "go.definition": "Ugrás a definícióhoz", "code.inspect": "Szimbólum adatai", "code.signature": "Paraméterek", "code.complete": "Kiegészítések",
+
+  "build.run": "Futtatás", "build.stop": "Leállítás", "build.build": "Fordítás", "build.rebuild": "Újrafordítás", "build.clean": "Tisztítás", "build.restore": "Csomagok visszaállítása",
+  "build.test": "Tesztek futtatása", "build.startup": "Indítandó projekt választása…", "build.configuration": "Konfiguráció választása…",
+  "build.framework": "Célkeretrendszer választása…", "build.reload": "C#-munkaterület újratöltése",
+  "build.started": "{0}: {1} ({2})", "build.running": "{0}…", "build.succeeded": "{0}: sikerült", "build.failed": "{0}: nem sikerült (kilépési kód: {1})",
+  "build.cancelled": "{0}: megszakítva", "build.broken": "{0}: nem fejeződött be: {1}", "build.noProject": "Előbb nyiss meg egy C#-projektet vagy solutiont",
+  "build.noRunnable": "Nincs itt futtatható C#-projekt", "build.saving": "Várd meg a mentés végét", "build.anyFramework": "Minden keretrendszer",
+
+  "explorer.open": "Megnyitás", "explorer.newFile": "Új fájl…", "explorer.newFolder": "Új mappa…", "explorer.rename": "Átnevezés…", "explorer.delete": "Törlés",
+  "explorer.copyPath": "Útvonal másolása", "explorer.reveal": "Megjelenítés a Fájlkezelőben", "explorer.refresh": "Frissítés", "explorer.collapse": "Összes összecsukása",
+  "explorer.projects": "Projektek mutatása", "explorer.files": "Fájlok mutatása", "explorer.loading": "Betöltés…",
+  "explorer.closed": "Nincs megnyitott mappa",
+  "explorer.empty": "Ez a mappa üres", "explorer.emptyHint": "Hozz létre benne egy fájlt, vagy nyiss meg másik mappát.", "explorer.unreadable": "Nem olvasható: {0}: {1}",
+
+  "search.placeholder": "Keresés a fájlokban", "search.start": "Keresés a munkaterületen", "search.startHint": "A találatok gépelés közben jelennek meg.",
+  "search.none": "Nincs találat", "search.noneHint": "Nézd meg az írásmódot, vagy kapcsold ki a szűkítéseket.", "search.running": "Keresés folyamatban…",
+  "search.summary": "{0} találat {1} fájlban", "search.truncated": "Csak az első {0} találat látszik",
+
+  "outline.empty": "Nincs vázlat", "outline.emptyHint": "Itt jelennek meg a megnyitott C#-fájl szimbólumai.",
+  "problems.empty": "Nincs probléma", "problems.emptyHint": "Itt jelennek meg a C#-elemzés és a fordítás hibái, figyelmeztetései.",
+  "output.empty": "Még üres", "output.emptyHint": "Ide ír a fordítás és a C#-szolgáltatás.", "output.clear": "Kimenet törlése",
+  "panel.hide": "Panel elrejtése",
+
+  "quick.files": "Írj be egy fájlnevet; >: parancs, :: sor, @: szimbólum", "quick.commands": "Írj be egy parancsot", "quick.none": "Nincs találat",
+  "quick.lineHint": "Ugrás a(z) {0}. sorra", "quick.lineRange": "Írj be egy sorszámot 1 és {0} között", "quick.symbols": "Írj be egy szimbólumnevet",
+  "quick.themes": "Válassz színtémát", "quick.locales": "Válassz nyelvet", "quick.startup": "Válassz indítandó projektet",
+  "quick.configurations": "Válassz konfigurációt", "quick.frameworks": "Válassz célkeretrendszert", "quick.truncated": "Nagy a munkaterület: nem minden fájl szerepel a listában",
+
+  "welcome.title": "Fluxion Code", "welcome.hint": "Kezdéshez nyiss meg egy mappát vagy egy fájlt.", "welcome.recent": "Legutóbbiak",
+
+  "tab.close": "Bezárás", "tab.unsaved": "Mentetlen módosítás",
+  "banner.changed": "A(z) {0} megváltozott a lemezen, és mentetlen módosításaid vannak.", "banner.reload": "Lemezen lévő változat", "banner.keep": "Az enyém marad",
+  "banner.readOnly": "Generált forrás: csak olvasható",
+
+  "dialog.save": "Mentés", "dialog.discard": "Elvetés", "dialog.cancel": "Mégse", "dialog.create": "Létrehozás", "dialog.rename": "Átnevezés", "dialog.delete": "Áthelyezés a Lomtárba",
+  "dialog.unsaved": "Mented a módosításokat?", "dialog.unsavedOne": "A(z) {0} módosításai nincsenek elmentve. Mentés nélkül elvesznek.",
+  "dialog.unsavedMany": "{0} fájl módosításai nincsenek elmentve. Mentés nélkül elvesznek.",
+  "dialog.deleteTitle": "Törlöd? {0}", "dialog.deleteHint": "A Lomtárból vissza tudod állítani.",
+  "dialog.newFile": "Új fájl", "dialog.newFolder": "Új mappa", "dialog.renameTitle": "Átnevezés: {0}", "dialog.nameHint": "Itt: {0}",
+  "dialog.badName": "Ez a név nem használható", "dialog.taken": "Ilyen nevű elem már van itt",
+  "dialog.openFile": "Fájl megnyitása", "dialog.openFolder": "Mappa megnyitása", "dialog.sourceFiles": "C#-munkaterület és forrás", "dialog.allFiles": "Minden fájl",
+
+  "status.position": "{0}. sor, {1}. oszlop", "status.selected": "{0}. sor, {1}. oszlop ({2} kijelölve)", "status.spaces": "Szóközök: {0}", "status.problems": "{0} hiba, {1} figyelmeztetés",
+  "status.sdk": ".NET SDK {0}", "status.opening": "Megnyitás…", "status.saving": "Mentés…", "status.loading": "C#-munkaterület betöltése…", "status.plainText": "Egyszerű szöveg",
+
+  "note.opened": "Megnyitva: {0}", "note.closed": "Bezárva: {0}", "note.saved": "Mentve: {0}", "note.workspace": "Munkaterület: {0}", "note.openFailed": "Nem nyitható meg: {0}: {1}",
+  "note.saveFailed": "Nem menthető: {0}: {1}", "note.reloaded": "Újratöltve: {0}", "note.failed": "Nem sikerült: {0}",
+  "note.evaluated": "{0} C#-projekt, .NET SDK {1}", "note.noProjects": "Nem található C#-projekt", "note.languageFailed": "A C#-munkaterület nem tölthető be: {0}",
+  "note.timeout": "túl sokáig tartott", "note.noLanguage": "Ehhez nyiss meg egy C#-projektet vagy solutiont", "note.noResult": "A kurzornál nincs találat",
+  "note.startup": "Indítandó projekt: {0}", "note.settingsBroken": "A(z) {0} nem olvasható, ezért érintetlen maradt: {1}", "note.copied": "Útvonal a vágólapon",
+  "note.keymapUnknown": "Billentyűparancsok: ismeretlen: '{0}'",
+
+  "settings.less": "Kevesebb", "settings.more": "Több",
+  "settings.title": "Beállítások", "settings.search": "Keresés a beállításokban", "settings.reset": "Alapérték visszaállítása", "settings.none": "Nincs ilyen beállítás",
+  "settings.group.appearance": "Megjelenés", "settings.group.editor": "Szerkesztő", "settings.group.editing": "Gépelés", "settings.group.files": "Fájlok",
+  "settings.group.build": "Fordítás", "settings.group.keys": "Billentyűparancsok",
+  "settings.appearance.theme": "Színtéma", "settings.appearance.theme.about": "Az ablak és a kód színei.",
+  "settings.appearance.language": "Megjelenítési nyelv", "settings.appearance.language.about": "A menük és az üzenetek nyelve.",
+  "settings.appearance.fontSize": "Felület betűmérete", "settings.appearance.fontSize.about": "A menük, listák és gombok vele együtt nőnek.",
+  "settings.appearance.motion": "Animációk", "settings.appearance.motion.about": "Áttűnések, amikor valami megnyílik vagy változik.",
+  "settings.appearance.breadcrumbs": "Útvonal a szerkesztő felett", "settings.appearance.breadcrumbs.about": "Mutatja, hol van a megnyitott fájl.",
+  "settings.editor.fontSize": "Szerkesztő betűmérete", "settings.editor.fontSize.about": "Csak a kód mérete változik.",
+  "settings.editor.tabSize": "Behúzás szélessége", "settings.editor.tabSize.about": "Hány szóköz egy behúzási lépés.",
+  "settings.editor.lineNumbers": "Sorszámok", "settings.editor.lineNumbers.about": "Szám minden sor mellett.",
+  "settings.editor.indentGuides": "Behúzási vonalak", "settings.editor.indentGuides.about": "Vékony vonalak, amelyek a sor mélységét mutatják.",
+  "settings.editor.currentLine": "Aktuális sor kiemelése", "settings.editor.currentLine.about": "Megjelöli a kurzor sorát.",
+  "settings.editor.wheelLines": "Görgetés sebessége", "settings.editor.wheelLines.about": "Ennyi sort lép az egérgörgő.",
+  "settings.editing.keepIndentation": "Automatikus behúzás", "settings.editing.keepIndentation.about": "Az új sor olyan mélyen kezdődik, mint a felette lévő.",
+  "settings.editing.closePairs": "Zárójelek és idézőjelek lezárása", "settings.editing.closePairs.about": "A pár első tagja után beírja a másodikat.",
+  "settings.editing.completeWhileTyping": "Javaslatok gépelés közben", "settings.editing.completeWhileTyping.about": "A C#-kiegészítések maguktól megnyílnak.",
+  "settings.files.restoreSession": "Legutóbbi munkamenet megnyitása", "settings.files.restoreSession.about": "A legutóbbi mappával és fájlokkal indul.",
+  "settings.files.watch": "Lemezen történt változások követése", "settings.files.watch.about": "Újratölti a más program által módosított fájlokat.",
+  "settings.files.excluded": "Rejtett mappák", "settings.files.excluded.about": "A fájlkezelőből és a keresésből kihagyott mappanevek, vesszővel elválasztva.",
+  "settings.build.configuration": "Konfiguráció", "settings.build.configuration.about": "Ezt fordítja és futtatja.",
+  "settings.build.showOutput": "Kimenet megnyitása fordításkor", "settings.build.showOutput.about": "Megnyitja a Kimenet panelt.",
+
+  "key.Ctrl": "Ctrl", "key.Shift": "Shift", "key.Alt": "Alt", "key.Equal": "+", "key.Minus": "-", "key.Comma": ",", "key.Period": ".", "key.Slash": "/",
+  "key.RightBracket": "]", "key.LeftBracket": "[", "key.Space": "Szóköz", "key.Escape": "Esc", "key.Delete": "Del", "key.PageUp": "PgUp", "key.PageDown": "PgDn",
+  "key.Left": "←", "key.Right": "→", "key.Up": "↑", "key.Down": "↓"
+}

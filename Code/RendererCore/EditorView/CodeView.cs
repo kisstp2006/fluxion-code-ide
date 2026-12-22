@@ -5,6 +5,8 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using Fluxion.Code.EditorCore.Commands;
 using Fluxion.Code.EditorCore.Documents;
+using Fluxion.Code.EditorCore.Languages;
+using Fluxion.Code.EditorCore.Search;
 using Fluxion.Code.EditorCore.Text;
 using Fluxion.RendererCore.UI;
 using FontFace = Fluxion.RendererCore.Fonts.Font;
@@ -13,10 +15,15 @@ namespace Fluxion.Code.RendererCore.EditorView;
 
 public sealed record CodeViewOptions
 {
-    public int IndentationWidth { get; init; } = 4;
+    public ushort FontSize { get; init; } = 14;
+    public float LineSpacing { get; init; } = 1.2f;
+    public bool ShowLineNumbers { get; init; } = true;
+    public bool ShowIndentGuides { get; init; } = true;
+    public bool ShowCurrentLine { get; init; } = true;
     public int WheelLines { get; init; } = 3;
     public int MinimumLineNumberDigits { get; init; } = 3;
     public float ScrollbarWidth { get; init; } = 12;
+    public float ScrollbarInset { get; init; } = 3;
     public float MinimumThumbLength { get; init; } = 24;
     public float CaretWidth { get; init; } = 2;
     public TimeSpan MultipleClickInterval { get; init; } = TimeSpan.FromMilliseconds(400);
@@ -29,8 +36,12 @@ public sealed record CodeViewOptions
 public sealed unsafe partial class CodeView
 {
     private readonly FontFace _font;
-    private readonly CodeViewOptions _options;
     private readonly ConditionalWeakTable<EditorDocument, DocumentView> _views = [];
+    private readonly CodeColors _colors = new();
+    private IReadOnlyList<TextMatch> _matches = [];
+    private int _currentMatch = -1;
+    private (EditorDocument Document, long State, int Caret) _bracketsAt;
+    private (int At, int Match)? _brackets;
     private EditorDocument _document;
     private DocumentView _view;
     private Box _box;
@@ -53,12 +64,17 @@ public sealed unsafe partial class CodeView
     public CodeView(FontFace font, EditorDocument document, CodeViewOptions? options = null)
     {
         _font = font;
-        _options = options ?? new CodeViewOptions();
+        Options = options ?? new CodeViewOptions();
         _document = document;
         _view = ViewOf(document);
     }
 
     private enum Drag { None, Text, Rows, Columns }
+
+    public CodeViewOptions Options { get; set; }
+
+    /// <summary>How the open document is typed in.</summary>
+    public EditingRules Rules { get; set; } = new();
 
     public EditorDocument Document
     {
@@ -81,8 +97,8 @@ public sealed unsafe partial class CodeView
     public int FirstLine => (int)_view.Top;
 
     private float TextLeft => _box.X + _gutter;
-    private float TextWidth => Math.Max(1, _box.Width - _gutter - Scaled(_options.ScrollbarWidth));
-    private float TextHeight => Math.Max(1, _box.Height - (MostLeft > 0 ? Scaled(_options.ScrollbarWidth) : 0));
+    private float TextWidth => Math.Max(1, _box.Width - _gutter - Scaled(Options.ScrollbarWidth));
+    private float TextHeight => Math.Max(1, _box.Height - (MostLeft > 0 ? Scaled(Options.ScrollbarWidth) : 0));
     private float RowsInView => TextHeight / Math.Max(1, _lineHeight);
     private float MostTop => _document.Buffer.LineCount - 1;
     private float MostLeft => Math.Max(0, (_document.Buffer.LongestLine + 2) * _characterWidth - TextWidth);
@@ -109,7 +125,7 @@ public sealed unsafe partial class CodeView
         if (rows == 0)
         {
             _view.WantedX = null;
-            return _document.Perform(command, extendSelection, _options.IndentationWidth);
+            return _document.Perform(command, extendSelection, Rules);
         }
 
         var line = buffer.LineAt(buffer.Caret);
@@ -122,11 +138,19 @@ public sealed unsafe partial class CodeView
         return true;
     }
 
-    public bool Insert(string text, bool typed = false)
+    public bool Insert(string text)
     {
         _view.WantedX = null;
         _view.Reveal = true;
-        return _document.Insert(text, typed);
+        return _document.Insert(text);
+    }
+
+    /// <summary>Puts in a character from the keyboard.</summary>
+    public bool Type(string character)
+    {
+        _view.WantedX = null;
+        _view.Reveal = true;
+        return _document.Type(character, Rules);
     }
 
     public bool Replace(int start, int length, string text)
@@ -143,6 +167,13 @@ public sealed unsafe partial class CodeView
         _view.Reveal = true;
     }
 
+    /// <summary>Selects a place that was asked for from elsewhere, and leaves room around it.</summary>
+    public void Show(int anchor, int caret)
+    {
+        Select(anchor, caret);
+        _view.RevealInMiddle = true;
+    }
+
     /// <summary>What an input method is composing: shown at the caret, and not yet the document's.</summary>
     public void SetPreedit(string text, int caret)
     {
@@ -151,13 +182,27 @@ public sealed unsafe partial class CodeView
         _view.Reveal = true;
     }
 
-    public void SetClassifications(IEnumerable<SourceClassification> classifications) =>
-        InkRange.Read(classifications, _document.Buffer.Length, _view.Syntax);
+    /// <summary>What a frame shows as found, and which of them is the one stepped to.</summary>
+    public void SetMatches(IReadOnlyList<TextMatch> matches, int current = -1) => (_matches, _currentMatch) = (matches, current);
+
+    /// <summary>The theme's colours of code, by their names in it.</summary>
+    public void SetColors(IReadOnlyDictionary<string, Color> colors) => _colors.SetTheme(colors);
+
+    /// <summary>Which of the theme's colours each classification takes.</summary>
+    public void SetSyntax(IReadOnlyDictionary<string, string> colorNames) => _colors.SetSyntax(colorNames);
+
+    public void SetClassifications(EditorDocument document, IEnumerable<SourceClassification> classifications) =>
+        InkRange.Read(classifications.Select(item => new InkRange(item.Start, item.Start + item.Length, _colors.SlotOf(item.Name))),
+            document.Buffer.Length, ViewOf(document).Syntax);
+
+    public void SetMarks(EditorDocument document, IEnumerable<CodeMark> marks) =>
+        InkRange.Read(marks.Select(mark => new InkRange(mark.Start, mark.Start + mark.Length, (byte)mark.Kind)),
+            document.Buffer.Length, ViewOf(document).Marks);
 
     public void Wheel(float x, float y)
     {
-        _view.Top -= y * _options.WheelLines;
-        _view.Left -= x * _options.WheelLines * _characterWidth;
+        _view.Top -= y * Options.WheelLines;
+        _view.Left -= x * Options.WheelLines * _characterWidth;
         ClampScroll();
     }
 
@@ -182,7 +227,7 @@ public sealed unsafe partial class CodeView
         }
 
         var offset = NearestOffset(x, y);
-        var repeated = offset == _clickOffset && Stopwatch.GetElapsedTime(_clickedAt) <= _options.MultipleClickInterval;
+        var repeated = offset == _clickOffset && Stopwatch.GetElapsedTime(_clickedAt) <= Options.MultipleClickInterval;
         _clicks = extendSelection || !repeated ? 1 : _clicks % 3 + 1;
         _clickOffset = offset;
         _clickedAt = Stopwatch.GetTimestamp();
@@ -313,7 +358,7 @@ public sealed unsafe partial class CodeView
 
     private float NextTabStop(float x)
     {
-        var stop = _characterWidth * _options.IndentationWidth;
+        var stop = _characterWidth * Rules.IndentationWidth;
         return stop <= 0 ? x : (MathF.Floor((x + stop / 1000) / stop) + 1) * stop;
     }
 
@@ -334,9 +379,14 @@ public sealed unsafe partial class CodeView
         public float Left;
         public float? WantedX;
         public bool Reveal;
+        public bool RevealInMiddle;
         public readonly List<InkRange> Syntax = [];
+        public readonly List<InkRange> Marks = [];
 
         public DocumentView(EditorBuffer buffer) => buffer.Changed += change =>
+        {
             InkRange.Follow(Syntax, change, extendsWord: change.Inserted > 0 && char.IsLetterOrDigit(buffer[change.Start]));
+            InkRange.Follow(Marks, change, extendsWord: false);
+        };
     }
 }

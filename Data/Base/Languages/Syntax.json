@@ -1,0 +1,13 @@
+{
+  // A compiler's or a definition's name of a run, and the theme's code colour it takes.
+  "keyword": "keyword", "keyword - control": "control", "control keyword": "control", "preprocessor keyword": "control",
+  "comment": "comment", "xml doc comment - text": "comment", "xml doc comment - delimiter": "comment", "xml doc comment - name": "tag",
+  "xml doc comment - attribute name": "tag", "excluded code": "comment",
+  "string": "string", "string - verbatim": "string", "string - escape character": "escape", "number": "number",
+  "class name": "type", "record class name": "type", "struct name": "type", "record struct name": "type", "interface name": "type",
+  "enum name": "type", "delegate name": "type", "type parameter name": "type",
+  "method name": "method", "extension method name": "method", "property name": "property", "event name": "property",
+  "constant name": "constant", "enum member name": "constant", "field name": "field", "parameter name": "parameter",
+  // The kinds of an outline.
+  "Method": "method", "Property": "property", "Event": "property", "Field": "field", "Type": "type"
+}

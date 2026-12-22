@@ -1,0 +1,60 @@
+{
+  "metrics": {
+    "gap": 6, "toolbarHeight": 40, "statusHeight": 24, "activityWidth": 44, "activityButton": 34, "activityIcon": 17,
+    "toolButton": 28, "toolIcon": 14, "tabHeight": 34, "tabMinimumWidth": 90, "tabMaximumWidth": 240, "headerHeight": 34,
+    "breadcrumbHeight": 24, "rowHeight": 24, "panelRadius": 8, "tabRadius": 7,
+    "sideWidth": 270, "sideMinimumWidth": 180, "sideMaximumWidth": 640, "editorMinimumWidth": 320,
+    "panelHeight": 220, "panelMinimumHeight": 90, "editorMinimumHeight": 120,
+    "searchWidth": 380, "quickWidth": 620, "quickRows": 14, "quickRowHeight": 28, "popupWidth": 460, "popupRows": 10,
+    "menuWidth": 310, "findWidth": 400, "dialogWidth": 420, "settingsWidth": 820,
+    "settingsNavigationWidth": 190, "settingsControlWidth": 220, "welcomeWidth": 380, "foldWidth": 14, "accentLine": 2,
+    "windowWidth": 1440, "windowHeight": 900, "windowMinimumWidth": 640, "windowMinimumHeight": 400,
+    "wideToolbar": 1080, "narrowToolbar": 760
+  },
+  "menuBar": [
+    { "id": "file", "items": ["file.new", "file.open", "file.openFolder", "-", "file.save", "file.saveAll", "file.reload", "-", "file.close", "file.closeAll", "-", "app.settings", "app.exit"] },
+    { "id": "edit", "items": ["text.undo", "text.redo", "-", "text.cut", "text.copy", "text.paste", "-", "find.show", "find.replace", "find.inFiles", "-", "text.toggleComment", "text.duplicateLines", "text.moveLinesUp", "text.moveLinesDown", "text.deleteLines", "-", "text.selectAll"] },
+    { "id": "view", "items": ["view.palette", "-", "view.explorer", "view.search", "view.outline", "-", "view.problems", "view.output", "-", "view.sideBar", "view.panel", "-", "view.theme", "view.language", "view.zoomIn", "view.zoomOut"] },
+    { "id": "go", "items": ["go.back", "go.forward", "-", "go.file", "go.line", "go.symbol", "go.definition", "text.matchingBracket", "-", "view.nextTab", "view.previousTab"] },
+    { "id": "build", "items": ["build.run", "build.stop", "-", "build.build", "build.rebuild", "build.clean", "build.restore", "build.test", "-", "build.startup", "build.configuration", "build.framework", "build.reload"] },
+    { "id": "help", "items": ["code.inspect", "code.signature", "code.complete", "-", "app.keymapFile", "app.settingsFile"] }
+  ],
+  // What a picker shows for the first letter typed in it; without one of these it finds files.
+  "quickPrefixes": { ">": "commands", ":": "lines", "@": "symbols" },
+  "welcome": ["file.openFolder", "file.open", "go.file", "view.palette", "app.settings"],
+  "contextMenus": {
+    "editor": ["go.definition", "code.inspect", "-", "text.cut", "text.copy", "text.paste", "-", "text.toggleComment", "find.show", "find.inFiles", "-", "view.palette"],
+    "tab": ["file.close", "file.closeOthers", "file.closeAll", "-", "file.copyPath", "file.reveal"],
+    "tree": ["explorer.open", "-", "explorer.newFile", "explorer.newFolder", "-", "explorer.rename", "explorer.delete", "-", "explorer.copyPath", "explorer.reveal"]
+  },
+  "toolbar": {
+    "left": ["menu", "divider", "project", "branch"],
+    "center": ["search"],
+    "right": ["target", "configuration", "build.run", "build.stop", "build.build"]
+  },
+  "activityBar": {
+    "top": ["view.explorer", "view.search", "view.outline"],
+    "bottom": ["view.problems", "view.output", "view.theme", "app.settings"]
+  },
+  "panels": ["problems", "output"],
+  "statusBar": {
+    "left": ["problems", "activity"],
+    "right": ["position", "indentation", "encoding", "lineEnding", "language", "framework", "sdk"]
+  },
+  // What stands out among the quiet icons and entries: good, warning, bad or accent.
+  "tints": { "build.run": "good", "build.stop": "bad", "explorer.delete": "bad" },
+  "openFilters": { "dialog.allFiles": ["*"], "dialog.sourceFiles": ["slnx", "sln", "csproj", "cs", "csx"] },
+  "icons": {
+    "file.new": "newFile", "file.open": "open", "file.openFolder": "folderOpen", "file.save": "save", "file.saveAll": "save",
+    "file.reload": "refresh", "app.settings": "settings", "text.undo": "undo", "text.redo": "redo", "text.cut": "cut",
+    "text.copy": "copy", "text.paste": "paste", "find.show": "search", "find.replace": "replace", "find.inFiles": "search",
+    "view.explorer": "files", "view.search": "search", "view.outline": "outline", "view.problems": "problems", "view.output": "output",
+    "view.palette": "palette", "view.theme": "theme", "view.language": "language", "go.back": "back", "go.forward": "forward",
+    "go.file": "file", "go.symbol": "code", "go.definition": "code", "build.run": "run", "build.stop": "stop", "build.build": "build",
+    "build.rebuild": "build", "build.reload": "refresh", "build.test": "test", "build.startup": "project", "app.keymapFile": "key",
+    "app.settingsFile": "settings", "app.exit": "close", "view.sideBar": "sideBar", "view.panel": "output", "go.line": "forward", "file.closeAll": "close", "explorer.newFile": "newFile", "explorer.newFolder": "newFolder", "explorer.rename": "rename",
+    "explorer.delete": "delete", "explorer.refresh": "refresh", "explorer.collapse": "collapse", "explorer.open": "open",
+    "explorer.copyPath": "copy", "explorer.reveal": "folderOpen", "file.copyPath": "copy", "file.reveal": "folderOpen",
+    "text.duplicateLines": "copy", "text.deleteLines": "delete", "text.moveLinesUp": "arrowUp", "text.moveLinesDown": "arrowDown"
+  }
+}

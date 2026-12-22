@@ -1,0 +1,110 @@
+{
+  "name": "English",
+  "app.title": "Fluxion Code",
+  "app.windowTitle": "{0} — Fluxion Code",
+
+  "menu.file": "File", "menu.edit": "Edit", "menu.view": "View", "menu.go": "Go", "menu.build": "Build", "menu.help": "Help",
+  "toolbar.menu": "Menu", "toolbar.search": "Search files, or type > for commands", "toolbar.target": "Startup project", "toolbar.noTarget": "No startup project",
+
+  "file.new": "New file…", "file.open": "Open file…", "file.openFolder": "Open folder…", "file.save": "Save", "file.saveAll": "Save all",
+  "file.reload": "Reload from disk", "file.close": "Close tab", "file.closeAll": "Close all tabs", "file.closeOthers": "Close other tabs",
+  "file.copyPath": "Copy path", "file.reveal": "Show in File Explorer",
+  "app.settings": "Settings", "app.exit": "Exit", "app.keymapFile": "Edit keyboard shortcuts", "app.settingsFile": "Edit settings file",
+
+  "text.undo": "Undo", "text.redo": "Redo", "text.cut": "Cut", "text.copy": "Copy", "text.paste": "Paste", "text.selectAll": "Select all",
+  "text.toggleComment": "Toggle line comment", "text.duplicateLines": "Duplicate line", "text.moveLinesUp": "Move line up",
+  "text.moveLinesDown": "Move line down", "text.deleteLines": "Delete line", "text.matchingBracket": "Go to matching bracket",
+
+  "find.show": "Find", "find.replace": "Replace", "find.next": "Next match", "find.previous": "Previous match", "find.close": "Close",
+  "find.inFiles": "Find in files", "find.replaceOne": "Replace this match", "find.replaceAll": "Replace all", "find.placeholder": "Find",
+  "find.replacePlaceholder": "Replace with", "find.matchCase": "Match case", "find.wholeWord": "Whole word", "find.pattern": "Regular expression",
+  "find.matchCaseMark": "Aa", "find.wholeWordMark": "ab", "find.patternMark": ".*",
+  "find.count": "{0} of {1}", "find.none": "No results", "find.replaced": "{0} matches replaced", "find.badPattern": "The pattern cannot be read",
+
+  "view.palette": "Command palette", "view.explorer": "Explorer", "view.search": "Search", "view.outline": "Outline", "view.problems": "Problems",
+  "view.output": "Output", "view.sideBar": "Show or hide side bar", "view.panel": "Show or hide panel", "view.theme": "Color theme…",
+  "view.language": "Display language…", "view.zoomIn": "Increase editor font size", "view.zoomOut": "Decrease editor font size",
+  "view.nextTab": "Next tab", "view.previousTab": "Previous tab",
+
+  "go.back": "Back", "go.forward": "Forward", "go.file": "Go to file…", "go.line": "Go to line…", "go.symbol": "Go to symbol…",
+  "go.definition": "Go to definition", "code.inspect": "Show symbol information", "code.signature": "Show parameters", "code.complete": "Show completions",
+
+  "build.run": "Run", "build.stop": "Stop", "build.build": "Build", "build.rebuild": "Rebuild", "build.clean": "Clean", "build.restore": "Restore packages",
+  "build.test": "Run tests", "build.startup": "Select startup project…", "build.configuration": "Select configuration…",
+  "build.framework": "Select target framework…", "build.reload": "Reload C# workspace",
+  "build.started": "{0}: {1} ({2})", "build.running": "{0}…", "build.succeeded": "{0} succeeded", "build.failed": "{0} failed (exit code {1})",
+  "build.cancelled": "{0} cancelled", "build.broken": "{0} could not finish: {1}", "build.noProject": "Open a C# project or solution first",
+  "build.noRunnable": "There is no runnable C# project here", "build.saving": "Wait for the save to finish", "build.anyFramework": "Every framework",
+
+  "explorer.open": "Open", "explorer.newFile": "New file…", "explorer.newFolder": "New folder…", "explorer.rename": "Rename…", "explorer.delete": "Delete",
+  "explorer.copyPath": "Copy path", "explorer.reveal": "Show in File Explorer", "explorer.refresh": "Refresh", "explorer.collapse": "Collapse all",
+  "explorer.projects": "Show projects", "explorer.files": "Show files", "explorer.loading": "Loading…",
+  "explorer.closed": "No folder open",
+  "explorer.empty": "This folder is empty", "explorer.emptyHint": "Create a file here or open another folder.", "explorer.unreadable": "Could not read {0}: {1}",
+
+  "search.placeholder": "Search in files", "search.start": "Search the workspace", "search.startHint": "Results show up here while you type.",
+  "search.none": "No results", "search.noneHint": "Check the spelling, or switch the options off.", "search.running": "Searching…",
+  "search.summary": "{0} results in {1} files", "search.truncated": "Only the first {0} results are shown",
+
+  "outline.empty": "No outline", "outline.emptyHint": "Symbols of an open C# file show up here.",
+  "problems.empty": "No problems", "problems.emptyHint": "Errors and warnings from C# analysis and builds show up here.",
+  "output.empty": "Nothing here yet", "output.emptyHint": "Builds and the C# service write here.", "output.clear": "Clear output",
+  "panel.hide": "Hide panel",
+
+  "quick.files": "Type a file name, > for commands, : for a line, @ for a symbol", "quick.commands": "Type a command", "quick.none": "No matches",
+  "quick.lineHint": "Go to line {0}", "quick.lineRange": "Type a line number from 1 to {0}", "quick.symbols": "Type a symbol name",
+  "quick.themes": "Select a color theme", "quick.locales": "Select a language", "quick.startup": "Select a startup project",
+  "quick.configurations": "Select a configuration", "quick.frameworks": "Select a target framework", "quick.truncated": "This workspace is large: not every file is listed",
+
+  "welcome.title": "Fluxion Code", "welcome.hint": "Open a folder or a file to start.", "welcome.recent": "Recent",
+
+  "tab.close": "Close", "tab.unsaved": "Unsaved changes",
+  "banner.changed": "{0} changed on disk, and you have unsaved edits.", "banner.reload": "Use disk version", "banner.keep": "Keep mine",
+  "banner.readOnly": "Generated source: read only",
+
+  "dialog.save": "Save", "dialog.discard": "Don't save", "dialog.cancel": "Cancel", "dialog.create": "Create", "dialog.rename": "Rename", "dialog.delete": "Move to Recycle Bin",
+  "dialog.unsaved": "Save changes?", "dialog.unsavedOne": "{0} has unsaved changes. They are lost if you don't save them.",
+  "dialog.unsavedMany": "{0} files have unsaved changes. They are lost if you don't save them.",
+  "dialog.deleteTitle": "Delete {0}?", "dialog.deleteHint": "You can restore it from the Recycle Bin.",
+  "dialog.newFile": "New file", "dialog.newFolder": "New folder", "dialog.renameTitle": "Rename {0}", "dialog.nameHint": "In {0}",
+  "dialog.badName": "This name cannot be used", "dialog.taken": "Something with this name is already here",
+  "dialog.openFile": "Open file", "dialog.openFolder": "Open folder", "dialog.sourceFiles": "C# workspace and source", "dialog.allFiles": "All files",
+
+  "status.position": "Ln {0}, Col {1}", "status.selected": "Ln {0}, Col {1} ({2} selected)", "status.spaces": "Spaces: {0}", "status.problems": "{0} errors, {1} warnings",
+  "status.sdk": ".NET SDK {0}", "status.opening": "Opening…", "status.saving": "Saving…", "status.loading": "Loading C# workspace…", "status.plainText": "Plain text",
+
+  "note.opened": "Opened {0}", "note.closed": "Closed {0}", "note.saved": "Saved {0}", "note.workspace": "Workspace: {0}", "note.openFailed": "Could not open {0}: {1}",
+  "note.saveFailed": "Could not save {0}: {1}", "note.reloaded": "Reloaded {0}", "note.failed": "That did not work: {0}",
+  "note.evaluated": "{0} C# projects, .NET SDK {1}", "note.noProjects": "No C# projects were found", "note.languageFailed": "The C# workspace could not load: {0}",
+  "note.timeout": "it took too long", "note.noLanguage": "Open a C# project or solution to use this", "note.noResult": "Nothing was found at the caret",
+  "note.startup": "Startup project: {0}", "note.settingsBroken": "{0} could not be read and was left alone: {1}", "note.copied": "Path copied",
+  "note.keymapUnknown": "Keyboard shortcuts: '{0}' is not known",
+
+  "settings.less": "Less", "settings.more": "More",
+  "settings.title": "Settings", "settings.search": "Search settings", "settings.reset": "Reset to default", "settings.none": "No settings match",
+  "settings.group.appearance": "Appearance", "settings.group.editor": "Editor", "settings.group.editing": "Typing", "settings.group.files": "Files",
+  "settings.group.build": "Build", "settings.group.keys": "Keyboard shortcuts",
+  "settings.appearance.theme": "Color theme", "settings.appearance.theme.about": "The colors of the window and of the code.",
+  "settings.appearance.language": "Display language", "settings.appearance.language.about": "The language of menus and messages.",
+  "settings.appearance.fontSize": "Interface font size", "settings.appearance.fontSize.about": "Menus, lists and buttons grow with it.",
+  "settings.appearance.motion": "Animations", "settings.appearance.motion.about": "Fades and slides when something opens or changes.",
+  "settings.appearance.breadcrumbs": "Path above the editor", "settings.appearance.breadcrumbs.about": "Shows where the open file is.",
+  "settings.editor.fontSize": "Editor font size", "settings.editor.fontSize.about": "Only the code changes size.",
+  "settings.editor.tabSize": "Indentation width", "settings.editor.tabSize.about": "How many spaces one step of indentation has.",
+  "settings.editor.lineNumbers": "Line numbers", "settings.editor.lineNumbers.about": "Shows a number beside each line.",
+  "settings.editor.indentGuides": "Indentation guides", "settings.editor.indentGuides.about": "Thin lines that show how deep a line is.",
+  "settings.editor.currentLine": "Highlight the current line", "settings.editor.currentLine.about": "Marks the line the caret is in.",
+  "settings.editor.wheelLines": "Scroll speed", "settings.editor.wheelLines.about": "Lines per step of the mouse wheel.",
+  "settings.editing.keepIndentation": "Automatic indentation", "settings.editing.keepIndentation.about": "A new line starts as deep as the one above it.",
+  "settings.editing.closePairs": "Close brackets and quotes", "settings.editing.closePairs.about": "Typing the first of a pair adds the second.",
+  "settings.editing.completeWhileTyping": "Suggestions while typing", "settings.editing.completeWhileTyping.about": "Opens C# completions without a shortcut.",
+  "settings.files.restoreSession": "Reopen the last session", "settings.files.restoreSession.about": "Starts with the folder and files you had open.",
+  "settings.files.watch": "Follow changes on disk", "settings.files.watch.about": "Reloads files that another program changed.",
+  "settings.files.excluded": "Hidden folders", "settings.files.excluded.about": "Folder names left out of the explorer and of searches, with commas between them.",
+  "settings.build.configuration": "Configuration", "settings.build.configuration.about": "What to build and run.",
+  "settings.build.showOutput": "Show output when a build starts", "settings.build.showOutput.about": "Opens the Output panel.",
+
+  "key.Ctrl": "Ctrl", "key.Shift": "Shift", "key.Alt": "Alt", "key.Equal": "+", "key.Minus": "-", "key.Comma": ",", "key.Period": ".", "key.Slash": "/",
+  "key.RightBracket": "]", "key.LeftBracket": "[", "key.Space": "Space", "key.Escape": "Esc", "key.Delete": "Del", "key.PageUp": "PgUp", "key.PageDown": "PgDn",
+  "key.Left": "←", "key.Right": "→", "key.Up": "↑", "key.Down": "↓"
+}

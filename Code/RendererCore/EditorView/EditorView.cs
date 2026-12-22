@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Core.Graphics;
 using Fluxion.Plugins.UI;
-using Fluxion.RendererCore.Fonts;
 using Fluxion.RendererCore.UI;
 using FontFace = Fluxion.RendererCore.Fonts.Font;
 using Command = Fluxion.RendererCore.UI.Command;
@@ -15,91 +14,41 @@ using UiSize = Fluxion.RendererCore.UI.Size;
 
 namespace Fluxion.Code.RendererCore.EditorView;
 
-public sealed unsafe partial class EditorView : IDisposable
+/// <summary>The window's interface and the code in it, drawn as one layer.</summary>
+public sealed unsafe class EditorView : IDisposable
 {
-    private static readonly byte[] SourceFieldId = "source"u8.ToArray();
-    private const uint CodeSlot = 1;
+    private const uint CodeCommand = 1;
+    private static readonly byte[] SourceId = "source"u8.ToArray();
     private readonly Ui _ui = new();
     private readonly InterfaceRenderer _renderer;
-    private readonly GCHandle _fontHandle;
+    private readonly GCHandle _facesHandle;
     private readonly GraphicsDevice _graphics;
     private readonly Layer _layer;
-    private readonly Fluxion.Rhi.Texture[] _icons;
-    private readonly string _savedStatus = "Saved";
-    private byte[] _statusText = [];
-    private readonly CodeView _code;
     private readonly List<Command> _commands = [];
     private float _scale = 1;
-    private TimeSpan _caretTime;
+    private long _caretWokenAt = Stopwatch.GetTimestamp();
     private bool _frameOpen;
-    private StatusSnapshot? _lastStatus;
-    private string? _notice;
-    private string? _workspaceStatus;
-    private ushort? _fontSizeOverride;
 
-    public EditorView(GraphicsDevice graphics, FontFace font, EditorDocument document, string themePath, CodeViewOptions? options = null)
+    public EditorView(GraphicsDevice graphics, InterfaceFonts fonts, EditorDocument? document = null)
     {
         _graphics = graphics;
-        _code = new CodeView(font, document, options);
-        _renderer = new InterfaceRenderer(graphics, font);
-        _icons = LoadIcons();
-        _renderer.Batcher.SetTextures(_icons.Select(texture => texture.Bits).ToArray());
+        Code = new CodeView(fonts.Code, document ?? EditorDocument.OpenGenerated(string.Empty, string.Empty));
+        _renderer = new InterfaceRenderer(graphics, fonts.Faces[InterfaceFonts.TextSlot]);
+        _renderer.Batcher.SetFaces(fonts.Faces);
+        // A letter the code's face lacks is drawn from the interface's.
+        _renderer.Batcher.SetFallbacks([InterfaceFonts.TextSlot]);
         _layer = new Layer(this);
-        _fontHandle = GCHandle.Alloc(font);
-        _ui.SetMeasurer(&MeasureUnmanaged, &LineHeightUnmanaged, (void*)GCHandle.ToIntPtr(_fontHandle));
-
-        ApplyTheme(File.ReadAllText(themePath));
-
-        _ui.SetFocus(SourceFieldId);
+        _facesHandle = GCHandle.Alloc(fonts.Faces);
+        _ui.SetMeasurer(&Measure, &LineHeight, (void*)GCHandle.ToIntPtr(_facesHandle));
+        _ui.SetFonts(InterfaceFonts.StrongSlot, InterfaceFonts.IconSlot);
         _graphics.AddLayer(_layer);
-        UpdateDocumentStatus();
     }
 
     public Ui Interface => _ui;
-
-    private Fluxion.Rhi.Texture[] LoadIcons()
-    {
-        string[] names = ["file", "folder", "save", "play", "refresh"];
-        var textures = new List<Fluxion.Rhi.Texture>(names.Length);
-        try
-        {
-            foreach (var name in names)
-            {
-                var path = Path.Combine(AppContext.BaseDirectory, "Data", "Base", "Icons", name + ".png");
-                var image = Fluxion.Image.Image.DecodeFile(path);
-                textures.Add(_graphics.Device.CreateTexture(new Fluxion.Rhi.TextureDesc
-                {
-                    Width = (uint)image.Width, Height = (uint)image.Height,
-                    Format = Fluxion.Rhi.Format.Rgba8Unorm, Usage = Fluxion.Rhi.Usage.Sampled,
-                }, image.Pixels, name));
-            }
-            return textures.ToArray();
-        }
-        catch
-        {
-            foreach (var texture in textures) _graphics.Device.Destroy(texture);
-            throw;
-        }
-    }
-
-    public void DrawIcon(Ui ui, uint slot)
-    {
-        var image = new Fluxion.RendererCore.UI.Image
-        {
-            Texture = slot,
-            Source = new Box { Width = 1, Height = 1 },
-            Tint = ui.Ink((byte)Inks.DimText),
-        };
-        ui.Empty(new Declaration { Width = Sizing.Fixed(ui.Sizes.FontSize), Height = Sizing.Fixed(ui.Sizes.FontSize), Image = &image });
-    }
-
-    public CodeView Code => _code;
-    public EditorDocument Document => _code.Document;
-    public ushort FontSize => _fontSizeOverride ?? _ui.Sizes.FontSize;
-
-    public bool WantsKeyboard => _ui.WantsKeyboard();
-    public bool SourceFocused => _ui.IsFocused(SourceFieldId);
-    public int CaretOffset => Document.Buffer.Caret;
+    public CodeView Code { get; }
+    public EditorDocument Document => Code.Document;
+    public bool SourceFocused => _ui.IsFocused(SourceId);
+    public bool IsPointerOverSource => _ui.IsPointerOver(SourceId);
 
     /// <summary>How long the caret shows and then hides; nought keeps it shown.</summary>
     public TimeSpan CaretBlink { get; set; }
@@ -107,35 +56,15 @@ public sealed unsafe partial class EditorView : IDisposable
     public bool CaretEnabled { get; set; } = true;
 
     /// <summary>Shows the caret again at once: it moved, or the text did.</summary>
-    public void WakeCaret() => _caretTime = TimeSpan.Zero;
+    public void WakeCaret() => _caretWokenAt = Stopwatch.GetTimestamp();
 
-    public void BuildFrame(uint width, uint height, float scale, float seconds, Action<Ui> drawWorkbench)
+    /// <summary>Lays out one frame. The device draws it with its next frame.</summary>
+    public void BuildFrame(uint width, uint height, float scale, float seconds, Action<Ui> draw)
     {
         _scale = scale;
-        _caretTime += TimeSpan.FromSeconds(seconds);
-        var logicalWidth = width / scale;
-        var logicalHeight = height / scale;
         _ui.Tick(seconds);
-        _ui.Begin(Surface.Of(logicalWidth, logicalHeight, scale));
-        _ui.Open(new Declaration
-        {
-            Width = Sizing.Grow(),
-            Height = Sizing.Grow(),
-            Padding = Padding.All(0),
-            Gap = 0,
-            Direction = Direction.TopToBottom,
-            BackgroundColor = _ui.Ink((byte)Inks.Window),
-        });
-        drawWorkbench(_ui);
-        _ui.Open(new Declaration
-        {
-            Width = Sizing.Grow(), Height = Sizing.Fixed(_ui.Sizes.RowHeight),
-            Direction = Direction.LeftToRight, AlignY = AlignY.CenterY,
-            Padding = Padding.Xy(_ui.Sizes.Normal, 0), BackgroundColor = _ui.Ink((byte)Inks.Status),
-        });
-        _ui.Text(_statusText);
-        _ui.Close();
-        _ui.Close();
+        _ui.Begin(Surface.Of(width / scale, height / scale, scale));
+        draw(_ui);
         _frameOpen = true;
     }
 
@@ -146,139 +75,78 @@ public sealed unsafe partial class EditorView : IDisposable
         var pointer = _ui.PointerState().Position;
         _ui.Empty(new Declaration
         {
-            Id = Str.Of(SourceFieldId),
+            Id = Str.Of("source"u8),
             Width = Sizing.Grow(),
             Height = Sizing.Grow(),
-            BackgroundColor = _ui.Ink((byte)Inks.Field),
-            Custom = CodeSlot,
+            Custom = CodeCommand,
             Focus = &focus,
-            Cursor = (byte)(_code.IsOverText(pointer.X, pointer.Y) ? Cursor.Ibeam : Cursor.Arrow),
+            Cursor = (byte)(Code.IsOverText(pointer.X, pointer.Y) ? Cursor.Ibeam : Cursor.Arrow),
         });
     }
 
-    private ReadOnlySpan<Command> PlaceCode(ReadOnlySpan<Command> commands)
-    {
-        var slot = 0;
-        while (slot < commands.Length && (commands[slot].Kind != CommandKind.Custom || commands[slot].As.Custom.Data != CodeSlot)) slot++;
-        if (slot == commands.Length) return commands;
+    public void FocusSource() => _ui.SetFocus(SourceId);
 
-        _commands.Clear();
-        _commands.AddRange(commands[..slot]);
-        var blinkedOff = CaretBlink > TimeSpan.Zero && (long)(_caretTime / CaretBlink) % 2 != 0;
-        _code.Draw(_commands, commands[slot], _ui, FontSize, _scale, CaretEnabled && SourceFocused && !blinkedOff);
-        _commands.AddRange(commands[(slot + 1)..]);
-        return CollectionsMarshal.AsSpan(_commands);
-    }
-
-    public void SetWorkspaceStatus(string? status)
+    public void ApplyTheme(string interfaceText)
     {
-        if (string.Equals(_workspaceStatus, status, StringComparison.Ordinal)) return;
-        _workspaceStatus = status;
-        _lastStatus = null;
-        UpdateDocumentStatus();
-    }
-
-    public void ApplyTheme(string themeText, ushort? fontSize = null)
-    {
-        ArgumentNullException.ThrowIfNull(themeText);
-        var source = fontSize is { } size ? WithFontSize(themeText, size) : themeText;
-        if (_ui.ApplyTheme(source, out var problem) != 0)
+        _ui.ResetRecipes();
+        if (_ui.ApplyTheme(interfaceText, out var problem) != 0)
             throw new InvalidDataException($"The interface theme could not be read: {problem}");
-        _fontSizeOverride = fontSize;
-        _lastStatus = null;
-        UpdateDocumentStatus();
     }
 
     public void GoTo(int line, int column)
     {
         var offset = Document.OffsetAt(line, column);
-        _code.Select(offset, offset);
-        _ui.SetFocus(SourceFieldId);
+        Code.Show(offset, offset);
+        FocusSource();
     }
-
-    public void SetClassifications(IEnumerable<SourceClassification> classifications) => _code.SetClassifications(classifications);
 
     public void SetDocument(EditorDocument document)
     {
-        _code.Document = document;
-        _notice = null;
-        _ui.SetFocus(SourceFieldId);
-        UpdateDocumentStatus();
+        Code.Document = document;
+        FocusSource();
     }
 
-    public void SetNotice(string? notice)
+    private ReadOnlySpan<Command> PlaceCode(ReadOnlySpan<Command> commands)
     {
-        _notice = notice;
-        _lastStatus = null;
-        UpdateDocumentStatus();
+        var slot = 0;
+        while (slot < commands.Length && (commands[slot].Kind != CommandKind.Custom || commands[slot].As.Custom.Data != CodeCommand)) slot++;
+        if (slot == commands.Length) return commands;
+
+        _commands.Clear();
+        _commands.AddRange(commands[..slot]);
+        var blinkedOff = CaretBlink > TimeSpan.Zero && (long)(Stopwatch.GetElapsedTime(_caretWokenAt) / CaretBlink) % 2 != 0;
+        Code.Draw(_commands, commands[slot], _ui, _scale, CaretEnabled && SourceFocused && !blinkedOff);
+        _commands.AddRange(commands[(slot + 1)..]);
+        return CollectionsMarshal.AsSpan(_commands);
     }
 
-    public void UpdateDocumentStatus()
+    private static FontFace FaceOf(void* context, TextStyle* style)
     {
-        var (line, column) = Document.PositionAt(CaretOffset);
-        UpdateStatus(line, column);
+        var faces = (FontFace[])GCHandle.FromIntPtr((nint)context).Target!;
+        return faces[style->Font < faces.Length ? style->Font : InterfaceFonts.TextSlot];
     }
 
-    private void UpdateStatus(int line, int column)
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static UiSize Measure(void* context, byte* text, nuint length, TextStyle* style)
     {
-        var snapshot = new StatusSnapshot(Document, line, column, Document.LineCount, Document.IsModified, _workspaceStatus, _notice);
-        if (_lastStatus == snapshot) return;
-        _lastStatus = snapshot;
-        var state = Document.IsReadOnly ? "Generated · Read only" : snapshot.Modified ? "Modified" : _savedStatus;
-        var workspace = string.IsNullOrWhiteSpace(_workspaceStatus) ? string.Empty : $"{_workspaceStatus}    ";
-        var status = $"{workspace}{Document.Path}    Ln {line}, Col {column}    {Document.LineCount} lines    {state}";
-        if (!string.IsNullOrWhiteSpace(_notice)) status += $"    {_notice}";
-        _statusText = Encoding.UTF8.GetBytes(status);
-    }
-
-    private readonly record struct StatusSnapshot(EditorDocument Document, int Line, int Column, int Count, bool Modified, string? Workspace, string? Notice);
-
-    private static string WithFontSize(string theme, ushort fontSize)
-    {
-        var lines = theme.Split('\n');
-        var found = false;
-        for (var index = 0; index < lines.Length; index++)
-        {
-            if (!lines[index].TrimStart().StartsWith("metrics.font_size", StringComparison.Ordinal)) continue;
-            lines[index] = $"metrics.font_size = {fontSize}";
-            found = true;
-        }
-
-        return string.Join('\n', found ? lines : [.. lines, $"metrics.font_size = {fontSize}"]);
-    }
-
-    private static unsafe UiSize Measure(void* context, byte* text, nuint length, TextStyle* style)
-    {
-        var font = (FontFace)GCHandle.FromIntPtr((nint)context).Target!;
+        var font = FaceOf(context, style);
         var scale = font.ScaleFor(style->FontSize);
-        return new UiSize
-        {
-            Width = font.Measure(scale, new ReadOnlySpan<byte>(text, checked((int)length))),
-            Height = font.LineHeight(scale),
-        };
+        return new UiSize { Width = font.Measure(scale, new ReadOnlySpan<byte>(text, checked((int)length))), Height = font.LineHeight(scale) };
     }
 
-    private static unsafe float LineHeight(void* context, TextStyle* style)
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static float LineHeight(void* context, TextStyle* style)
     {
-        var font = (FontFace)GCHandle.FromIntPtr((nint)context).Target!;
-        var pixels = style->LineHeight == 0 ? style->FontSize : style->LineHeight;
-        return font.LineHeight(font.ScaleFor(pixels));
+        var font = FaceOf(context, style);
+        return font.LineHeight(font.ScaleFor(style->LineHeight == 0 ? style->FontSize : style->LineHeight));
     }
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static unsafe UiSize MeasureUnmanaged(void* context, byte* text, nuint length, TextStyle* style) =>
-        Measure(context, text, length, style);
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static unsafe float LineHeightUnmanaged(void* context, TextStyle* style) => LineHeight(context, style);
 
     public void Dispose()
     {
         _graphics.RemoveLayer(_layer);
         _layer.Dispose();
-        foreach (var texture in _icons) _graphics.Device.Destroy(texture);
         _ui.Dispose();
-        if (_fontHandle.IsAllocated) _fontHandle.Free();
+        _facesHandle.Free();
     }
 
     private sealed class Layer(EditorView view) : RenderLayer, IDisposable

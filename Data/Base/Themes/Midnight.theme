@@ -1,0 +1,17 @@
+# Black behind everything, for a dark room or an OLED screen.
+name = Fluxion Midnight
+dark = true
+base = Dark
+window = #000000
+bar = #000000
+status = #000000
+tab = #000000
+panel = #0C0E12
+header = #0C0E12
+list = #0C0E12
+list_alt = #0C0E12
+field = #0C0E12
+field_active = #050608
+menu = #14171D
+border = #232833
+code.currentLine = #141820

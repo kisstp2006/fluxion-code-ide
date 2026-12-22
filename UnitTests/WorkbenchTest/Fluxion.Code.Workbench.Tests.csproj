@@ -4,6 +4,7 @@
     <RootNamespace>Fluxion.Code.Workbench.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../../Data/Base/**/*" LinkBase="Data/Base" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../Code/Workbench/Fluxion.Code.Workbench.csproj" />
   </ItemGroup>
 </Project>

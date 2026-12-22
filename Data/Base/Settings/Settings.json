@@ -1,0 +1,21 @@
+[
+  { "id": "appearance.theme", "group": "appearance", "kind": "choice", "source": "themes", "default": "Dark" },
+  { "id": "appearance.language", "group": "appearance", "kind": "choice", "source": "locales", "default": "en" },
+  { "id": "appearance.fontSize", "group": "appearance", "kind": "number", "default": 14, "minimum": 11, "maximum": 22 },
+  { "id": "appearance.motion", "group": "appearance", "kind": "toggle", "default": true },
+  { "id": "appearance.breadcrumbs", "group": "appearance", "kind": "toggle", "default": true },
+  { "id": "editor.fontSize", "group": "editor", "kind": "number", "default": 14, "minimum": 8, "maximum": 40 },
+  { "id": "editor.tabSize", "group": "editor", "kind": "number", "default": 4, "minimum": 1, "maximum": 16 },
+  { "id": "editor.lineNumbers", "group": "editor", "kind": "toggle", "default": true },
+  { "id": "editor.indentGuides", "group": "editor", "kind": "toggle", "default": true },
+  { "id": "editor.currentLine", "group": "editor", "kind": "toggle", "default": true },
+  { "id": "editor.wheelLines", "group": "editor", "kind": "number", "default": 3, "minimum": 1, "maximum": 20 },
+  { "id": "editing.keepIndentation", "group": "editing", "kind": "toggle", "default": true },
+  { "id": "editing.closePairs", "group": "editing", "kind": "toggle", "default": true },
+  { "id": "editing.completeWhileTyping", "group": "editing", "kind": "toggle", "default": true },
+  { "id": "files.restoreSession", "group": "files", "kind": "toggle", "default": true },
+  { "id": "files.watch", "group": "files", "kind": "toggle", "default": true },
+  { "id": "files.excluded", "group": "files", "kind": "text", "default": ".git, .vs, .idea, bin, obj, node_modules, .zig-cache, zig-out" },
+  { "id": "build.configuration", "group": "build", "kind": "choice", "options": ["Debug", "Release"], "default": "Debug" },
+  { "id": "build.showOutput", "group": "build", "kind": "toggle", "default": true }
+]

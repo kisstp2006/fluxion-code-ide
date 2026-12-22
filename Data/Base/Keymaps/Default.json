@@ -1,0 +1,46 @@
+{
+  "global": {
+    "Ctrl+N": "file.new", "Ctrl+O": "file.open", "Ctrl+Shift+O": "file.openFolder", "Ctrl+S": "file.save", "Ctrl+Shift+S": "file.saveAll",
+    "Ctrl+W": "file.close", "Ctrl+F4": "file.close", "Ctrl+Tab": "view.nextTab", "Ctrl+Shift+Tab": "view.previousTab",
+    "Ctrl+P": "go.file", "Ctrl+Shift+P": "view.palette", "F1": "view.palette", "Ctrl+G": "go.line", "Ctrl+T": "go.symbol",
+    "Alt+Left": "go.back", "Alt+Right": "go.forward", "F12": "go.definition",
+    "Ctrl+F": "find.show", "Ctrl+H": "find.replace", "F3": "find.next", "Shift+F3": "find.previous", "Ctrl+Shift+F": "find.inFiles",
+    "Ctrl+B": "view.sideBar", "Ctrl+J": "view.panel", "Ctrl+Shift+E": "view.explorer", "Ctrl+Shift+M": "view.problems", "Ctrl+Shift+U": "view.output",
+    "Ctrl+Equal": "view.zoomIn", "Ctrl+KpAdd": "view.zoomIn", "Ctrl+Minus": "view.zoomOut", "Ctrl+KpSubtract": "view.zoomOut", "Ctrl+Comma": "app.settings",
+    "F5": "build.run", "Shift+F5": "build.stop", "F6": "build.build", "Ctrl+Shift+B": "build.build"
+  },
+  "text": {
+    "Left": "text.left", "Right": "text.right", "Up": "text.up", "Down": "text.down",
+    "Ctrl+Left": "text.wordLeft", "Ctrl+Right": "text.wordRight", "PageUp": "text.pageUp", "PageDown": "text.pageDown",
+    "Home": "text.lineStart", "End": "text.lineEnd", "Ctrl+Home": "text.textStart", "Ctrl+End": "text.textEnd",
+    "Shift+Left": "text.left.select", "Shift+Right": "text.right.select", "Shift+Up": "text.up.select", "Shift+Down": "text.down.select",
+    "Ctrl+Shift+Left": "text.wordLeft.select", "Ctrl+Shift+Right": "text.wordRight.select",
+    "Shift+PageUp": "text.pageUp.select", "Shift+PageDown": "text.pageDown.select",
+    "Shift+Home": "text.lineStart.select", "Shift+End": "text.lineEnd.select",
+    "Ctrl+Shift+Home": "text.textStart.select", "Ctrl+Shift+End": "text.textEnd.select",
+    "Backspace": "text.backspace", "Shift+Backspace": "text.backspace", "Delete": "text.delete",
+    "Ctrl+Backspace": "text.deleteWordLeft", "Ctrl+Delete": "text.deleteWordRight",
+    "Enter": "text.newLine", "Shift+Enter": "text.newLine", "KpEnter": "text.newLine", "Tab": "text.indent", "Shift+Tab": "text.unindent",
+    "Ctrl+Z": "text.undo", "Ctrl+Y": "text.redo", "Ctrl+Shift+Z": "text.redo",
+    "Ctrl+X": "text.cut", "Ctrl+C": "text.copy", "Ctrl+V": "text.paste", "Shift+Delete": "text.cut", "Ctrl+Insert": "text.copy", "Shift+Insert": "text.paste",
+    "Ctrl+A": "text.selectAll", "Ctrl+Slash": "text.toggleComment", "Ctrl+KpDivide": "text.toggleComment", "Ctrl+D": "text.duplicateLines",
+    "Ctrl+Shift+K": "text.deleteLines", "Alt+Up": "text.moveLinesUp", "Alt+Down": "text.moveLinesDown", "Ctrl+RightBracket": "text.matchingBracket",
+    "Escape": "text.escape",
+    "Ctrl+Space": "code.complete", "Ctrl+Shift+Space": "code.signature", "Ctrl+Shift+I": "code.inspect"
+  },
+  "list": { "Up": "list.previous", "Down": "list.next", "PageUp": "list.pageUp", "PageDown": "list.pageDown", "Enter": "list.accept", "KpEnter": "list.accept", "Tab": "list.accept", "Escape": "list.cancel" },
+  "menu": { "Escape": "menu.close" },
+  "dialog": { "Enter": "dialog.accept", "KpEnter": "dialog.accept", "Escape": "dialog.close" },
+  "find": { "Enter": "find.next", "KpEnter": "find.next", "Shift+Enter": "find.previous", "Escape": "find.close" },
+  "field": {
+    "Left": "field.left", "Right": "field.right", "Up": "field.up", "Down": "field.down", "Home": "field.start", "End": "field.end",
+    "Ctrl+Left": "field.wordLeft", "Ctrl+Right": "field.wordRight", "Ctrl+Home": "field.textStart", "Ctrl+End": "field.textEnd",
+    "Shift+Left": "field.left.select", "Shift+Right": "field.right.select", "Shift+Home": "field.start.select", "Shift+End": "field.end.select",
+    "Ctrl+Shift+Left": "field.wordLeft.select", "Ctrl+Shift+Right": "field.wordRight.select",
+    "Backspace": "field.backspace", "Shift+Backspace": "field.backspace", "Delete": "field.delete",
+    "Ctrl+Backspace": "field.deleteWordLeft", "Ctrl+Delete": "field.deleteWordRight",
+    "Ctrl+A": "field.selectAll", "Ctrl+C": "field.copy", "Ctrl+X": "field.cut", "Ctrl+V": "field.paste",
+    "Ctrl+Insert": "field.copy", "Shift+Insert": "field.paste", "Ctrl+Z": "field.undo", "Ctrl+Y": "field.redo", "Ctrl+Shift+Z": "field.redo",
+    "Enter": "field.submit", "KpEnter": "field.submit", "Tab": "field.next", "Shift+Tab": "field.previous", "Escape": "field.cancel"
+  }
+}

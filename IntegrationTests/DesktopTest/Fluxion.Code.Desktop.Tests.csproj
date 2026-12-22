@@ -5,7 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Code/Workbench/Fluxion.Code.Workbench.csproj" />
-    <None Include="../../Data/Base/Themes/*.theme" Link="Data/Base/Themes/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../Data/Base/Icons/*.png" Link="Data/Base/Icons/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Data/Base/**/*" LinkBase="Data/Base" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

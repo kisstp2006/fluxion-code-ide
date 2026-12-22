@@ -1,0 +1,7 @@
+{
+  // The first of each that the system has is taken.
+  "text": ["segoeui.ttf"],
+  "strong": ["seguisb.ttf", "segoeuib.ttf", "segoeui.ttf"],
+  "code": ["CascadiaMono.ttf", "consola.ttf", "cour.ttf"],
+  "icons": ["SegoeIcons.ttf", "segmdl2.ttf"]
+}

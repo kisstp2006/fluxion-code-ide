@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Collections.Concurrent;
+using System.Threading.Channels;
+using Fluxion.Code.Tooling.Client;
+using Fluxion.Code.Tooling.Contracts;
+using Fluxion.RendererCore.UI;
+
+namespace Fluxion.Code.Workbench.Shell;
+
+public sealed partial class Workbench
+{
+    private const int MostBuildProblems = 2_000;
+    private const int MostWaitingLines = 512;
+    private readonly Lock _wakeGate = new();
+    private bool _disposed;
+    private CancellationTokenSource? _build;
+    private BuildEvents? _buildEvents;
+    private int _buildWakePending;
+
+    /// <summary>What a running build says, until the window's thread takes it.</summary>
+    private sealed class BuildEvents
+    {
+        public readonly Channel<string> Lines = Channel.CreateBounded<string>(new BoundedChannelOptions(MostWaitingLines)
+        {
+            SingleReader = true,
+            FullMode = BoundedChannelFullMode.DropOldest,
+        });
+        public readonly ConcurrentQueue<CodeProblem> Problems = new();
+        public int ProblemCount;
+    }
+
+    private void StartBuild(BuildOperation operation)
+    {
+        if (_build is not null) return;
+        if (_options.Tooling is null || _workspaceProject is not { } target || _tree is null)
+        {
+            Notify(Tones.Warning, "build.noProject");
+            return;
+        }
+
+        if (_savingPaths.Count > 0)
+        {
+            Notify(Tones.Warning, "build.saving");
+            return;
+        }
+
+        var framework = _framework;
+        if (operation == BuildOperation.Run)
+        {
+            if (StartupProject is not { } startup)
+            {
+                Notify(Tones.Warning, "build.noRunnable");
+                return;
+            }
+
+            (target, framework) = (startup.Path, startup.Framework);
+        }
+        else if (framework is not null)
+        {
+            // A solution has no framework of its own: the project that has it is built.
+            var open = _active?.Document.Path ?? string.Empty;
+            var project = _projects.Where(project => string.Equals(project.Framework, framework, StringComparison.OrdinalIgnoreCase))
+                .MaxBy(project => project.Documents.Contains(open, StringComparer.OrdinalIgnoreCase));
+            if (project is null) framework = null;
+            else target = project.Path;
+        }
+
+        var request = new BuildRequest(operation, target, _configuration, framework);
+        var build = _build = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        var root = _tree.Root.Path;
+        var unsaved = operation == BuildOperation.Clean ? [] : _tabs.Where(tab => tab.Document.IsModified && (IsWithin(tab.Document.Path, root) ||
+            _projects.Any(project => project.Documents.Contains(tab.Document.Path, StringComparer.OrdinalIgnoreCase)))).ToArray();
+        _buildProblems.Clear();
+        _knownBuildProblems.Clear();
+        UpdateProblems();
+        if (_settings.IsOn("build.showOutput")) ShowPanel(OutputPanel, toggles: false);
+        var name = Word(WordOf(operation));
+        Log("build.started", name, target, request.Configuration);
+        var activity = _locale.Format("build.running", name);
+        BeginActivity(activity);
+        // A failed save leaves the build waiting for nothing: it is given up below.
+        Save(unsaved, () => _ = RunBuild(request, root, build, name, activity));
+        if (unsaved.Length > 0) WatchSaves(unsaved, build, activity);
+    }
+
+    private void WatchSaves(DocumentTab[] tabs, CancellationTokenSource build, string activity) => Task.Run(async () =>
+    {
+        while (!build.IsCancellationRequested)
+        {
+            await Task.Delay(SavePoll).ConfigureAwait(false);
+            var done = new TaskCompletionSource<bool>();
+            Post(() =>
+            {
+                var saving = tabs.Any(tab => _savingPaths.Contains(tab.Document.Path));
+                if (!saving && _buildEvents is null && _build == build) EndBuild(build, activity);
+                done.SetResult(!saving);
+            });
+            if (await done.Task.ConfigureAwait(false)) return;
+        }
+    });
+
+    private static readonly TimeSpan SavePoll = TimeSpan.FromMilliseconds(100);
+
+    private async Task RunBuild(BuildRequest request, string root, CancellationTokenSource build, string name, string activity)
+    {
+        var events = _buildEvents = new BuildEvents();
+        var stop = build.Token;
+        (int Tone, string Word, object?[] Values) result;
+        try
+        {
+            var code = await Task.Run(async () =>
+            {
+                var sdk = await DotnetToolchain.ResolveAsync(root, stop).ConfigureAwait(false);
+                return await DotnetBuild.RunAsync(sdk, request, _options.Tooling!.BuildLogger, (line, isError) =>
+                {
+                    events.Lines.Writer.TryWrite(line);
+                    WakeForBuild();
+                }, problem =>
+                {
+                    if (Interlocked.Increment(ref events.ProblemCount) > MostBuildProblems) return;
+                    events.Problems.Enqueue(problem);
+                    WakeForBuild();
+                }, stop).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+            result = code == 0 ? (Tones.Good, "build.succeeded", [name]) : (Tones.Bad, "build.failed", [name, code]);
+        }
+        catch (OperationCanceledException) { result = (Tones.Plain, "build.cancelled", [name]); }
+        catch (Exception error) { result = (Tones.Bad, "build.broken", [name, error.Message]); }
+
+        events.Lines.Writer.TryComplete();
+        Post(() =>
+        {
+            DrainBuildEvents();
+            EndBuild(build, activity);
+            Notify(result.Tone, result.Word, result.Values);
+            if (_errorCount > 0 && result.Tone == Tones.Bad) ShowPanel(ProblemsPanel, toggles: false);
+        });
+    }
+
+    private void EndBuild(CancellationTokenSource build, string activity)
+    {
+        EndActivity(activity);
+        if (_build != build) return;
+        _build = null;
+        _buildEvents = null;
+        build.Dispose();
+    }
+
+    private void WakeForBuild()
+    {
+        if (Interlocked.Exchange(ref _buildWakePending, 1) != 0) return;
+        lock (_wakeGate)
+            if (!_disposed) _context.Post();
+    }
+
+    private void DrainBuildEvents()
+    {
+        Interlocked.Exchange(ref _buildWakePending, 0);
+        if (_buildEvents is not { } events) return;
+        for (var count = 0; count < MostWaitingLines && events.Lines.Reader.TryRead(out var line); count++)
+        {
+            _output.Add(line);
+            _redrawRequested = true;
+        }
+
+        var known = _buildProblems.Count;
+        while (events.Problems.TryDequeue(out var problem))
+            if (_knownBuildProblems.Add(problem)) _buildProblems.Add(problem);
+        if (_buildProblems.Count != known) UpdateProblems();
+    }
+
+    private void DisposeTooling()
+    {
+        _hostStop?.Cancel();
+        _build?.Cancel();
+        _hoverTimer?.Dispose();
+        _lexTimer?.Dispose();
+        if (_host is { } session) _ = session.Host.DisposeAsync();
+    }
+}

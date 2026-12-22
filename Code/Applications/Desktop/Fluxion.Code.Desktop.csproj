@@ -9,10 +9,7 @@
     <_ToolingProject Include="../../Tooling/Host/Fluxion.Code.Tooling.Host.csproj;../../Tooling/BuildLogger/Fluxion.Code.Tooling.BuildLogger.csproj" />
     <ProjectReference Include="@(_ToolingProject)" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true"
                       GlobalPropertiesToRemove="TargetFramework;OutDir;OutputPath" />
-    <None Include="../../../Data/Base/Themes/Dark.theme" Link="Data/Base/Themes/Dark.theme" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../../Data/Base/Themes/Light.theme" Link="Data/Base/Themes/Light.theme" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../../Data/Base/Icons/*.png" Link="Data/Base/Icons/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../../Data/Samples/Welcome.cs" Link="Data/Samples/Welcome.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../Data/Base/**/*" LinkBase="Data/Base" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="GetDesktopToolingFiles">
     <MSBuild Projects="@(_ToolingProject)" Targets="GetToolingFiles" RemoveProperties="TargetFramework;OutDir;OutputPath" BuildInParallel="true">

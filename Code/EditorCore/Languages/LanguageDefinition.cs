@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+namespace Fluxion.Code.EditorCore.Languages;
+
+/// <summary>A run of a text and what it is, in UTF-16 offsets.</summary>
+public readonly record struct SourceClassification(int Start, int Length, string Name);
+
+/// <summary>What the editor knows of a language without a compiler: read from a data file.</summary>
+/// <remarks>The JSON reader keeps a default only where it can set the property later, so these are not init-only.</remarks>
+public sealed record LanguageDefinition
+{
+    public required string Name { get; init; }
+    public string[] Extensions { get; set; } = [];
+    public string[] FileNames { get; set; } = [];
+    public string Icon { get; set; } = "file";
+    /// <summary>The colour of its files' icon, by a theme's code colour.</summary>
+    public string? IconColor { get; set; }
+    public string? LineComment { get; set; }
+    public string? BlockCommentStart { get; set; }
+    public string? BlockCommentEnd { get; set; }
+    public string Quotes { get; set; } = string.Empty;
+    /// <summary>Quotes that go on past the line's end.</summary>
+    public string MultilineQuotes { get; set; } = string.Empty;
+    public string[] Keywords { get; set; } = [];
+    public string[] Types { get; set; } = [];
+    /// <summary>A quoted word before a colon is a name, as in JSON.</summary>
+    public bool QuotedNames { get; set; }
+    /// <summary>Tags in angle brackets, as in XML.</summary>
+    public bool Tags { get; set; }
+}

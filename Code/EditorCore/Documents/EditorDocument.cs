@@ -66,6 +66,46 @@ public sealed class EditorDocument
     /// <summary>Puts text where the selection is, as typed or as one paste.</summary>
     public bool Insert(string text, bool typed = false) => !IsReadOnly && _buffer.Insert(NormalizeLineEndings(text), typed);
 
+    /// <summary>Types a character as a person does: a bracket brings its other half.</summary>
+    public bool Type(string text, EditingRules rules) =>
+        !IsReadOnly && (rules.ClosePairs && text.Length == 1 && TypedPairs.Type(_buffer, text[0]) || Insert(text, typed: true));
+
+    public string EncodingName => _encoding.WebName.ToUpperInvariant() + (_hasByteOrderMark ? " BOM" : string.Empty);
+    public string LineEndingName => _lineEnding == "\n" ? "LF" : "CRLF";
+
+    /// <summary>Whether the file on disk is no longer the one last read or saved.</summary>
+    public bool HasChangedOnDisk()
+    {
+        if (IsReadOnly || !File.Exists(Path)) return false;
+        try
+        {
+            lock (_saveGate) return !HashFile(Path).AsSpan().SequenceEqual(_diskHash);
+        }
+        catch (IOException)
+        {
+            // Another program is still writing it: that ends with one more change.
+            return false;
+        }
+    }
+
+    /// <summary>Takes the text on disk as an edit that can be undone.</summary>
+    public void Reload()
+    {
+        var fresh = Open(Path);
+        var text = fresh.Text;
+        if (!string.Equals(text, Text, StringComparison.Ordinal))
+            _buffer.Replace(0, _buffer.Length, text, Math.Min(_buffer.Anchor, text.Length), Math.Min(_buffer.Caret, text.Length));
+        lock (_saveGate) _diskHash = fresh._diskHash;
+        Interlocked.Exchange(ref _savedState, _buffer.State);
+    }
+
+    /// <summary>Lets the next save go over what another program wrote.</summary>
+    public void KeepOverDisk()
+    {
+        var hash = HashFile(Path);
+        lock (_saveGate) _diskHash = hash;
+    }
+
     public bool Replace(int start, int length, string text)
     {
         if (IsReadOnly || start < 0 || length < 0 || start > _buffer.Length - length) return false;
@@ -74,7 +114,7 @@ public sealed class EditorDocument
     }
 
     /// <summary>Does what needs no view. Moving by rows is the view's.</summary>
-    public bool Perform(EditorCommand command, bool extendSelection, int indentationWidth)
+    public bool Perform(EditorCommand command, bool extendSelection, EditingRules rules)
     {
         switch (command)
         {
@@ -86,24 +126,35 @@ public sealed class EditorDocument
             case EditorCommand.LineEnd: _buffer.MoveEnd(extendSelection); return true;
             case EditorCommand.TextStart: _buffer.MoveTo(0, extendSelection); return true;
             case EditorCommand.TextEnd: _buffer.MoveTo(_buffer.Length, extendSelection); return true;
+            case EditorCommand.MatchingBracket:
+                if (TypedPairs.FindMatch(_buffer, _buffer.Caret) is not { } pair) return false;
+                _buffer.MoveTo(pair.Match, extendSelection);
+                return true;
             case EditorCommand.SelectAll: _buffer.SelectAll(); return true;
         }
 
         if (IsReadOnly) return false;
         return command switch
         {
-            EditorCommand.Backspace => _buffer.Backspace(),
+            EditorCommand.Backspace => rules.ClosePairs && TypedPairs.Backspace(_buffer) || _buffer.Backspace(),
             EditorCommand.Delete => _buffer.Delete(),
             EditorCommand.DeleteWordLeft => _buffer.DeleteWord(forward: false),
             EditorCommand.DeleteWordRight => _buffer.DeleteWord(forward: true),
-            EditorCommand.NewLine => _buffer.Insert("\n"),
-            EditorCommand.Indent => Indent(indentationWidth),
-            EditorCommand.Unindent => Unindent(indentationWidth),
+            EditorCommand.NewLine => rules.KeepIndentation ? LineEditing.NewLine(_buffer, rules.IndentationWidth) : _buffer.Insert("\n"),
+            EditorCommand.Indent => HoldsLines ? LineEditing.Indent(_buffer, rules.IndentationWidth) : Indent(rules.IndentationWidth),
+            EditorCommand.Unindent => LineEditing.Unindent(_buffer, rules.IndentationWidth),
+            EditorCommand.DuplicateLines => LineEditing.Duplicate(_buffer),
+            EditorCommand.DeleteLines => LineEditing.Delete(_buffer),
+            EditorCommand.MoveLinesUp => LineEditing.Move(_buffer, down: false),
+            EditorCommand.MoveLinesDown => LineEditing.Move(_buffer, down: true),
+            EditorCommand.ToggleComment => rules.LineComment is { } comment && LineEditing.ToggleComment(_buffer, comment),
             EditorCommand.Undo => _buffer.Undo(),
             EditorCommand.Redo => _buffer.Redo(),
             _ => false,
         };
     }
+
+    private bool HoldsLines => _buffer.LineAt(_buffer.Anchor) != _buffer.LineAt(_buffer.Caret);
 
     private bool Indent(int width)
     {
@@ -111,18 +162,6 @@ public sealed class EditorDocument
         var column = 0;
         for (var at = _buffer.LineStart(_buffer.LineAt(start)); at < start; at = _buffer.NextTextElement(at)) column++;
         return _buffer.Insert(new string(' ', EditorIndentation.SpacesToNextStop(column, width)));
-    }
-
-    private bool Unindent(int width)
-    {
-        var line = _buffer.LineAt(_buffer.Caret);
-        var start = _buffer.LineStart(line);
-        Span<char> leading = stackalloc char[Math.Min(width, _buffer.LineEnd(line) - start)];
-        _buffer.CopyTo(start, leading);
-        var removed = EditorIndentation.LeadingCharactersToRemove(leading, width);
-        return _buffer.Replace(start, removed, string.Empty, After(_buffer.Anchor), After(_buffer.Caret));
-
-        int After(int offset) => offset <= start ? offset : Math.Max(start, offset - removed);
     }
 
     private void UpdateRevision() => Interlocked.Exchange(ref _revision, Interlocked.Increment(ref _versionClock));

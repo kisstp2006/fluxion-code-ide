@@ -3,12 +3,13 @@ using System.Diagnostics;
 using System.Text;
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.RendererCore.EditorView;
+using Fluxion.Code.EditorCore.Languages;
+using Fluxion.Code.Workbench.Configuration;
 using Fluxion.Code.Workbench.Shell;
 using Fluxion.Core.Graphics;
 using Fluxion.Platform;
 using Fluxion.RendererCore.UI;
 using Event = Fluxion.Platform.Event;
-using FontFace = Fluxion.RendererCore.Fonts.Font;
 using UiColor = Fluxion.RendererCore.UI.Color;
 
 if (!OperatingSystem.IsWindows())
@@ -100,18 +101,19 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
     }),
     ("colours follow the text while it is typed", desktop =>
     {
-        desktop.Classify(0, "class".Length, "keyword");
-        desktop.Draw();
-        var colored = desktop.AccentPixels();
+        // At the end the caret covers no letter that is counted.
+        desktop.Key(Key.End);
+        desktop.WaitFor(() => desktop.KeywordPixels() > 0, "The language was not coloured.");
+        var colored = desktop.KeywordPixels();
         desktop.Check(colored > 0, "The keyword was not coloured.");
         desktop.Key(Key.End);
         desktop.Type(' ');
         desktop.Draw();
-        desktop.Check(desktop.AccentPixels() == colored, "Typing elsewhere changed the keyword's colour.");
+        desktop.Check(desktop.KeywordPixels() == colored, "Typing elsewhere changed the keyword's colour.");
         desktop.Key(Key.Home);
         desktop.Type(' ');
         desktop.Draw();
-        desktop.Check(desktop.AccentPixels() == colored, "The colour did not move with its word.");
+        desktop.Check(desktop.KeywordPixels() == colored, "The colour did not move with its word.");
     }),
     ("Quick Open and a single click on an inactive tab", desktop =>
     {
@@ -156,26 +158,168 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.WaitFor(() => !desktop.HasBox(desktop.ChildPath), "The folder did not collapse.");
         desktop.Check(desktop.HasBox(desktop.SecondPath), "A following row disappeared when the folder closed.");
     }),
-    ("dirty tab protection and theme toggle", desktop =>
+    ("closing unsaved text asks first", desktop =>
     {
         var closeId = $"document:{desktop.FirstPath}:close";
         desktop.Key(Key.A, Mods.Control);
         desktop.Type('é');
         desktop.Click(closeId);
+        desktop.WaitFor(() => desktop.HasBox("dialog.save"), "Closing did not ask about the unsaved text.");
+        desktop.Key(Key.Escape);
         desktop.Draw();
-        desktop.Check(desktop.HasBox(closeId) && desktop.Text == "é" && File.ReadAllText(desktop.FirstPath) == DesktopFixture.InitialText,
-            "The close button discarded or saved unsaved text.");
-
+        desktop.Check(!desktop.HasBox("dialog.save") && desktop.HasBox(closeId) && desktop.Text == "é", "Cancelling did not keep the tab.");
+        desktop.Check(File.ReadAllText(desktop.FirstPath) == DesktopFixture.InitialText, "Cancelling wrote the file.");
+        desktop.CloseWindow();
+        desktop.Draw();
+        desktop.Check(!desktop.IsClosing && desktop.HasBox("dialog.save"), "The window closed over unsaved text.");
+        desktop.Key(Key.Escape);
+        desktop.Draw();
+        desktop.Click(closeId);
+        desktop.WaitFor(() => desktop.HasBox("dialog.save"), "Closing did not ask again.");
+        desktop.Click("dialog.save");
+        desktop.WaitFor(() => !desktop.HasBox(closeId), "The tab did not close after its save.");
+        desktop.Check(File.ReadAllText(desktop.FirstPath) == "é", "The text was not saved.");
+        desktop.Check(desktop.HasBox("welcome:file.open"), "The welcome page did not show without files.");
+    }),
+    ("a theme is shown while it is chosen, and dropped with Escape", desktop =>
+    {
         var inks = new[] { Inks.Window, Inks.Panel, Inks.Field, Inks.Menu };
         var dark = inks.Select(desktop.Ink).ToArray();
         var (darkExplorer, darkSource) = desktop.SampleSurfaceColors();
-        desktop.Click("toolbar-theme");
+        PickLight();
+        desktop.Check(IsLighter(), "The light theme was not shown.");
+        desktop.Key(Key.Escape);
         desktop.Draw();
-        desktop.Check(inks.Select(desktop.Ink).Zip(dark).All(pair => pair.First.R > pair.Second.R),
-            "The light theme did not update all surface colors.");
+        desktop.Check(desktop.Ink(Inks.Window).R == dark[0].R, "Escape kept the theme that was only looked at.");
+        PickLight();
+        desktop.Key(Key.Enter);
+        desktop.Draw();
+        desktop.Draw();
+        desktop.Check(IsLighter(), "The light theme did not update all surface colors.");
         var (lightExplorer, lightSource) = desktop.SampleSurfaceColors();
-        desktop.Check(lightExplorer > darkExplorer && lightSource > darkSource,
-            "The rendered explorer or editor stayed dark.");
+        desktop.Check(lightExplorer > darkExplorer && lightSource > darkSource, "The rendered explorer or editor stayed dark.");
+
+        bool IsLighter() => inks.Select(desktop.Ink).Zip(dark).All(pair => pair.First.R > pair.Second.R);
+
+        void PickLight()
+        {
+            desktop.Click("activity:view.theme");
+            desktop.Draw();
+            for (var step = 0; step < 3 && !IsLighter(); step++) desktop.Key(Key.Down);
+            desktop.Draw();
+        }
+    }),
+    ("the command palette runs a command and Go to line goes there", desktop =>
+    {
+        desktop.Insert(string.Concat(Enumerable.Range(1, 300).Select(line => $"line {line}\n")));
+        // The keys come in one batch: none may be lost before the picker was ever drawn.
+        desktop.Key(Key.G, Mods.Control);
+        foreach (var digit in "250") desktop.Type(digit);
+        desktop.Key(Key.Enter);
+        desktop.Draw();
+        desktop.Check(desktop.Position == (250, 1), $"Go to line went to {desktop.Position}.");
+        desktop.Key(Key.P, Mods.Control | Mods.Shift);
+        foreach (var letter in "duplicate line") desktop.Type(letter);
+        desktop.Draw();
+        desktop.Check(desktop.HasBox("command:text.duplicateLines"), "The palette did not find the command.");
+        desktop.Key(Key.Enter);
+        desktop.Draw();
+        desktop.Check(desktop.Text.Contains("line 250\nline 250\nline 251"), "The palette did not run the command.");
+    }),
+    ("find steps through the matches and replaces them", desktop =>
+    {
+        desktop.Key(Key.A, Mods.Control);
+        desktop.Insert("cat dog cat dog cat");
+        desktop.Key(Key.Home, Mods.Control);
+        desktop.Key(Key.H, Mods.Control);
+        foreach (var letter in "cat") desktop.Type(letter);
+        desktop.Draw();
+        desktop.Key(Key.Enter);
+        desktop.Draw();
+        desktop.Check(desktop.Selected == "cat" && desktop.Position == (1, 4), $"Enter went to {desktop.Position}.");
+        desktop.Key(Key.Enter);
+        desktop.Draw();
+        desktop.Check(desktop.Position == (1, 12), $"The second Enter went to {desktop.Position}.");
+        desktop.Key(Key.Tab);
+        foreach (var letter in "cow") desktop.Type(letter);
+        desktop.Draw();
+        desktop.Click("find-replace-one");
+        desktop.Draw();
+        desktop.Check(desktop.Text == "cat dog cow dog cat", $"Replace made '{desktop.Text}'.");
+        desktop.Click("find-replace-all");
+        desktop.Draw();
+        desktop.Check(desktop.Text == "cow dog cow dog cow", $"Replace all made '{desktop.Text}'.");
+        desktop.Key(Key.Escape);
+        desktop.Draw();
+        desktop.Check(!desktop.HasBox("find-pane"), "Escape did not close the search.");
+        desktop.Key(Key.Z, Mods.Control);
+        desktop.Draw();
+        desktop.Check(desktop.Text == "cat dog cow dog cat", "Replace all was not one step to undo.");
+    }),
+    ("search in files opens the match", desktop =>
+    {
+        desktop.Key(Key.F, Mods.Control | Mods.Shift);
+        foreach (var letter in "Nested") desktop.Type(letter);
+        desktop.WaitFor(() => desktop.HasBox("search-result:1"), "The search found nothing.");
+        desktop.Click("search-result:1");
+        desktop.WaitFor(() => desktop.Path == desktop.ChildPath && desktop.Selected == "Nested", "The match was not opened and selected.");
+    }),
+    ("a file that changes on disk reloads, or asks when both changed", desktop =>
+    {
+        File.WriteAllText(desktop.FirstPath, "class Changed { }");
+        desktop.WaitFor(() => desktop.Text == "class Changed { }", "The file was not read again.");
+        desktop.Type('x');
+        File.WriteAllText(desktop.FirstPath, "class Theirs { }");
+        desktop.WaitFor(() => desktop.HasBox("banner-keep"), "Nothing told of the change on disk.");
+        desktop.Check(desktop.Text == "xclass Changed { }", "The unsaved text was lost.");
+        desktop.Click("banner-keep");
+        desktop.Draw();
+        desktop.Key(Key.S, Mods.Control);
+        desktop.WaitFor(() => !desktop.IsModified, "The kept text was not saved.");
+        desktop.Check(File.ReadAllText(desktop.FirstPath) == "xclass Changed { }", "The kept text did not go over the disk.");
+    }),
+    ("files are made and renamed in the explorer", desktop =>
+    {
+        desktop.Key(Key.N, Mods.Control);
+        foreach (var letter in "New.cs") desktop.Type(letter);
+        desktop.Key(Key.Enter);
+        var made = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(desktop.FirstPath)!, "New.cs");
+        desktop.WaitFor(() => desktop.Path == made && desktop.HasBox(made), "The new file was not made and opened.");
+        desktop.RightClick(made);
+        desktop.WaitFor(() => desktop.HasBox("entry:explorer.rename"), "The explorer has no menu.");
+        desktop.Click("entry:explorer.rename");
+        desktop.Draw();
+        desktop.Key(Key.A, Mods.Control);
+        foreach (var letter in "Old.cs") desktop.Type(letter);
+        desktop.Key(Key.Enter);
+        var renamed = made.Replace("New.cs", "Old.cs");
+        desktop.WaitFor(() => desktop.Path == renamed && !desktop.HasBox($"document:{made}:close"), "The open tab did not follow the rename.");
+        desktop.Check(File.Exists(renamed) && !File.Exists(made), "The file was not renamed.");
+    }),
+    ("a setting takes effect at once and is kept", desktop =>
+    {
+        desktop.Key(Key.Comma, Mods.Control);
+        desktop.Draw();
+        desktop.Click("settings-group:editor");
+        desktop.Draw();
+        desktop.Click("less:editor.tabSize");
+        desktop.Draw();
+        desktop.Click("less:editor.tabSize");
+        desktop.Draw();
+        desktop.Click($"document:{desktop.FirstPath}");
+        desktop.Draw();
+        desktop.Key(Key.Home, Mods.Control);
+        desktop.Key(Key.Tab);
+        desktop.Check(desktop.Text == "  " + DesktopFixture.InitialText, "The tab size did not change.");
+        desktop.Check(File.ReadAllText(desktop.SettingsPath).Contains("editor.tabSize"), "The setting was not written.");
+    }),
+    ("the session remembers what was open", desktop =>
+    {
+        desktop.WaitFor(() => desktop.HasBox(desktop.SecondPath), "The explorer did not show B.");
+        desktop.Click(desktop.SecondPath);
+        desktop.WaitFor(() => desktop.Path == desktop.SecondPath, "B did not open.");
+        var session = desktop.SaveSession();
+        desktop.Check(session.ActiveFile == desktop.SecondPath && session.Files.Length == 2, "The session does not hold the open files.");
     }),
 };
 
@@ -202,14 +346,27 @@ if (args.Length == 2)
         DesktopFixture.Run(desktop =>
         {
             desktop.WaitFor(() => desktop.HasBox("explorer-view"), "The evaluated C# project did not appear.");
+            var original = desktop.Text;
+            desktop.GoTo(1, original.Length);
+            desktop.Insert("void Use() {  } ");
+            desktop.GoTo(1, original.Length + "void Use() { ".Length);
+            foreach (var letter in "Val") desktop.Type(letter);
+            desktop.WaitFor(() => desktop.HasBox("completion:0"), "Typing a name did not offer completions.");
+            desktop.Key(Key.Enter);
+            desktop.Check(desktop.Text.Contains("{ Value }"), $"Accepting a completion made '{desktop.Text}'.");
+            desktop.Click("activity:view.outline");
+            desktop.WaitFor(() => desktop.HasBox("outline:1"), "The outline did not show the file's symbols.");
+            desktop.Click("activity:view.explorer");
+            desktop.Key(Key.A, Mods.Control);
+            desktop.Insert(original);
             desktop.GoTo(1, "class A { ".Length + 1);
             desktop.Key(Key.F12);
             desktop.WaitFor(() => desktop.Path == desktop.SecondPath, "F12 did not open the definition in B.cs.");
             desktop.Key(Key.A, Mods.Control);
-            foreach (var character in "class Renamed { }") desktop.Type(character);
+            desktop.Insert("class Renamed { }");
             desktop.Key(Key.F6);
             desktop.WaitFor(() => !desktop.IsModified, "Build did not save the changed source file.");
-            desktop.Click("toolbar-problems");
+            desktop.Click("panel:problems");
             desktop.WaitFor(() => desktop.HasBox("problem:0"), "The build diagnostic did not appear in Problems.");
             desktop.Click("problem:0");
             desktop.WaitFor(() => desktop.Path == desktop.FirstPath, "The build diagnostic did not navigate to A.cs.");
@@ -226,7 +383,7 @@ Console.WriteLine($"{testCount - failed}/{testCount} desktop integration checks 
 return failed == 0 ? 0 : 1;
 
 file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorView editor, Workbench workbench,
-    string firstPath, string secondPath, string folderPath, string childPath)
+    string workspaceFolder, string firstPath, string secondPath, string folderPath, string childPath)
 {
     public const string InitialText = "class A { }";
     private const uint WindowWidth = 1440;
@@ -264,15 +421,12 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
             });
             var (width, height) = window.FramebufferSize;
             using var graphics = GraphicsDevice.ForWindow((nint)window.NativeHandle, width, height, capture: true);
-            var fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-            using var font = new FontFace(File.ReadAllBytes(System.IO.Path.Combine(fonts, "consola.ttf")));
-            var themes = System.IO.Path.Combine(AppContext.BaseDirectory, "Data", "Base", "Themes");
-            var dark = System.IO.Path.Combine(themes, "Dark.theme");
-            var light = System.IO.Path.Combine(themes, "Light.theme");
-            using var editor = new EditorView(graphics, font, EditorDocument.Open(firstPath), dark);
-            using var workbench = new Workbench(context, window, graphics, editor, workspace.FullName,
-                File.ReadAllText(dark), File.ReadAllText(light), tooling: tooling);
-            var desktop = new DesktopFixture(window, graphics, editor, workbench, firstPath, secondPath, folderPath, childPath);
+            var user = System.IO.Path.Combine(workspace.FullName, "bin");
+            var data = WorkbenchData.Load(userDirectory: user);
+            using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Icons, data.Fonts.Code);
+            using var editor = new EditorView(graphics, fonts, EditorDocument.Open(firstPath));
+            using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions { WorkspaceRoot = workspace.FullName, Tooling = tooling });
+            var desktop = new DesktopFixture(window, graphics, editor, workbench, workspace.FullName, firstPath, secondPath, folderPath, childPath);
             desktop.Draw();
             desktop.Draw();
             test(desktop);
@@ -286,6 +440,8 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         }
     }
 
+    private readonly UiColor _keyword = WorkbenchData.Load().Themes["Dark"].CodeColors["keyword"];
+
     public string FirstPath { get; } = firstPath;
     public string SecondPath { get; } = secondPath;
     public string FolderPath { get; } = folderPath;
@@ -293,6 +449,17 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
     public string Path => editor.Document.Path;
     public string Text => editor.Document.Text;
     public bool IsModified => editor.Document.IsModified;
+
+    public void CloseWindow() => workbench.Handle(new Event { Kind = EventKind.Close, Window = window.Id });
+    public bool IsClosing => window.ShouldClose;
+
+    public string SettingsPath => System.IO.Path.Combine(workspaceFolder, "bin", "settings.json");
+
+    public Session SaveSession()
+    {
+        workbench.SaveSession();
+        return Session.Load(WorkbenchData.Load(userDirectory: System.IO.Path.Combine(workspaceFolder, "bin")));
+    }
 
     public void Draw() => workbench.DrawPendingFrame();
 
@@ -320,7 +487,7 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
 
     public void Classify(int start, int length, string name)
     {
-        editor.SetClassifications([new SourceClassification(start, length, name)]);
+        editor.Code.SetClassifications(editor.Document, [new SourceClassification(start, length, name)]);
         Refresh();
     }
 
@@ -343,10 +510,10 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         Draw();
     }
 
-    /// <summary>How many pixels of the code are in the accent colour.</summary>
-    public int AccentPixels()
+    /// <summary>How many pixels of the code are in the keyword colour of the first theme.</summary>
+    public int KeywordPixels()
     {
-        var accent = Ink(Inks.Accent);
+        var accent = _keyword;
         Check(editor.Interface.BoxOf("source"u8, out var box), "The code was missing from the rendered frame.");
         var pixels = graphics.ReadPixels();
         var found = 0;
@@ -380,7 +547,7 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         editor.Interface.ClearFocus();
         Refresh();
         var plain = graphics.ReadPixels();
-        editor.SetClassifications([new SourceClassification(0, "class".Length, "keyword")]);
+        editor.Code.SetClassifications(editor.Document, [new SourceClassification(0, "class".Length, "keyword")]);
         Refresh();
         return !plain.AsSpan().SequenceEqual(graphics.ReadPixels());
 
@@ -419,11 +586,22 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         }
     }
 
-    public void Click(string id)
+    public void RightClick(string id)
+    {
+        var (x, y) = CenterOf(id);
+        SendMouseButton(KeyAction.Press, x, y, MouseButton.Right);
+        SendMouseButton(KeyAction.Release, x, y, MouseButton.Right);
+    }
+
+    private (float X, float Y) CenterOf(string id)
     {
         Check(editor.Interface.BoxOf(Encoding.UTF8.GetBytes(id), out var box), $"Missing UI element '{id}'.");
-        var x = box.X + box.Width / 2;
-        var y = box.Y + box.Height / 2;
+        return (box.X + box.Width / 2, box.Y + box.Height / 2);
+    }
+
+    public void Click(string id)
+    {
+        var (x, y) = CenterOf(id);
         SendMouseButton(KeyAction.Press, x, y);
         SendMouseButton(KeyAction.Release, x, y);
         workbench.Handle(new Event
@@ -432,11 +610,11 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         });
     }
 
-    private void SendMouseButton(KeyAction action, float x, float y) => workbench.Handle(new Event
+    private void SendMouseButton(KeyAction action, float x, float y, MouseButton button = MouseButton.Left) => workbench.Handle(new Event
     {
         Kind = EventKind.MouseButton,
         Window = window.Id,
-        Button = new ButtonData { Button = MouseButton.Left, Action = action, X = x, Y = y },
+        Button = new ButtonData { Button = button, Action = action, X = x, Y = y },
     });
 
     public void WaitFor(Func<bool> ready, string error)

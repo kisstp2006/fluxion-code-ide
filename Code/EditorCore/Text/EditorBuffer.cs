@@ -62,6 +62,7 @@ public sealed class EditorBuffer
     public int LineStart(int line) => _lines.StartOf(line);
     public int LineEnd(int line) => line + 1 < _lines.Count ? _lines.StartOf(line + 1) - 1 : Length;
     public void CopyTo(int start, Span<char> destination) => CopyRange(start, destination);
+    public string TextIn(int start, int length) => GetRange(start, length);
     public string SelectedText => GetRange(Math.Min(_anchor, _caret), Math.Abs(_caret - _anchor));
 
     public void SetText(string text)

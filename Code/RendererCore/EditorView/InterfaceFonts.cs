@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using FontFace = Fluxion.RendererCore.Fonts.Font;
+
+namespace Fluxion.Code.RendererCore.EditorView;
+
+/// <summary>The faces of the window. A text style names one by its slot.</summary>
+public sealed class InterfaceFonts(FontFace text, FontFace strong, FontFace icons, FontFace code) : IDisposable
+{
+    public const ushort TextSlot = 0, StrongSlot = 1, IconSlot = 2, CodeSlot = 3;
+
+    internal FontFace[] Faces { get; } = [text, strong, icons, code];
+
+    public FontFace Code => Faces[CodeSlot];
+
+    /// <summary>Reads each face from the first of its files that the system has.</summary>
+    public static InterfaceFonts Load(string[] text, string[] strong, string[] icons, string[] code)
+    {
+        var folder = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+        return new InterfaceFonts(First(text), First(strong), First(icons), First(code));
+
+        FontFace First(string[] files)
+        {
+            var file = files.Select(name => Path.Combine(folder, name)).FirstOrDefault(File.Exists) ??
+                throw new FileNotFoundException($"None of these fonts is installed: {string.Join(", ", files)}.");
+            return new FontFace(File.ReadAllBytes(file));
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (var face in Faces) face.Dispose();
+    }
+}
