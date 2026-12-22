@@ -10,6 +10,7 @@ public sealed record BuildRequest(BuildOperation Operation, string Target, strin
 public static class DotnetBuild
 {
     private const string Logger = "Fluxion.Code.Tooling.BuildLogger.DiagnosticLogger";
+    private static readonly TimeSpan StopPatience = TimeSpan.FromSeconds(3);
 
     public static async Task<int> RunAsync(DotnetToolchain toolchain, BuildRequest request, string loggerPath,
         Action<string, bool> output, Action<CodeProblem> problem, CancellationToken token)
@@ -33,11 +34,23 @@ public static class DotnetBuild
         start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         using var process = Process.Start(start)
             ?? throw new IOException("Could not start dotnet.");
+        // The program that is run is no background work; a build is, and leaves the processors to whoever types.
+        if (request.Operation != BuildOperation.Run) DotnetToolchain.RunBehind(process);
         using var cancellation = token.Register(() => DotnetToolchain.Stop(process));
         var stdout = DrainAsync(process.StandardOutput, false);
         var stderr = DrainAsync(process.StandardError, true);
-        await Task.WhenAll(process.WaitForExitAsync(), stdout, stderr).ConfigureAwait(false);
-        token.ThrowIfCancellationRequested();
+        var ending = Task.WhenAll(process.WaitForExitAsync(CancellationToken.None), stdout, stderr);
+        try
+        {
+            await ending.WaitAsync(token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // A program it left behind may hold its output open: that is not waited for without end.
+            await Task.WhenAny(ending, Task.Delay(StopPatience, CancellationToken.None)).ConfigureAwait(false);
+            throw;
+        }
+
         return process.ExitCode;
 
         async Task DrainAsync(StreamReader stream, bool isError)

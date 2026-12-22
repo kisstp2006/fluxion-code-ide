@@ -78,10 +78,14 @@ public sealed partial class Workbench
         Log("build.started", name, target, request.Configuration);
         var activity = _locale.Format("build.running", name);
         BeginActivity(activity);
+        _ = _refreshStop?.CancelAsync();
         // A failed save leaves the build waiting for nothing: it is given up below.
         Save(unsaved, () => _ = RunBuild(request, root, build, name, activity));
         if (unsaved.Length > 0) WatchSaves(unsaved, build, activity);
     }
+
+    /// <summary>Ending a tree of processes takes a while, and is not waited for here.</summary>
+    private void StopBuild() => _ = _build?.CancelAsync();
 
     private void WatchSaves(DocumentTab[] tabs, CancellationTokenSource build, string activity) => Task.Run(async () =>
     {
@@ -138,6 +142,9 @@ public sealed partial class Workbench
         });
     }
 
+    internal bool IsBuilding => _build is not null;
+    internal bool IsReadingProjects => _refreshes;
+
     private void EndBuild(CancellationTokenSource build, string activity)
     {
         EndActivity(activity);
@@ -145,6 +152,9 @@ public sealed partial class Workbench
         _build = null;
         _buildEvents = null;
         build.Dispose();
+        if (!_refreshAgain || _refreshes) return;
+        _refreshAgain = false;
+        RefreshProjects();
     }
 
     private void WakeForBuild()

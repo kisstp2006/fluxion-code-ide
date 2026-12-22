@@ -8,6 +8,12 @@ using Fluxion.Core.Graphics;
 using Fluxion.Platform;
 using Event = Fluxion.Platform.Event;
 
+if (args is ["building", var buildHost, var logger])
+{
+    Building.Measure(Path.GetFullPath(buildHost), Path.GetFullPath(logger));
+    return;
+}
+
 if (args is [var host, var solution, var file, ..])
 {
     Loading.Measure(Path.GetFullPath(host), Path.GetFullPath(solution), Path.GetFullPath(file), args.ElementAtOrDefault(3));

@@ -197,7 +197,7 @@ public sealed partial class Workbench
         var canBuild = () => _workspaceProject is not null && _options.Tooling is not null && _build is null;
         foreach (var operation in Enum.GetValues<BuildOperation>())
             _commands.Add(WordOf(operation), () => StartBuild(operation), canBuild);
-        _commands.Add("build.stop", () => _build?.Cancel(), () => _build is not null);
+        _commands.Add("build.stop", StopBuild, () => _build is not null);
         _commands.Add("build.startup", PickStartupProject, () => _projects.Length > 0);
         _commands.Add("build.configuration", PickConfiguration, () => _workspaceProject is not null);
         _commands.Add("build.framework", PickFramework, () => _frameworks.Length > 0);

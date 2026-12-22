@@ -40,6 +40,7 @@ public sealed partial class Workbench
     private HashSet<string> _sources = [];
     /// <summary>Whether the projects changed while they were being evaluated.</summary>
     private bool _refreshes, _refreshAgain;
+    private CancellationTokenSource? _refreshStop;
     private (string Path, string Framework)? _startup;
     private (string Path, int Stamp)? _analyzed;
     private CodeProblem[] _liveProblems = [];
@@ -92,9 +93,10 @@ public sealed partial class Workbench
     /// <summary>Starts the C# service anew for the open project.</summary>
     private void ReloadLanguage()
     {
-        _hostStop?.Cancel();
+        // Processes are ended by it, which is not waited for here.
+        _ = _hostStop?.CancelAsync();
         _analysisStop?.Cancel();
-        _build?.Cancel();
+        StopBuild();
         if (_host is { } previous) _ = previous.Host.DisposeAsync();
         _host = null;
         _refreshes = _refreshAgain = false;
@@ -146,7 +148,8 @@ public sealed partial class Workbench
     /// <summary>Evaluates the projects again beside the work on the ones that are known, as their files are others now.</summary>
     private void RefreshProjects()
     {
-        if (_refreshes) _refreshAgain = true;
+        // A build has the machine and the projects' folders to itself, and is followed by this.
+        if (_refreshes || _build is not null) _refreshAgain = true;
         else if (_host is { } host) LoadProjects(host, LanguageOperation.Refresh);
     }
 
@@ -156,13 +159,15 @@ public sealed partial class Workbench
         BeginActivity(activity);
         _refreshes = true;
         var stop = session.Token;
+        var isRefresh = operation == LanguageOperation.Refresh;
+        var givesWay = isRefresh ? Renew(ref _refreshStop, stop) : stop;
         var excluded = _excluded;
         var request = new LanguageRequest(ToolingProtocol.Version, 0, operation, _workspaceProject!, _configuration, _framework, null, 0, []);
         _ = Task.Run(async () =>
         {
             try
             {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(givesWay);
                 timeout.CancelAfter(LoadTimeout);
                 var reply = await session.Host.RequestAsync(request, timeout.Token).ConfigureAwait(false);
                 if (reply.Error is { } error) throw new InvalidOperationException(error);
@@ -188,9 +193,15 @@ public sealed partial class Workbench
                     EndActivity(activity);
                     if (isCancelled) return;
                     _refreshes = false;
+                    if (givesWay.IsCancellationRequested)
+                    {
+                        RefreshProjects();
+                        return;
+                    }
+
                     Notify(Tones.Bad, "note.languageFailed", error is OperationCanceledException ? Word("note.timeout") : error.Message);
                 });
-                if (operation == LanguageOperation.Open) await session.Host.DisposeAsync().ConfigureAwait(false);
+                if (!isRefresh) await session.Host.DisposeAsync().ConfigureAwait(false);
             }
         });
     }

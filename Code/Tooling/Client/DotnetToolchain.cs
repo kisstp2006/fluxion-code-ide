@@ -45,6 +45,13 @@ public sealed record DotnetToolchain(string Executable, string Version, string S
         return start;
     }
 
+    /// <summary>Has a process and all it starts take only the time nobody else wants.</summary>
+    internal static void RunBehind(Process process)
+    {
+        try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+    }
+
     internal static void Stop(Process process)
     {
         try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
