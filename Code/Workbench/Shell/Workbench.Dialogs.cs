@@ -8,7 +8,7 @@ public sealed partial class Workbench
 {
     private const string NameField = "dialog-name";
     private Question? _dialog;
-    private string _dialogName = string.Empty;
+    private string _dialogName = string.Empty, _dialogStart = string.Empty;
 
     private sealed record Answer(string Word, Action Run, bool IsPrimary = false, bool IsDanger = false);
 
@@ -21,7 +21,7 @@ public sealed partial class Workbench
         CloseQuickPick(accepted: false);
         ClearLanguagePopup();
         _dialog = question;
-        _dialogName = name;
+        _dialogName = _dialogStart = name;
         if (question.Check is null) _editor.Interface.ClearFocus();
         else FillField(NameField, name, FieldFocus.Selected);
 
@@ -55,7 +55,7 @@ public sealed partial class Workbench
         SayWrapped(ui, question.About);
         if (question.Check is not null)
         {
-            var isBad = problem is not null && _dialogName.Length > 0;
+            var isBad = problem is not null && _dialogName.Length > 0 && _dialogName != _dialogStart;
             ui.TextField(_text[NameField], new TextFieldOptions { Bad = isBad });
             if (isBad) Say(ui, Word(problem!), Inks.Bad);
         }

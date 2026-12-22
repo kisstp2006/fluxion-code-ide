@@ -3,7 +3,7 @@
     "Ctrl+N": "file.new", "Ctrl+O": "file.open", "Ctrl+Shift+O": "file.openFolder", "Ctrl+S": "file.save", "Ctrl+Shift+S": "file.saveAll",
     "Ctrl+W": "file.close", "Ctrl+F4": "file.close", "Ctrl+Tab": "view.nextTab", "Ctrl+Shift+Tab": "view.previousTab",
     "Ctrl+P": "go.file", "Ctrl+Shift+P": "view.palette", "F1": "view.palette", "Ctrl+G": "go.line", "Ctrl+T": "go.symbol",
-    "Alt+Left": "go.back", "Alt+Right": "go.forward", "F12": "go.definition",
+    "Alt+Left": "go.back", "Alt+Right": "go.forward", "F12": "go.definition", "Shift+F12": "code.references", "F2": "code.rename", "Shift+Alt+F": "code.format",
     "Ctrl+F": "find.show", "Ctrl+H": "find.replace", "F3": "find.next", "Shift+F3": "find.previous", "Ctrl+Shift+F": "find.inFiles",
     "Ctrl+B": "view.sideBar", "Ctrl+J": "view.panel", "Ctrl+Shift+E": "view.explorer", "Ctrl+Shift+M": "view.problems", "Ctrl+Shift+U": "view.output",
     "Ctrl+Equal": "view.zoomIn", "Ctrl+KpAdd": "view.zoomIn", "Ctrl+Minus": "view.zoomOut", "Ctrl+KpSubtract": "view.zoomOut", "Ctrl+Comma": "app.settings",
@@ -26,7 +26,7 @@
     "Ctrl+A": "text.selectAll", "Ctrl+Slash": "text.toggleComment", "Ctrl+KpDivide": "text.toggleComment", "Ctrl+D": "text.duplicateLines",
     "Ctrl+Shift+K": "text.deleteLines", "Alt+Up": "text.moveLinesUp", "Alt+Down": "text.moveLinesDown", "Ctrl+RightBracket": "text.matchingBracket",
     "Escape": "text.escape",
-    "Ctrl+Space": "code.complete", "Ctrl+Shift+Space": "code.signature", "Ctrl+Shift+I": "code.inspect"
+    "Ctrl+Space": "code.complete", "Ctrl+Period": "code.fixes", "Ctrl+Shift+Space": "code.signature", "Ctrl+Shift+I": "code.inspect"
   },
   "list": { "Up": "list.previous", "Down": "list.next", "PageUp": "list.pageUp", "PageDown": "list.pageDown", "Enter": "list.accept", "KpEnter": "list.accept", "Tab": "list.accept", "Escape": "list.cancel" },
   "menu": { "Escape": "menu.close" },

@@ -22,12 +22,14 @@
   "find.count": "{0} of {1}", "find.none": "No results", "find.replaced": "{0} matches replaced", "find.badPattern": "The pattern cannot be read",
 
   "view.palette": "Command palette", "view.explorer": "Explorer", "view.search": "Search", "view.outline": "Outline", "view.problems": "Problems",
-  "view.output": "Output", "view.sideBar": "Show or hide side bar", "view.panel": "Show or hide panel", "view.theme": "Color theme…",
+  "view.output": "Output", "view.references": "References", "view.sideBar": "Show or hide side bar", "view.panel": "Show or hide panel", "view.theme": "Color theme…",
   "view.language": "Display language…", "view.zoomIn": "Increase editor font size", "view.zoomOut": "Decrease editor font size",
   "view.nextTab": "Next tab", "view.previousTab": "Previous tab",
 
   "go.back": "Back", "go.forward": "Forward", "go.file": "Go to file…", "go.line": "Go to line…", "go.symbol": "Go to symbol…",
   "go.definition": "Go to definition", "code.inspect": "Show symbol information", "code.signature": "Show parameters", "code.complete": "Show completions",
+
+  "code.references": "Find all references", "code.rename": "Rename symbol…", "code.format": "Format code", "code.fixes": "Fixes and refactorings…",
 
   "build.run": "Run", "build.stop": "Stop", "build.build": "Build", "build.rebuild": "Rebuild", "build.clean": "Clean", "build.restore": "Restore packages",
   "build.test": "Run tests", "build.startup": "Select startup project…", "build.configuration": "Select configuration…",
@@ -49,6 +51,10 @@
   "outline.empty": "No outline", "outline.emptyHint": "Symbols of an open C# file show up here.",
   "problems.empty": "No problems", "problems.emptyHint": "Errors and warnings from C# analysis and builds show up here.",
   "output.empty": "Nothing here yet", "output.emptyHint": "Builds and the C# service write here.", "output.clear": "Clear output",
+  "references.empty": "No references", "references.emptyHint": "Where a symbol is used shows up here.", "references.title": "{0}: {1} places in {2} files",
+  "changes.apply": "Apply", "changes.none": "Nothing to change", "changes.formatted": "The code is laid out already", "changes.made": "{0} places changed in {1} files",
+  "changes.rename": "Rename {0} to {1}: {2} places in {3} files.", "changes.errors": "This would make {0} new errors.",
+  "changes.stale": "Nothing was changed: {0} is another one now", "changes.failed": "Not everything could be changed: {0}", "changes.kept": "{0} was changed since, and was left alone",
   "panel.hide": "Hide panel",
 
   "quick.files": "Type a file name, > for commands, : for a line, @ for a symbol", "quick.commands": "Type a command", "quick.none": "No matches",
@@ -66,18 +72,19 @@
   "dialog.unsaved": "Save changes?", "dialog.unsavedOne": "{0} has unsaved changes. They are lost if you don't save them.",
   "dialog.unsavedMany": "{0} files have unsaved changes. They are lost if you don't save them.",
   "dialog.deleteTitle": "Delete {0}?", "dialog.deleteHint": "You can restore it from the Recycle Bin.",
-  "dialog.newFile": "New file", "dialog.newFolder": "New folder", "dialog.renameTitle": "Rename {0}", "dialog.nameHint": "In {0}",
+  "dialog.newFile": "New file", "dialog.newFolder": "New folder", "dialog.renameTitle": "Rename {0}", "dialog.nameHint": "In {0}", "dialog.renameHint": "Everywhere it is used in this workspace.", "dialog.sameName": "This is its name already",
   "dialog.badName": "This name cannot be used", "dialog.taken": "Something with this name is already here",
   "dialog.openFile": "Open file", "dialog.openFolder": "Open folder", "dialog.sourceFiles": "C# workspace and source", "dialog.allFiles": "All files",
 
   "status.position": "Ln {0}, Col {1}", "status.selected": "Ln {0}, Col {1} ({2} selected)", "status.spaces": "Spaces: {0}", "status.problems": "{0} errors, {1} warnings",
+  "status.references": "Finding references…", "status.renaming": "Renaming…", "status.formatting": "Formatting…", "status.fixes": "Looking for fixes…", "status.changing": "Changing files…",
   "status.sdk": ".NET SDK {0}", "status.opening": "Opening…", "status.saving": "Saving…", "status.loading": "Loading C# workspace…", "status.refreshing": "Looking at the C# projects again…", "status.plainText": "Plain text",
 
   "note.opened": "Opened {0}", "note.closed": "Closed {0}", "note.saved": "Saved {0}", "note.workspace": "Workspace: {0}", "note.openFailed": "Could not open {0}: {1}",
   "note.saveFailed": "Could not save {0}: {1}", "note.reloaded": "Reloaded {0}", "note.failed": "That did not work: {0}",
   "note.evaluated": "{0} C# projects", "note.noProjects": "No C# projects were found", "note.languageFailed": "The C# workspace could not load: {0}",
   "note.timeout": "it took too long", "note.noLanguage": "Open a C# project or solution to use this", "note.noResult": "Nothing was found at the caret",
-  "note.startup": "Startup project: {0}", "note.settingsBroken": "{0} could not be read and was left alone: {1}", "note.copied": "Path copied",
+  "note.noFixes": "There is nothing to fix or change here", "note.startup": "Startup project: {0}", "note.settingsBroken": "{0} could not be read and was left alone: {1}", "note.copied": "Path copied",
   "note.keymapUnknown": "Keyboard shortcuts: '{0}' is not known",
 
   "settings.less": "Less", "settings.more": "More",

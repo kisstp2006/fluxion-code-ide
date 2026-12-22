@@ -61,6 +61,23 @@ internal static class Analysis
         return ProblemsOf(syntax.Concat(semantics), document);
     }
 
+    /// <summary>Everything that is said about a part of a file, hidden hints included: some of them have fixes.</summary>
+    public static async Task<Diagnostic[]> ProblemsAtAsync(Document document, TextSpan span, CancellationToken stop)
+    {
+        if (await document.GetSemanticModelAsync(stop).ConfigureAwait(false) is not { } model) return [];
+        IEnumerable<Diagnostic> found = model.GetDiagnostics(span, stop);
+        var wanted = Heard(AnalyzersOf(document.Project), model);
+        if (!wanted.IsEmpty)
+        {
+            var analysis = model.Compilation.WithAnalyzers(wanted, new CompilationWithAnalyzersOptions(document.Project.AnalyzerOptions, onAnalyzerException: null,
+                concurrentAnalysis: true, logAnalyzerExecutionTime: false));
+            var syntax = await analysis.GetAnalyzerSyntaxDiagnosticsAsync(model.SyntaxTree, span, stop).ConfigureAwait(false);
+            found = found.Concat(syntax).Concat(await analysis.GetAnalyzerSemanticDiagnosticsAsync(model, span, stop).ConfigureAwait(false));
+        }
+
+        return [.. found.Where(problem => !problem.IsSuppressed && problem.Location.IsInSource && problem.Location.SourceSpan.IntersectsWith(span))];
+    }
+
     private static ImmutableArray<DiagnosticAnalyzer> AnalyzersOf(Project project) => Analyzers.GetValue(project.AnalyzerReferences, references =>
         new StrongBox<ImmutableArray<DiagnosticAnalyzer>>([.. references.SelectMany(reference => reference.GetAnalyzers(LanguageNames.CSharp))])).Value;
 

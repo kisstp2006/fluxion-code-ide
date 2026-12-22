@@ -435,12 +435,12 @@ public sealed partial class Workbench
         }, stop);
     }
 
-    private async Task AskHost(HostSession host, LanguageRequest request, Action<LanguageReply> answered, CancellationToken stop)
+    private async Task AskHost(HostSession host, LanguageRequest request, Action<LanguageReply> answered, CancellationToken stop, TimeSpan? limit = null)
     {
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
-            timeout.CancelAfter(RequestTimeout);
+            timeout.CancelAfter(limit ?? RequestTimeout);
             var reply = await host.Host.RequestAsync(request, timeout.Token).ConfigureAwait(false);
             Post(() =>
             {

@@ -22,12 +22,14 @@
   "find.count": "{0} / {1}", "find.none": "Nincs találat", "find.replaced": "{0} találat lecserélve", "find.badPattern": "A minta nem értelmezhető",
 
   "view.palette": "Parancspaletta", "view.explorer": "Fájlkezelő", "view.search": "Keresés", "view.outline": "Vázlat", "view.problems": "Problémák",
-  "view.output": "Kimenet", "view.sideBar": "Oldalsáv be / ki", "view.panel": "Alsó panel be / ki", "view.theme": "Színtéma…",
+  "view.output": "Kimenet", "view.references": "Hivatkozások", "view.sideBar": "Oldalsáv be / ki", "view.panel": "Alsó panel be / ki", "view.theme": "Színtéma…",
   "view.language": "Megjelenítési nyelv…", "view.zoomIn": "Nagyobb betű a szerkesztőben", "view.zoomOut": "Kisebb betű a szerkesztőben",
   "view.nextTab": "Következő lap", "view.previousTab": "Előző lap",
 
   "go.back": "Vissza", "go.forward": "Előre", "go.file": "Ugrás fájlhoz…", "go.line": "Ugrás sorhoz…", "go.symbol": "Ugrás szimbólumhoz…",
   "go.definition": "Ugrás a definícióhoz", "code.inspect": "Szimbólum adatai", "code.signature": "Paraméterek", "code.complete": "Kiegészítések",
+
+  "code.references": "Összes hivatkozás keresése", "code.rename": "Szimbólum átnevezése…", "code.format": "Kód formázása", "code.fixes": "Javítások és átalakítások…",
 
   "build.run": "Futtatás", "build.stop": "Leállítás", "build.build": "Fordítás", "build.rebuild": "Újrafordítás", "build.clean": "Tisztítás", "build.restore": "Csomagok visszaállítása",
   "build.test": "Tesztek futtatása", "build.startup": "Indítandó projekt választása…", "build.configuration": "Konfiguráció választása…",
@@ -49,6 +51,10 @@
   "outline.empty": "Nincs vázlat", "outline.emptyHint": "Itt jelennek meg a megnyitott C#-fájl szimbólumai.",
   "problems.empty": "Nincs probléma", "problems.emptyHint": "Itt jelennek meg a C#-elemzés és a fordítás hibái, figyelmeztetései.",
   "output.empty": "Még üres", "output.emptyHint": "Ide ír a fordítás és a C#-szolgáltatás.", "output.clear": "Kimenet törlése",
+  "references.empty": "Nincsenek hivatkozások", "references.emptyHint": "Itt jelenik meg, hol használják a szimbólumot.", "references.title": "{0}: {1} hely {2} fájlban",
+  "changes.apply": "Alkalmazás", "changes.none": "Nincs mit módosítani", "changes.formatted": "A kód már rendezett", "changes.made": "{0} hely módosult {1} fájlban",
+  "changes.rename": "{0} átnevezése erre: {1}. {2} hely {3} fájlban.", "changes.errors": "Ez {0} új hibát okozna.",
+  "changes.stale": "Semmi sem változott: a(z) {0} közben módosult", "changes.failed": "Nem sikerült mindent módosítani: {0}", "changes.kept": "A(z) {0} azóta módosult, ezért érintetlen maradt",
   "panel.hide": "Panel elrejtése",
 
   "quick.files": "Írj be egy fájlnevet; >: parancs, :: sor, @: szimbólum", "quick.commands": "Írj be egy parancsot", "quick.none": "Nincs találat",
@@ -66,18 +72,19 @@
   "dialog.unsaved": "Mented a módosításokat?", "dialog.unsavedOne": "A(z) {0} módosításai nincsenek elmentve. Mentés nélkül elvesznek.",
   "dialog.unsavedMany": "{0} fájl módosításai nincsenek elmentve. Mentés nélkül elvesznek.",
   "dialog.deleteTitle": "Törlöd? {0}", "dialog.deleteHint": "A Lomtárból vissza tudod állítani.",
-  "dialog.newFile": "Új fájl", "dialog.newFolder": "Új mappa", "dialog.renameTitle": "Átnevezés: {0}", "dialog.nameHint": "Itt: {0}",
+  "dialog.newFile": "Új fájl", "dialog.newFolder": "Új mappa", "dialog.renameTitle": "Átnevezés: {0}", "dialog.nameHint": "Itt: {0}", "dialog.renameHint": "Mindenhol, ahol ebben a munkaterületben használják.", "dialog.sameName": "Már most is ez a neve",
   "dialog.badName": "Ez a név nem használható", "dialog.taken": "Ilyen nevű elem már van itt",
   "dialog.openFile": "Fájl megnyitása", "dialog.openFolder": "Mappa megnyitása", "dialog.sourceFiles": "C#-munkaterület és forrás", "dialog.allFiles": "Minden fájl",
 
   "status.position": "{0}. sor, {1}. oszlop", "status.selected": "{0}. sor, {1}. oszlop ({2} kijelölve)", "status.spaces": "Szóközök: {0}", "status.problems": "{0} hiba, {1} figyelmeztetés",
+  "status.references": "Hivatkozások keresése…", "status.renaming": "Átnevezés…", "status.formatting": "Formázás…", "status.fixes": "Javítások keresése…", "status.changing": "Fájlok módosítása…",
   "status.sdk": ".NET SDK {0}", "status.opening": "Megnyitás…", "status.saving": "Mentés…", "status.loading": "C#-munkaterület betöltése…", "status.refreshing": "C#-projektek újraolvasása…", "status.plainText": "Egyszerű szöveg",
 
   "note.opened": "Megnyitva: {0}", "note.closed": "Bezárva: {0}", "note.saved": "Mentve: {0}", "note.workspace": "Munkaterület: {0}", "note.openFailed": "Nem nyitható meg: {0}: {1}",
   "note.saveFailed": "Nem menthető: {0}: {1}", "note.reloaded": "Újratöltve: {0}", "note.failed": "Nem sikerült: {0}",
   "note.evaluated": "{0} C#-projekt", "note.noProjects": "Nem található C#-projekt", "note.languageFailed": "A C#-munkaterület nem tölthető be: {0}",
   "note.timeout": "túl sokáig tartott", "note.noLanguage": "Ehhez nyiss meg egy C#-projektet vagy solutiont", "note.noResult": "A kurzornál nincs találat",
-  "note.startup": "Indítandó projekt: {0}", "note.settingsBroken": "A(z) {0} nem olvasható, ezért érintetlen maradt: {1}", "note.copied": "Útvonal a vágólapon",
+  "note.noFixes": "Itt nincs mit javítani vagy átalakítani", "note.startup": "Indítandó projekt: {0}", "note.settingsBroken": "A(z) {0} nem olvasható, ezért érintetlen maradt: {1}", "note.copied": "Útvonal a vágólapon",
   "note.keymapUnknown": "Billentyűparancsok: ismeretlen: '{0}'",
 
   "settings.less": "Kevesebb", "settings.more": "Több",

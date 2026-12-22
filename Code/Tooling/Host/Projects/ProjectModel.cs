@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Reflection;
 using Microsoft.CodeAnalysis;
@@ -27,11 +28,12 @@ internal sealed record ProjectModel(Solution Solution, ImmutableDictionary<Proje
         foreach (var project in descriptions)
             foreach (var output in project.Outputs) makers.TryAdd(output, ids[project.Key]);
 
+        var present = new ConcurrentDictionary<string, bool>(Paths);
         var changed = descriptions.Where(project => !known.TryGetValue(project.Key, out var old) || !old.Description.IsSameAs(project)).ToArray();
         var solution = Solution;
         foreach (var id in Projects.Keys.Except(ids.Values)) solution = solution.RemoveProject(id);
         var made = new ProjectInfo[changed.Length];
-        Parallel.For(0, changed.Length, index => made[index] = InfoOf(changed[index], ids[changed[index].Key], makers));
+        Parallel.For(0, changed.Length, index => made[index] = InfoOf(changed[index], ids[changed[index].Key], makers, present));
         foreach (var info in made)
         {
             if (solution.ContainsProject(info.Id)) solution = solution.RemoveProject(info.Id);
@@ -64,11 +66,14 @@ internal sealed record ProjectModel(Solution Solution, ImmutableDictionary<Proje
         return draft;
     }
 
-    private ProjectInfo InfoOf(ProjectDescription project, ProjectId id, Dictionary<string, ProjectId> makers)
+    private ProjectInfo InfoOf(ProjectDescription project, ProjectId id, Dictionary<string, ProjectId> makers, ConcurrentDictionary<string, bool> present)
     {
         var folder = Path.GetDirectoryName(project.Path)!;
-        var read = CommandLineProject.CreateProjectInfo(project.Name, LanguageNames.CSharp, project.Arguments, folder, Solution.Workspace);
         var arguments = CSharpCommandLineParser.Default.Parse(project.Arguments, folder, sdkDirectory: null);
+        // A file that was never built, or not restored, is left out: with it nothing of the project would be read.
+        var missing = arguments.MetadataReferences.Select(reference => reference.Reference).Where(path => !present.GetOrAdd(path, File.Exists)).ToArray();
+        var given = missing.Length == 0 ? project.Arguments : [.. project.Arguments.Where(argument => !missing.Any(path => NamesReference(argument, path)))];
+        var read = CommandLineProject.CreateProjectInfo(project.Name, LanguageNames.CSharp, given, folder, Solution.Workspace);
 
         var references = new Dictionary<ProjectId, ProjectReference>();
         foreach (var output in project.References)
@@ -85,6 +90,9 @@ internal sealed record ProjectModel(Solution Solution, ImmutableDictionary<Proje
                 read.CompilationOptions, read.ParseOptions, Own(read.Documents.Select(document => document.FilePath!)), references.Values, files, read.AnalyzerReferences,
                 Own(read.AdditionalDocuments.Select(document => document.FilePath!)))
             .WithAnalyzerConfigDocuments(Own(arguments.AnalyzerConfigPaths));
+
+        static bool NamesReference(string argument, string path) => argument.StartsWith("/r", StringComparison.OrdinalIgnoreCase) &&
+            argument.AsSpan().TrimEnd('"').EndsWith(path, StringComparison.OrdinalIgnoreCase);
 
         IEnumerable<DocumentInfo> Own(IEnumerable<string> paths) => paths.Distinct(Paths).Select(path =>
             DocumentInfo.Create(DocumentId.CreateNewId(id), Path.GetFileName(path), loader: new FileTextLoader(path, null), filePath: path));

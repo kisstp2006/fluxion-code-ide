@@ -112,7 +112,7 @@ public sealed partial class Workbench
 
     private void Perform(EditorCommand command, bool extend)
     {
-        _editor.Code.Perform(command, extend);
+        if (command is not (EditorCommand.Undo or EditorCommand.Redo) || !StepChanges(_editor.Document, command == EditorCommand.Undo)) _editor.Code.Perform(command, extend);
         if (command is EditorCommand.Backspace or EditorCommand.Delete) TextEdited();
         else
         {
@@ -158,7 +158,7 @@ public sealed partial class Workbench
         _commands.Add("view.palette", () => OpenQuickPick(PrefixOf("commands")));
         foreach (var view in (string[])[ExplorerView, SearchView, OutlineView])
             _commands.Add(view, () => ShowSideView(view), isOn: () => _sideBarShown && _sideView == view);
-        foreach (var panel in (string[])[ProblemsPanel, OutputPanel])
+        foreach (var panel in _layout.Panels)
             _commands.Add($"view.{panel}", () => ShowPanel(panel), isOn: () => _panelShown && _panel == panel);
         _commands.Add("view.sideBar", () => _sideBarShown = !_sideBarShown, isOn: () => _sideBarShown);
         _commands.Add("view.panel", () => _panelShown = !_panelShown, isOn: () => _panelShown);
@@ -190,6 +190,10 @@ public sealed partial class Workbench
         _commands.Add("code.inspect", () => RequestLanguage(LanguageOperation.Inspect), hasLanguage);
         _commands.Add("code.signature", () => RequestCall(quietly: false), hasLanguage);
         _commands.Add("code.complete", () => RequestCompletions(quietly: false), hasLanguage);
+        _commands.Add("code.references", FindReferences, hasLanguage);
+        _commands.Add("code.rename", RenameSymbol, () => CanRefactor);
+        _commands.Add("code.format", FormatCode, () => CanRefactor);
+        _commands.Add("code.fixes", RequestFixes, () => CanRefactor);
     }
 
     private void AddBuildCommands()

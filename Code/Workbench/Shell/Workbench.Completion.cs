@@ -49,6 +49,7 @@ public sealed partial class Workbench
         _completions = [];
         _completionIndex = 0;
         _detail = null;
+        _fixes = null;
     }
 
     private void CloseCall()
@@ -88,7 +89,7 @@ public sealed partial class Workbench
     {
         _redrawRequested = true;
         if (_offered is not null) FilterCompletions();
-        else if (_detail is not null) CloseCompletions();
+        else if (_detail is not null || _fixes is not null) CloseCompletions();
         CallMoved();
     }
 
@@ -155,6 +156,15 @@ public sealed partial class Workbench
 
     private void AcceptCompletion(int index)
     {
+        if (_fixes is { } fixes && index < _completions.Length)
+        {
+            var fix = _completions[index].Item;
+            CloseCompletions();
+            ApplyFix(fixes, fix);
+            FocusEditor();
+            return;
+        }
+
         if (index >= _completions.Length || _offered is not var (list, reply)) return;
         var item = _completions[index];
         var asked = _completionCaret;
@@ -276,8 +286,9 @@ public sealed partial class Workbench
                 var item = _completions[index];
                 var id = _text.Row("completion", index);
                 BeginRow(ui, id, index == _completionIndex);
-                DrawIcon(ui, "dot", _metrics.ToolIcon, SymbolColor(item.Kind));
-                SayFitting(ui, item.Label, ui.Ink(Inks.Text), InterfaceFonts.CodeSlot);
+                if (_fixes is not null) DrawIcon(ui, "fix", Inks.Warning);
+                else DrawIcon(ui, "dot", _metrics.ToolIcon, SymbolColor(item.Kind));
+                SayFitting(ui, item.Label, ui.Ink(Inks.Text), _fixes is null ? InterfaceFonts.CodeSlot : (ushort)0);
                 if (item.Origin is { } origin) Say(ui, origin, Inks.DimText, size: ui.Sizes.SmallerSize);
                 if (EndControl(ui, id)) LaterComplete(index);
             }

@@ -3,6 +3,12 @@ using System.Collections.Concurrent;
 using Fluxion.Code.Tooling.Client;
 using Fluxion.Code.Tooling.Contracts;
 
+if (args is ["refactoring", var refactoringHost])
+{
+    await CheckRefactoring(refactoringHost, CancellationToken.None);
+    return 0;
+}
+
 if (args.Length is < 2 or > 3)
 {
     Console.Error.WriteLine("Pass the language host and build logger assembly paths, and optionally a workspace to evaluate.");
@@ -12,6 +18,7 @@ if (args.Length is < 2 or > 3)
 var timeout = args.Length == 3 ? TimeSpan.FromMinutes(9) : TimeSpan.FromMinutes(4);
 using var limit = new CancellationTokenSource(timeout);
 var root = Directory.CreateTempSubdirectory("fluxion-tooling-test-");
+var refactoring = CheckRefactoring(args[0], limit.Token);
 try
 {
     var library = root.CreateSubdirectory("Library");
@@ -222,6 +229,7 @@ try
         multiTarget.Projects.Any(project => project.Framework == "net11.0"), multiTarget.Error ?? "Both target frameworks were not evaluated.");
     Console.WriteLine("PASS evaluated .csproj with net10.0 and net11.0 contexts");
 
+    await refactoring;
     if (args.Length == 3)
     {
         var target = Path.GetFullPath(args[2]);
@@ -282,12 +290,16 @@ try
 }
 finally
 {
-    var temp = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()));
-    if (string.Equals(root.Parent?.FullName, temp, StringComparison.OrdinalIgnoreCase) &&
-        root.Name.StartsWith("fluxion-tooling-test-", StringComparison.Ordinal))
-        root.Delete(recursive: true);
+    root.Delete(recursive: true);
 }
 return 0;
+
+static async Task CheckRefactoring(string host, CancellationToken stop)
+{
+    var folder = Directory.CreateTempSubdirectory("fluxion-refactoring-test-");
+    try { await Refactoring.CheckAsync(Path.GetFullPath(host), folder, stop); }
+    finally { folder.Delete(recursive: true); }
+}
 
 static void Check(bool condition, string message)
 {

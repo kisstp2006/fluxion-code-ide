@@ -340,10 +340,9 @@ foreach (var (name, run) in tests)
 var testCount = tests.Length;
 if (args.Length == 2)
 {
-    testCount++;
-    try
-    {
-        DesktopFixture.Run(desktop =>
+    foreach (var (name, run) in ((string, Action<DesktopFixture>)[])
+    [
+        ("project loading, definition, build and diagnostic navigation through the workbench", desktop =>
         {
             desktop.WaitFor(() => desktop.HasBox("explorer-view"), "The evaluated C# project did not appear.");
             var original = desktop.Text;
@@ -388,13 +387,73 @@ if (args.Length == 2)
             desktop.WaitFor(() => desktop.HasBox("problem:0"), "The build diagnostic did not appear in Problems.");
             desktop.Click("problem:0");
             desktop.WaitFor(() => desktop.Path == desktop.FirstPath, "The build diagnostic did not navigate to A.cs.");
-        }, new ToolingPaths(Path.GetFullPath(args[0]), Path.GetFullPath(args[1])));
-        Console.WriteLine("PASS project loading, definition, build and diagnostic navigation through the workbench");
-    }
-    catch (Exception error)
+        }),
+        ("references, a rename over files with one undo, format and fixes", desktop =>
+        {
+            desktop.WaitFor(() => desktop.HasBox("explorer-view") && desktop.HasLanguage, "The C# service did not start.");
+            var original = desktop.Text;
+            var second = File.ReadAllText(desktop.SecondPath);
+            desktop.GoTo(1, "class A { ".Length + 1);
+            desktop.Key(Key.F12, Mods.Shift);
+            desktop.WaitFor(() => desktop.HasBox("result:4"), "The references did not show up with their files.");
+            desktop.Check(!desktop.HasBox("result:5"), "There are more references than there should be.");
+            Rename();
+            desktop.Check(desktop.Text == original && File.ReadAllText(desktop.SecondPath) == second, "A rename over files was made before it was accepted.");
+            desktop.Click("results-drop");
+            desktop.WaitFor(() => !desktop.HasBox("results-apply"), "The changes did not go when they were dropped.");
+            Rename();
+            desktop.Click("results-apply");
+            desktop.WaitFor(() => desktop.Text == "class A { Box Value = new Box(); }" && ReadSecond() == "class Box { }", "The rename did not reach the open and the closed file.");
+            desktop.Key(Key.Z, Mods.Control);
+            desktop.WaitFor(() => desktop.Text == original && ReadSecond() == second, "One undo did not take the rename back in both files.");
+            desktop.Key(Key.Y, Mods.Control);
+            desktop.WaitFor(() => desktop.Text.Contains("new Box()") && ReadSecond() == "class Box { }", "The rename could not be done again.");
+            desktop.Key(Key.Z, Mods.Control);
+            desktop.WaitFor(() => desktop.Text == original && ReadSecond() == second, "The second undo did not take the rename back.");
+
+            desktop.Key(Key.A, Mods.Control);
+            desktop.Insert("class A\n{\nB   Value=new B( );\nList<int> Numbers;\n}\n");
+            desktop.Key(Key.F, Mods.Shift | Mods.Alt);
+            desktop.WaitFor(() => desktop.Text == "class A\n{\n    B Value = new B();\n    List<int> Numbers;\n}\n", "The code was not laid out.");
+            desktop.GoTo(4, 6);
+            desktop.Key(Key.Period, Mods.Control);
+            desktop.WaitFor(() => desktop.HasBox("completion:0"), "There were no fixes for a missing namespace.");
+            desktop.Key(Key.Enter);
+            desktop.WaitFor(() => desktop.Text.StartsWith("using System.Collections.Generic;"), "The first fix did not import the namespace.");
+            desktop.Key(Key.Z, Mods.Control);
+            desktop.Check(desktop.Text.StartsWith("class A\n"), "The fix was not undone in one step.");
+
+            void Rename()
+            {
+                desktop.GoTo(1, "class A { ".Length + 1);
+                desktop.Key(Key.F2);
+                desktop.WaitFor(() => desktop.HasBox("dialog-name"), "F2 did not ask for a name.");
+                desktop.Draw();
+                foreach (var letter in "Box") desktop.Type(letter);
+                desktop.Draw();
+                desktop.Key(Key.Enter);
+                desktop.WaitFor(() => desktop.HasBox("results-apply"), "A rename over two files was not shown first.");
+            }
+
+            string ReadSecond()
+            {
+                try { return File.ReadAllText(desktop.SecondPath); }
+                catch (IOException) { return string.Empty; }
+            }
+        }),
+    ])
     {
-        failed++;
-        Console.Error.WriteLine($"FAIL workbench tooling: {error}");
+        testCount++;
+        try
+        {
+            DesktopFixture.Run(run, new ToolingPaths(Path.GetFullPath(args[0]), Path.GetFullPath(args[1])));
+            Console.WriteLine($"PASS {name}");
+        }
+        catch (Exception error)
+        {
+            failed++;
+            Console.Error.WriteLine($"FAIL {name}: {error}");
+        }
     }
 }
 Console.WriteLine($"{testCount - failed}/{testCount} desktop integration checks passed.");
@@ -469,6 +528,7 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
     public bool IsModified => editor.Document.IsModified;
 
     public void CloseWindow() => workbench.Handle(new Event { Kind = EventKind.Close, Window = window.Id });
+    public bool HasLanguage => workbench.HasLanguage;
     public bool IsClosing => window.ShouldClose;
 
     public string SettingsPath => System.IO.Path.Combine(workspaceFolder, "bin", "settings.json");

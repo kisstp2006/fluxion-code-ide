@@ -19,8 +19,13 @@ public sealed partial class Workbench
         if (_panel == OutputPanel && IconButton(ui, _text["output-clear"], "delete", Word("output.clear"))) _output.Clear();
         if (IconButton(ui, _text["panel-hide"], "close", Word("panel.hide"))) Later(() => _panelShown = false);
         ui.Close();
-        if (_panel == OutputPanel) DrawOutput(ui);
-        else DrawProblems(ui);
+        switch (_panel)
+        {
+            case OutputPanel: DrawOutput(ui); break;
+            case ReferencesPanel: DrawResults(ui); break;
+            default: DrawProblems(ui); break;
+        }
+
         ui.Close();
     }
 

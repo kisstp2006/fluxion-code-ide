@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 
 namespace Fluxion.Code.Tooling.Contracts;
@@ -9,7 +11,7 @@ namespace Fluxion.Code.Tooling.Contracts;
 /// </summary>
 public static class ToolingProtocol
 {
-    public const int Version = 2;
+    public const int Version = 3;
     public const int MaximumMessageCharacters = 8 * 1024 * 1024;
 }
 
@@ -32,6 +34,16 @@ public enum LanguageOperation
     Signature,
     Definition,
     Outline,
+    /// <summary>Every place a symbol is named in.</summary>
+    References,
+    /// <summary>The changes that give a symbol another name.</summary>
+    Rename,
+    /// <summary>The changes that lay a file, or a part of it, out by the project's rules.</summary>
+    Format,
+    /// <summary>What can be done about the problems at a place, and other ways to write what stands there.</summary>
+    Fixes,
+    /// <summary>The changes of an entry of an earlier list of fixes.</summary>
+    Fix,
     /// <summary>Gives an earlier request up. It has no reply of its own.</summary>
     Cancel,
 }
@@ -55,6 +67,17 @@ public sealed record CodeCompletion(int Item, string Label, string Kind, string?
 public sealed record CodeCompletionList(int Start, int Length, bool IsPartial, CodeCompletion[] Items);
 
 public sealed record CodeEdit(int Start, int Length, string Text);
+
+/// <summary>The edits of one file, whose offsets count each line break as one character.</summary>
+/// <param name="Before">The fingerprint of the text they were made for, or null for a file that is new.</param>
+public sealed record FileChange(string Path, string? Before, CodeEdit[] Edits)
+{
+    public static string Fingerprint(string text) => Convert.ToHexString(SHA256.HashData(MemoryMarshal.AsBytes(text.AsSpan())));
+}
+
+/// <param name="Line">The line it stands in, as it is shown.</param>
+public sealed record CodeReference(SourceLocation Location, int Length, string Line, bool IsDefinition);
+
 public sealed record CodeSignature(string Before, string[] Parameters, string After);
 
 /// <param name="Start">Where the bracket that opens the call's arguments stands.</param>
@@ -68,9 +91,13 @@ public sealed record LanguageRequest(int Version, long Id, LanguageOperation Ope
     string? Framework, string? Path, int Position, DocumentSnapshot[] Documents)
 {
     public string[] OpenDocuments { get; init; } = [];
-    /// <summary>The earlier request this one is about: the one to cancel, or the completion to accept from.</summary>
+    /// <summary>The earlier request this one is about: the one to cancel, or the list to accept from.</summary>
     public long Subject { get; init; }
     public int Item { get; init; }
+    /// <summary>How much is selected from the position on.</summary>
+    public int Length { get; init; }
+    /// <summary>The new name of a symbol.</summary>
+    public string? Name { get; init; }
     /// <summary>The files to read again.</summary>
     public string[] Files { get; init; } = [];
 }
@@ -90,6 +117,11 @@ public sealed record LanguageReply(int Version, long Id)
     public CodeEdit[] Edits { get; init; } = [];
     /// <summary>Where the caret goes after the edits, or null for the end of the entry's text.</summary>
     public int? Caret { get; init; }
+    public CodeReference[] References { get; init; } = [];
+    public FileChange[] Changes { get; init; } = [];
+    /// <summary>How many errors the changed files would have more than now.</summary>
+    public int NewErrors { get; init; }
+    public string[] Fixes { get; init; } = [];
     public CodeCall? Call { get; init; }
     public CodeColor[] Colors { get; init; } = [];
     public CodeSymbol[] Symbols { get; init; } = [];
