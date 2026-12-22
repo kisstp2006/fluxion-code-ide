@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 namespace Fluxion.Code.Samples;
 
 internal static class Welcome
