@@ -122,11 +122,11 @@ public sealed partial class Workbench
     {
         var number = _settings.Number(setting.Id);
         ui.Open(new Declaration { Gap = ui.Sizes.Tight, AlignY = AlignY.CenterY });
-        if (IconButton(ui, _text.Id("less", setting.Id), "minus", Word("settings.less"), enabled: number > setting.Minimum)) LaterSet(setting.Id, number - 1);
+        if (IconButton(ui, _text.Id("less", setting.Id), "minus", Word("settings.less"), enabled: number > setting.Minimum)) LaterSet(setting.Id, number - setting.Step);
         ui.Open(new Declaration { Width = Sizing.Fixed(ui.Sizes.FieldHeight), AlignX = AlignX.CenterX });
         Say(ui, NumberText(number));
         ui.Close();
-        if (IconButton(ui, _text.Id("more", setting.Id), "plus", Word("settings.more"), enabled: number < setting.Maximum)) LaterSet(setting.Id, number + 1);
+        if (IconButton(ui, _text.Id("more", setting.Id), "plus", Word("settings.more"), enabled: number < setting.Maximum)) LaterSet(setting.Id, number + setting.Step);
         ui.Close();
     }
 

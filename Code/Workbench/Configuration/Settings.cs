@@ -17,6 +17,8 @@ public sealed record SettingDefinition
     public required JsonElement Default { get; init; }
     public double Minimum { get; init; }
     public double Maximum { get; init; }
+    /// <summary>How much one press of less or more is. The JSON reader keeps a default only where it can set the property later.</summary>
+    public double Step { get; set; } = 1;
     public string[]? Options { get; init; }
     /// <summary>Where the options come from when they are not listed: the themes or the locales.</summary>
     public string? Source { get; init; }

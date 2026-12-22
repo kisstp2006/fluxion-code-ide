@@ -8,11 +8,11 @@ public readonly record struct Chord(Key Key, Mods Mods)
 {
     private const Mods Counted = Mods.Shift | Mods.Control | Mods.Alt;
 
-    /// <summary>The chord of a key press, or null while AltGr writes a character.</summary>
-    public static Chord? Of(Key key, Mods mods)
+    /// <summary>The chord of a key press, or null while AltGr writes a character. A letter is the one on the key, wherever its layout has it.</summary>
+    public static Chord? Of(in KeyData pressed)
     {
-        if ((mods & Mods.AltGraph) != 0) return null;
-        return new Chord(key, mods & Counted);
+        if ((pressed.Mods & Mods.AltGraph) != 0) return null;
+        return new Chord(pressed.VirtualKey is >= Key.A and <= Key.Z ? pressed.VirtualKey : pressed.Key, pressed.Mods & Counted);
     }
 
     /// <summary>Reads "Ctrl+Shift+P".</summary>

@@ -2,6 +2,7 @@
   <Folder Name="/Code/">
     <Project Path="Code/EditorCore/Fluxion.Code.EditorCore.csproj" />
     <Project Path="Code/RendererCore/Fluxion.Code.RendererCore.csproj" />
+    <Project Path="Code/Terminal/Fluxion.Code.Terminal.csproj" />
     <Project Path="Code/Workbench/Fluxion.Code.Workbench.csproj" />
     <Project Path="Code/Applications/Desktop/Fluxion.Code.Desktop.csproj" />
   </Folder>
@@ -13,6 +14,7 @@
   </Folder>
   <Folder Name="/UnitTests/">
     <Project Path="UnitTests/EditorCoreTest/Fluxion.Code.EditorCore.Tests.csproj" />
+    <Project Path="UnitTests/TerminalTest/Fluxion.Code.Terminal.Tests.csproj" />
     <Project Path="UnitTests/WorkbenchTest/Fluxion.Code.Workbench.Tests.csproj" />
   </Folder>
   <Folder Name="/IntegrationTests/">

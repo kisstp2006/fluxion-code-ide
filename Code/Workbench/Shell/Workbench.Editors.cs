@@ -13,6 +13,12 @@ public sealed partial class Workbench
 
     private void ShowPanel(string panel, bool toggles = true)
     {
+        if (panel == TerminalPanel)
+        {
+            ShowTerminal();
+            return;
+        }
+
         _panelShown = !toggles || !_panelShown || _panel != panel;
         _panel = panel;
     }
@@ -121,7 +127,7 @@ public sealed partial class Workbench
         {
             Id = Str.Of("code-area"u8), Width = Sizing.Grow(), Height = Sizing.Grow(), Padding = new Padding { Bottom = ui.Sizes.Tight, Right = ui.Sizes.Hair },
         });
-        _editor.DrawCode();
+        _editor.Draw(_editor.Code);
         DrawFind(ui);
         ui.Close();
     }

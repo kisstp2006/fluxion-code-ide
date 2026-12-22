@@ -3,7 +3,7 @@
   "app.title": "Fluxion Code",
   "app.windowTitle": "{0} — Fluxion Code",
 
-  "menu.file": "Fájl", "menu.edit": "Szerkesztés", "menu.view": "Nézet", "menu.go": "Ugrás", "menu.build": "Fordítás", "menu.help": "Súgó",
+  "menu.file": "Fájl", "menu.edit": "Szerkesztés", "menu.view": "Nézet", "menu.go": "Ugrás", "menu.git": "Git", "menu.terminal": "Terminál", "menu.build": "Fordítás", "menu.help": "Súgó",
   "toolbar.menu": "Menü", "toolbar.search": "Fájl keresése, vagy > a parancsokhoz", "toolbar.target": "Indítandó projekt", "toolbar.noTarget": "Nincs indítandó projekt",
 
   "file.new": "Új fájl…", "file.open": "Fájl megnyitása…", "file.openFolder": "Mappa megnyitása…", "file.save": "Mentés", "file.saveAll": "Összes mentése",
@@ -22,7 +22,7 @@
   "find.count": "{0} / {1}", "find.none": "Nincs találat", "find.replaced": "{0} találat lecserélve", "find.badPattern": "A minta nem értelmezhető",
 
   "view.palette": "Parancspaletta", "view.explorer": "Fájlkezelő", "view.search": "Keresés", "view.outline": "Vázlat", "view.problems": "Problémák",
-  "view.output": "Kimenet", "view.references": "Hivatkozások", "view.sideBar": "Oldalsáv be / ki", "view.panel": "Alsó panel be / ki", "view.theme": "Színtéma…",
+  "view.output": "Kimenet", "view.changes": "Változások", "view.terminal": "Terminál", "view.references": "Hivatkozások", "view.sideBar": "Oldalsáv be / ki", "view.panel": "Alsó panel be / ki", "view.theme": "Színtéma…",
   "view.language": "Megjelenítési nyelv…", "view.zoomIn": "Nagyobb betű a szerkesztőben", "view.zoomOut": "Kisebb betű a szerkesztőben",
   "view.nextTab": "Következő lap", "view.previousTab": "Előző lap",
 
@@ -40,7 +40,7 @@
 
   "explorer.open": "Megnyitás", "explorer.newFile": "Új fájl…", "explorer.newFolder": "Új mappa…", "explorer.rename": "Átnevezés…", "explorer.delete": "Törlés",
   "explorer.copyPath": "Útvonal másolása", "explorer.reveal": "Megjelenítés a Fájlkezelőben", "explorer.refresh": "Frissítés", "explorer.collapse": "Összes összecsukása",
-  "explorer.projects": "Projektek mutatása", "explorer.files": "Fájlok mutatása", "explorer.loading": "Betöltés…",
+  "explorer.terminal": "Megnyitás terminálban", "explorer.projects": "Projektek mutatása", "explorer.files": "Fájlok mutatása", "explorer.loading": "Betöltés…",
   "explorer.closed": "Nincs megnyitott mappa",
   "explorer.empty": "Ez a mappa üres", "explorer.emptyHint": "Hozz létre benne egy fájlt, vagy nyiss meg másik mappát.", "explorer.unreadable": "Nem olvasható: {0}: {1}",
 
@@ -55,6 +55,14 @@
   "changes.apply": "Alkalmazás", "changes.none": "Nincs mit módosítani", "changes.formatted": "A kód már rendezett", "changes.made": "{0} hely módosult {1} fájlban",
   "changes.rename": "{0} átnevezése erre: {1}. {2} hely {3} fájlban.", "changes.errors": "Ez {0} új hibát okozna.",
   "changes.stale": "Semmi sem változott: a(z) {0} közben módosult", "changes.failed": "Nem sikerült mindent módosítani: {0}", "changes.kept": "A(z) {0} azóta módosult, ezért érintetlen maradt",
+  "git.commit": "Commit", "git.stageAll": "Az összes előkészítése", "git.unstageAll": "Az összes visszavonása az előkészítésből", "git.stage": "Előkészítés", "git.unstage": "Kivétel az előkészítettek közül", "git.discard": "Változások elvetése",
+  "git.nextChange": "Következő változás", "git.previousChange": "Előző változás", "git.revertChange": "E változás visszaállítása", "git.refresh": "Változások frissítése",
+  "git.message": "A commit üzenete", "git.staged": "Előkészítve", "git.changed": "Módosítva", "git.none": "Semmi sem változott", "git.noneHint": "Itt jelennek meg a fájlok, amelyek eltérnek az utolsó committól.",
+  "git.noRepository": "Nincs Git-tároló", "git.noRepositoryHint": "Nyiss meg egy mappát, amely egy tárolóban van.", "git.failed": "Git: {0}", "git.committed": "Commit kész: {0}",
+  "git.working": "A Git dolgozik…", "git.discardTitle": "Elveted a változásokat itt: {0}?", "git.discardHint": "Elvesznek: ez nem vonható vissza.", "git.trashHint": "A fájl új. A Lomtárból visszaállítható.",
+  "terminal.new": "Új terminál", "terminal.close": "Terminál bezárása", "terminal.next": "Következő terminál", "terminal.previous": "Előző terminál", "terminal.clear": "Terminál törlése",
+  "terminal.copy": "Másolás", "terminal.paste": "Beillesztés", "terminal.selectAll": "Az összes kijelölése", "terminal.name": "{0}: {1}", "terminal.ended": "{0} véget ért, kilépési kód: {1}",
+  "terminal.empty": "Nincs nyitott terminál", "terminal.emptyHint": "A fenti plusz jel indít egyet a munkaterület mappájában.", "terminal.failed": "A parancsértelmező nem indult el: {0}",
   "panel.hide": "Panel elrejtése",
 
   "quick.files": "Írj be egy fájlnevet; >: parancs, :: sor, @: szimbólum", "quick.commands": "Írj be egy parancsot", "quick.none": "Nincs találat",
@@ -90,6 +98,9 @@
   "settings.less": "Kevesebb", "settings.more": "Több",
   "settings.title": "Beállítások", "settings.search": "Keresés a beállításokban", "settings.reset": "Alapérték visszaállítása", "settings.none": "Nincs ilyen beállítás",
   "settings.group.appearance": "Megjelenés", "settings.group.editor": "Szerkesztő", "settings.group.editing": "Gépelés", "settings.group.files": "Fájlok",
+  "settings.group.terminal": "Terminál", "settings.terminal.shell": "Parancsértelmező", "settings.terminal.shell.about": "Az indítandó parancssor. Üresen: PowerShell.",
+  "settings.terminal.fontSize": "Terminál betűmérete", "settings.terminal.fontSize.about": "Csak a terminál mérete változik.",
+  "settings.terminal.history": "Megőrzött sorok", "settings.terminal.history.about": "Milyen messzire görgethető vissza egy új terminál.",
   "settings.group.build": "Fordítás", "settings.group.keys": "Billentyűparancsok",
   "settings.appearance.theme": "Színtéma", "settings.appearance.theme.about": "Az ablak és a kód színei.",
   "settings.appearance.language": "Megjelenítési nyelv", "settings.appearance.language.about": "A menük és az üzenetek nyelve.",
@@ -112,7 +123,7 @@
   "settings.build.configuration": "Konfiguráció", "settings.build.configuration.about": "Ezt fordítja és futtatja.",
   "settings.build.showOutput": "Kimenet megnyitása fordításkor", "settings.build.showOutput.about": "Megnyitja a Kimenet panelt.",
 
-  "key.Ctrl": "Ctrl", "key.Shift": "Shift", "key.Alt": "Alt", "key.Equal": "+", "key.Minus": "-", "key.Comma": ",", "key.Period": ".", "key.Slash": "/",
+  "key.Ctrl": "Ctrl", "key.Shift": "Shift", "key.Alt": "Alt", "key.Equal": "+", "key.Minus": "-", "key.Comma": ",", "key.Period": ".", "key.Slash": "/", "key.GraveAccent": "`",
   "key.RightBracket": "]", "key.LeftBracket": "[", "key.Space": "Szóköz", "key.Escape": "Esc", "key.Delete": "Del", "key.PageUp": "PgUp", "key.PageDown": "PgDn",
   "key.Left": "←", "key.Right": "→", "key.Up": "↑", "key.Down": "↓"
 }

@@ -18,6 +18,14 @@ if (!OperatingSystem.IsWindows())
     return 1;
 }
 
+// "--part 2/3" runs every third test from the second on, so that parts can run side by side.
+var (part, parts) = (1, 1);
+if (args is ["--part", var share, .. var rest])
+{
+    (part, parts) = (int.Parse(share.Split('/')[0]), int.Parse(share.Split('/')[1]));
+    args = rest;
+}
+
 var failed = 0;
 var tests = new (string Name, Action<DesktopFixture> Run)[]
 {
@@ -313,6 +321,86 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.Check(desktop.Text == "  " + DesktopFixture.InitialText, "The tab size did not change.");
         desktop.Check(File.ReadAllText(desktop.SettingsPath).Contains("editor.tabSize"), "The setting was not written.");
     }),
+    ("letters of shortcuts are those of the keyboard's layout", desktop =>
+    {
+        desktop.Key(Key.A, Mods.Control);
+        desktop.Type('x');
+        // Z and Y stand in each other's place on a Hungarian keyboard.
+        desktop.Key(Key.Y, Mods.Control, virtualKey: Key.Z);
+        desktop.Check(desktop.Text == DesktopFixture.InitialText, "The key with Z on it did not undo.");
+        desktop.Key(Key.Z, Mods.Control, virtualKey: Key.Y);
+        desktop.Check(desktop.Text == "x", "The key with Y on it did not redo.");
+    }),
+    ("a terminal takes keys, stops a program, copies and ends", desktop =>
+    {
+        desktop.Key(Key.GraveAccent, Mods.Control);
+        desktop.WaitFor(() => desktop.TerminalText.EndsWith('>'), "No shell started.");
+        TypeLine("echo árvíz 100%&cd");
+        desktop.WaitFor(() => desktop.TerminalText.Contains("\nárvíz 100%\n") && desktop.TerminalText.Contains(System.IO.Path.GetDirectoryName(desktop.FirstPath)!),
+            "The shell did not answer in the workspace's folder.");
+        desktop.Check(desktop.Text == DesktopFixture.InitialText, "What was typed went into the code.");
+        TypeLine("ping -t 127.0.0.1");
+        desktop.WaitFor(() => desktop.TerminalText.Split("127.0.0.1").Length > 3, "The program did not run.");
+        desktop.Key(Key.C, Mods.Control);
+        desktop.WaitFor(() => desktop.TerminalText.EndsWith('>'), "Ctrl+C did not stop the program.");
+        desktop.Key(Key.GraveAccent, Mods.Control);
+        desktop.Draw();
+        desktop.Check(!desktop.HasBox("terminal"), "The same keys did not hide the terminal.");
+        desktop.Type('x');
+        desktop.Check(desktop.Text == "x" + DesktopFixture.InitialText, "The code did not get the keys back.");
+        desktop.Key(Key.GraveAccent, Mods.Control);
+        desktop.Draw();
+        desktop.Check(desktop.TerminalText.Contains("árvíz"), "The terminal lost its text while it was hidden.");
+        desktop.Key(Key.GraveAccent, Mods.Control | Mods.Shift);
+        desktop.WaitFor(() => desktop.HasBox("terminal:2: cmd") && !desktop.TerminalText.Contains("árvíz") && desktop.TerminalText.EndsWith('>'), "A second terminal did not start.");
+        desktop.Click("terminal:1: cmd");
+        desktop.WaitFor(() => desktop.TerminalText.Contains("árvíz"), "A click did not show the first terminal.");
+        TypeLine("exit");
+        desktop.WaitFor(() => !desktop.HasBox("terminal:1: cmd"), "The terminal stayed after its shell ended.");
+        desktop.Click("panel-tool:terminal.close");
+        desktop.WaitFor(() => !desktop.HasBox("terminal"), "The last terminal did not close.");
+
+        void TypeLine(string line)
+        {
+            foreach (var letter in line) desktop.Type(letter);
+            desktop.Key(Key.Enter);
+        }
+    }),
+    ("changes since the commit show beside the code, are reverted, staged and committed", desktop =>
+    {
+        desktop.Git("init", "--quiet", "--initial-branch=main");
+        foreach (var (name, value) in (ReadOnlySpan<(string, string)>)[("user.name", "Test"), ("user.email", "test@example.invalid"), ("commit.gpgsign", "false"), ("core.autocrlf", "false")])
+            desktop.Git("config", name, value);
+        File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(desktop.FirstPath)!, ".gitignore"), "bin/\n");
+        desktop.Git("add", "--all");
+        desktop.Git("commit", "--quiet", "-m", "First");
+        desktop.Key(Key.G, Mods.Control | Mods.Shift);
+        desktop.WaitFor(() => desktop.HasBox("commit"), "The changes view did not find the repository.");
+        desktop.GoTo(1, 1);
+        desktop.Insert("// new\n");
+        desktop.WaitFor(() => desktop.ChangePixels() > 0, "The new line got no mark.");
+        desktop.GoTo(1, 1);
+        desktop.Key(Key.P, Mods.Control | Mods.Shift);
+        foreach (var letter in "Revert this") desktop.Type(letter);
+        desktop.Draw();
+        desktop.Key(Key.Enter);
+        desktop.WaitFor(() => desktop.Text == DesktopFixture.InitialText, "The change was not reverted.");
+        desktop.WaitFor(() => desktop.ChangePixels() == 0, "The mark stayed after the change was gone.");
+        desktop.Insert("// kept\n");
+        desktop.Key(Key.S, Mods.Control);
+        desktop.WaitFor(() => desktop.HasBox("change:1"), "The saved file is not among the changes.");
+        desktop.Click("changes:git.stageAll");
+        desktop.WaitFor(() => desktop.Git("diff", "--cached", "--name-only") == "A.cs", "The file was not staged.");
+        desktop.Click("commit-message");
+        desktop.Draw();
+        foreach (var letter in "Másodík") desktop.Type(letter);
+        desktop.Draw();
+        desktop.WaitFor(() => desktop.CanCommit, "The commit is not possible.");
+        desktop.Key(Key.Enter, Mods.Control);
+        desktop.WaitFor(() => desktop.Git("log", "-1", "--format=%s") == "Másodík", "The commit was not made.");
+        desktop.WaitFor(() => !desktop.HasBox("change:0"), "The committed file is still among the changes.");
+        desktop.WaitFor(() => desktop.ChangePixels() == 0, "The committed line is still marked.");
+    }),
     ("the session remembers what was open", desktop =>
     {
         desktop.WaitFor(() => desktop.HasBox(desktop.SecondPath), "The explorer did not show B.");
@@ -323,8 +411,10 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
     }),
 };
 
-foreach (var (name, run) in tests)
+var testCount = 0;
+foreach (var (name, run) in tests.Where((_, index) => index % parts == part - 1))
 {
+    testCount++;
     try
     {
         DesktopFixture.Run(run);
@@ -337,10 +427,9 @@ foreach (var (name, run) in tests)
     }
 }
 
-var testCount = tests.Length;
 if (args.Length == 2)
 {
-    foreach (var (name, run) in ((string, Action<DesktopFixture>)[])
+    (string Name, Action<DesktopFixture> Run)[] languageTests =
     [
         ("project loading, definition, build and diagnostic navigation through the workbench", desktop =>
         {
@@ -441,7 +530,8 @@ if (args.Length == 2)
                 catch (IOException) { return string.Empty; }
             }
         }),
-    ])
+    ];
+    foreach (var (name, run) in languageTests.Where((_, index) => index % parts == part - 1))
     {
         testCount++;
         try
@@ -468,6 +558,18 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
     private const int RgbaBytesPerPixel = 4;
     private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(10);
+
+    /// <summary>A program that was just stopped holds the folder it ran in a little longer.</summary>
+    private static void Remove(DirectoryInfo folder)
+    {
+        for (var waited = Stopwatch.StartNew(); ; Thread.Sleep(20))
+            try
+            {
+                folder.Delete(recursive: true);
+                return;
+            }
+            catch (IOException) when (waited.Elapsed < TimeSpan.FromSeconds(5)) { }
+    }
 
     public static void Run(Action<DesktopFixture> test, ToolingPaths? tooling = null)
     {
@@ -499,6 +601,9 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
             var (width, height) = window.FramebufferSize;
             using var graphics = GraphicsDevice.ForWindow((nint)window.NativeHandle, width, height, capture: true);
             var user = System.IO.Path.Combine(workspace.FullName, "bin");
+            Directory.CreateDirectory(user);
+            // The shell that starts at once, and reads no profile.
+            File.WriteAllText(System.IO.Path.Combine(user, "settings.json"), """{ "terminal.shell": "cmd.exe /q /k prompt $g" }""");
             var data = WorkbenchData.Load(userDirectory: user);
             using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Icons, data.Fonts.Code);
             using var editor = new EditorView(graphics, fonts, EditorDocument.Open(firstPath));
@@ -511,13 +616,17 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         finally
         {
             var temp = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(System.IO.Path.GetTempPath()));
+            // Git's own files are read-only.
+            foreach (var file in workspace.EnumerateFiles("*", SearchOption.AllDirectories)) file.Attributes = FileAttributes.Normal;
             if (string.Equals(workspace.Parent?.FullName, temp, StringComparison.OrdinalIgnoreCase) &&
                 workspace.Name.StartsWith("fluxion-code-test-", StringComparison.Ordinal))
-                workspace.Delete(recursive: true);
+                Remove(workspace);
         }
     }
 
     private readonly UiColor _keyword = WorkbenchData.Load().Themes["Dark"].CodeColors["keyword"];
+
+    private readonly UiColor _added = WorkbenchData.Load().Themes["Dark"].CodeColors["change.added"];
 
     public string FirstPath { get; } = firstPath;
     public string SecondPath { get; } = secondPath;
@@ -589,9 +698,10 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
     }
 
     /// <summary>How many pixels of the code are in the keyword colour of the first theme.</summary>
-    public int KeywordPixels()
+    public int KeywordPixels() => PixelsOf(_keyword);
+
+    private int PixelsOf(UiColor accent)
     {
-        var accent = _keyword;
         Check(editor.Interface.BoxOf("source"u8, out var box), "The code was missing from the rendered frame.");
         var pixels = graphics.ReadPixels();
         var found = 0;
@@ -641,9 +751,37 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         Kind = EventKind.Char, Window = window.Id, Character = new CharData { Codepoint = character },
     });
 
-    public void Key(Key key, Mods mods = default) => workbench.Handle(new Event
+    /// <summary>Runs git in the workspace, and gives what it says.</summary>
+    public string Git(params string[] arguments)
     {
-        Kind = EventKind.Key, Window = window.Id, Key = new KeyData { Key = key, Mods = mods, Action = KeyAction.Press },
+        using var git = Process.Start(new ProcessStartInfo("git", arguments)
+        {
+            WorkingDirectory = workspaceFolder, RedirectStandardOutput = true, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8,
+        })!;
+        var said = git.StandardOutput.ReadToEnd().Trim();
+        git.WaitForExit();
+        Check(git.ExitCode == 0, $"git {arguments[0]} failed.");
+        return said;
+    }
+
+    public bool CanCommit => workbench.CanRun("git.commit");
+
+    /// <summary>How many pixels beside the code are in the colour of new lines.</summary>
+    public int ChangePixels() => PixelsOf(_added);
+
+    public string TerminalText
+    {
+        get
+        {
+            if (editor.Terminal.Session is not { Screen: var screen }) return string.Empty;
+            lock (screen.Gate)
+                return screen.TextBetween((screen.Dropped, 0), (screen.Dropped + screen.HistoryCount + screen.Rows - 1, screen.Columns)).TrimEnd('\n');
+        }
+    }
+
+    public void Key(Key key, Mods mods = default, Key virtualKey = Fluxion.Platform.Key.Unknown) => workbench.Handle(new Event
+    {
+        Kind = EventKind.Key, Window = window.Id, Key = new KeyData { Key = key, VirtualKey = virtualKey, Mods = mods, Action = KeyAction.Press },
     });
 
     public bool HasBox(string id) => editor.Interface.BoxOf(Encoding.UTF8.GetBytes(id), out _);

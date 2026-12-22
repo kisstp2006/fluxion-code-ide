@@ -17,14 +17,13 @@ namespace Fluxion.Code.RendererCore.EditorView;
 /// <summary>The window's interface and the code in it, drawn as one layer.</summary>
 public sealed unsafe class EditorView : IDisposable
 {
-    private const uint CodeCommand = 1;
-    private static readonly byte[] SourceId = "source"u8.ToArray();
     private readonly Ui _ui = new();
     private readonly InterfaceRenderer _renderer;
     private readonly GCHandle _facesHandle;
     private readonly GraphicsDevice _graphics;
     private readonly Layer _layer;
     private readonly List<Command> _commands = [];
+    private readonly List<TextSurface> _surfaces = [];
     private float _scale = 1;
     private long _caretWokenAt = Stopwatch.GetTimestamp();
     private bool _frameOpen;
@@ -32,7 +31,8 @@ public sealed unsafe class EditorView : IDisposable
     public EditorView(GraphicsDevice graphics, InterfaceFonts fonts, EditorDocument? document = null)
     {
         _graphics = graphics;
-        Code = new CodeView(fonts.Code, document ?? EditorDocument.OpenGenerated(string.Empty, string.Empty));
+        Code = Add(new CodeView(fonts.Code, "source", document ?? EditorDocument.OpenGenerated(string.Empty, string.Empty)));
+        Terminal = Add(new TerminalView(fonts.Code, "terminal"));
         _renderer = new InterfaceRenderer(graphics, fonts.Faces[InterfaceFonts.TextSlot]);
         _renderer.Batcher.SetFaces(fonts.Faces);
         // A letter the code's face lacks is drawn from the interface's.
@@ -46,9 +46,14 @@ public sealed unsafe class EditorView : IDisposable
 
     public Ui Interface => _ui;
     public CodeView Code { get; }
+    public TerminalView Terminal { get; }
     public EditorDocument Document => Code.Document;
-    public bool SourceFocused => _ui.IsFocused(SourceId);
-    public bool IsPointerOverSource => _ui.IsPointerOver(SourceId);
+    public bool SourceFocused => IsFocused(Code);
+    public bool IsPointerOverSource => _ui.IsPointerOver(Code.Id);
+    public TextSurface? FocusedSurface => _surfaces.Find(IsFocused);
+    public TextSurface? SurfaceUnderPointer => _surfaces.Find(surface => _ui.IsPointerOver(surface.Id));
+    /// <summary>Whether a surface goes on moving by itself.</summary>
+    public bool NeedsFrame => _surfaces.Exists(static surface => surface.NeedsFrame);
 
     /// <summary>How long the caret shows and then hides; nought keeps it shown.</summary>
     public TimeSpan CaretBlink { get; set; }
@@ -68,23 +73,33 @@ public sealed unsafe class EditorView : IDisposable
         _frameOpen = true;
     }
 
-    /// <summary>Leaves room for the code, which is drawn into it once the frame is laid out.</summary>
-    public void DrawCode()
+    private bool IsFocused(TextSurface surface) => _ui.IsFocused(surface.Id);
+
+    private T Add<T>(T surface) where T : TextSurface
+    {
+        _surfaces.Add(surface);
+        surface.Number = (uint)_surfaces.Count;
+        return surface;
+    }
+
+    /// <summary>Leaves room for a surface, which is drawn into it once the frame is laid out.</summary>
+    public void Draw(TextSurface surface)
     {
         var focus = new Focus { Keys = KeysTaken.All, NotATabStop = true };
         var pointer = _ui.PointerState().Position;
         _ui.Empty(new Declaration
         {
-            Id = Str.Of("source"u8),
+            Id = Str.Of(surface.Id),
             Width = Sizing.Grow(),
             Height = Sizing.Grow(),
-            Custom = CodeCommand,
+            Custom = surface.Number,
             Focus = &focus,
-            Cursor = (byte)(Code.IsOverText(pointer.X, pointer.Y) ? Cursor.Ibeam : Cursor.Arrow),
+            Cursor = (byte)(surface.IsOverText(pointer.X, pointer.Y) ? Cursor.Ibeam : Cursor.Arrow),
         });
     }
 
-    public void FocusSource() => _ui.SetFocus(SourceId);
+    public void Focus(TextSurface surface) => _ui.SetFocus(surface.Id);
+    public void FocusSource() => Focus(Code);
 
     public void ApplyTheme(string interfaceText)
     {
@@ -106,19 +121,25 @@ public sealed unsafe class EditorView : IDisposable
         FocusSource();
     }
 
-    private ReadOnlySpan<Command> PlaceCode(ReadOnlySpan<Command> commands)
+    private ReadOnlySpan<Command> PlaceSurfaces(ReadOnlySpan<Command> commands)
     {
-        var slot = 0;
-        while (slot < commands.Length && (commands[slot].Kind != CommandKind.Custom || commands[slot].As.Custom.Data != CodeCommand)) slot++;
-        if (slot == commands.Length) return commands;
-
         _commands.Clear();
-        _commands.AddRange(commands[..slot]);
-        var blinkedOff = CaretBlink > TimeSpan.Zero && (long)(Stopwatch.GetElapsedTime(_caretWokenAt) / CaretBlink) % 2 != 0;
-        Code.Draw(_commands, commands[slot], _ui, _scale, CaretEnabled && SourceFocused && !blinkedOff);
-        _commands.AddRange(commands[(slot + 1)..]);
+        var isCaretLit = CaretBlink == TimeSpan.Zero || (long)(Stopwatch.GetElapsedTime(_caretWokenAt) / CaretBlink) % 2 == 0;
+        var placed = 0;
+        for (var slot = 0; slot < commands.Length; slot++)
+        {
+            if (commands[slot].Kind != CommandKind.Custom || SurfaceOf(commands[slot].As.Custom.Data) is not { } surface) continue;
+            _commands.AddRange(commands[placed..slot]);
+            surface.Draw(_commands, commands[slot], _ui, _scale, CaretEnabled && IsFocused(surface), isCaretLit);
+            placed = slot + 1;
+        }
+
+        if (placed == 0) return commands;
+        _commands.AddRange(commands[placed..]);
         return CollectionsMarshal.AsSpan(_commands);
     }
+
+    private TextSurface? SurfaceOf(uint number) => number > 0 && number <= _surfaces.Count ? _surfaces[(int)number - 1] : null;
 
     private static FontFace FaceOf(void* context, TextStyle* style)
     {
@@ -158,7 +179,7 @@ public sealed unsafe class EditorView : IDisposable
             if (!view._frameOpen) return;
             view._frameOpen = false;
             var commands = view._ui.End();
-            view._renderer.Draw(view.PlaceCode(commands), target, 0);
+            view._renderer.Draw(view.PlaceSurfaces(commands), target, 0);
         }
 
         public void Dispose() => view._renderer.Dispose();

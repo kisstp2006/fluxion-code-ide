@@ -153,7 +153,7 @@ public sealed partial class Workbench : IDisposable
 
         var ui = _editor.Interface;
         _isAnimating = ui.Animating();
-        if (_isAnimating || _editor.Code.NeedsFrame) _redrawRequested = true;
+        if (_isAnimating || _editor.NeedsFrame) _redrawRequested = true;
         var pointer = ui.PointerState();
         if (pointer.State is PointerState.PressedThisFrame or PointerState.ReleasedThisFrame)
             ui.SetPointer(pointer.Position.X, pointer.Position.Y, _leftButtonDown);
@@ -270,6 +270,7 @@ public sealed partial class Workbench : IDisposable
             ShowCurrentLine = _settings.IsOn("editor.currentLine"),
             WheelLines = _settings.Number("editor.wheelLines"),
         };
+        _editor.Terminal.Options = _editor.Terminal.Options with { FontSize = (ushort)_settings.Number("terminal.fontSize"), WheelLines = _settings.Number("editor.wheelLines") };
         ApplyEditingRules();
         ApplyWorkspaceSettings();
         ForgetLabels();
@@ -281,6 +282,7 @@ public sealed partial class Workbench : IDisposable
     {
         _editor.ApplyTheme($"{theme.InterfaceText}metrics.font_size = {_settings.Number("appearance.fontSize")}\n");
         _editor.Code.SetColors(theme.CodeColors);
+        _editor.Terminal.SetColors(theme.CodeColors);
         _redrawRequested = true;
     }
 
@@ -311,7 +313,9 @@ public sealed partial class Workbench : IDisposable
         _stop.Cancel();
         lock (_wakeGate) _disposed = true;
         _watcher?.Dispose();
+        _gitWatcher?.Dispose();
         DisposeTooling();
+        foreach (var terminal in _terminals) terminal.Session.Dispose();
         _stop.Dispose();
     }
 }

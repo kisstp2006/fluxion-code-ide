@@ -16,12 +16,14 @@ public sealed partial class Workbench
         ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(_metrics.HeaderHeight), Gap = ui.Sizes.Tight, AlignY = AlignY.CenterY });
         foreach (var panel in _layout.Panels) DrawPanelTab(ui, panel);
         Fill(ui);
+        if (_panel == TerminalPanel) DrawTerminalTabs(ui);
         if (_panel == OutputPanel && IconButton(ui, _text["output-clear"], "delete", Word("output.clear"))) _output.Clear();
         if (IconButton(ui, _text["panel-hide"], "close", Word("panel.hide"))) Later(() => _panelShown = false);
         ui.Close();
         switch (_panel)
         {
             case OutputPanel: DrawOutput(ui); break;
+            case TerminalPanel: DrawTerminal(ui); break;
             case ReferencesPanel: DrawResults(ui); break;
             default: DrawProblems(ui); break;
         }
@@ -35,8 +37,10 @@ public sealed partial class Workbench
         BeginControl(ui, id, Sizing.Fit(), ui.Sizes.FieldHeight, _panel == panel, inset: ui.Sizes.Loose);
         Say(ui, Word($"view.{panel}"), _panel == panel ? Inks.Text : Inks.DimText);
         if (panel == ProblemsPanel && _problems.Length > 0) ui.Badge(_text[_problems.Length.ToString()], accent: false);
-        if (EndControl(ui, id)) _panel = panel;
+        if (EndControl(ui, id)) LaterShowPanel(panel);
     }
+
+    private void LaterShowPanel(string panel) => Later(() => ShowPanel(panel, toggles: false));
 
     private void DrawProblems(Ui ui)
     {

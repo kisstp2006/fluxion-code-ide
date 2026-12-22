@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Text;
+using Fluxion.Code.RendererCore.EditorView;
 using Fluxion.Code.Workbench.Configuration;
 using Fluxion.Platform;
 using Fluxion.RendererCore.UI;
@@ -9,11 +10,11 @@ namespace Fluxion.Code.Workbench.Shell;
 
 public sealed partial class Workbench
 {
-    private const string GlobalKeys = "global", TextKeys = "text", ListKeys = "list", FieldKeys = "field", FindKeys = "find", MenuKeys = "menu", DialogKeys = "dialog";
+    private const string GlobalKeys = "global", TextKeys = "text", ListKeys = "list", FieldKeys = "field", TerminalKeys = "terminal", FindKeys = "find", MenuKeys = "menu", MessageKeys = "message", DialogKeys = "dialog";
 
-    private bool TakesText => _editor.SourceFocused || _editor.Interface.FocusedEdit(out _);
+    private bool TakesText => _editor.FocusedSurface is not null || _editor.Interface.FocusedEdit(out _);
 
-    private Box? CaretBox => _editor.SourceFocused ? _editor.Code.CaretBox : _editor.Interface.Caret(out var caret) ? caret : null;
+    private Box? CaretBox => _editor.FocusedSurface is { } surface ? surface.CaretBox : _editor.Interface.Caret(out var caret) ? caret : null;
 
     /// <summary>Where a key is looked up, the nearest place first.</summary>
     private string[] KeyContexts =>
@@ -21,6 +22,8 @@ public sealed partial class Workbench
         : _menu is not null || _contextMenu is not null ? [MenuKeys]
         : _quick is not null ? [ListKeys, FieldKeys, GlobalKeys]
         : _editor.SourceFocused ? _completions.Length > 0 ? [ListKeys, TextKeys, GlobalKeys] : [TextKeys, GlobalKeys]
+        : _editor.Interface.IsFocused(_text[MessageField]) ? [MessageKeys, FieldKeys, GlobalKeys]
+        : IsTerminalFocused ? [TerminalKeys]
         : _editor.Interface.IsFocused(_text[FindField]) || _editor.Interface.IsFocused(_text[ReplaceField]) ? [FindKeys, FieldKeys, GlobalKeys]
         : _editor.Interface.FocusedEdit(out _) ? [FieldKeys, GlobalKeys]
         : [GlobalKeys];
@@ -34,14 +37,14 @@ public sealed partial class Workbench
                 RequestExit();
                 break;
             case EventKind.Focus:
-                RefreshBranch();
+                RefreshGit();
                 break;
             case EventKind.FramebufferResize:
                 _graphics.Resize(happened.Size.Width, happened.Size.Height);
                 break;
             case EventKind.Cursor:
                 SetPointer(happened.Cursor.X, happened.Cursor.Y, _leftButtonDown);
-                if (_leftButtonDown) _editor.Code.DragTo((float)happened.Cursor.X, (float)happened.Cursor.Y);
+                if (_leftButtonDown) _pressed?.DragTo((float)happened.Cursor.X, (float)happened.Cursor.Y);
                 UpdateHover((float)happened.Cursor.X, (float)happened.Cursor.Y);
                 break;
             case EventKind.MouseButton:
@@ -92,10 +95,12 @@ public sealed partial class Workbench
         var (x, y) = ((float)button.X, (float)button.Y);
         var isPressed = button.Action != KeyAction.Release;
         SetPointer(x, y, button.Button == MouseButton.Left ? isPressed : _leftButtonDown);
-        var isOverSource = _editor.IsPointerOverSource;
+        var surface = _editor.SurfaceUnderPointer;
         if (!isPressed)
         {
-            if (button.Button == MouseButton.Left) _editor.Code.Release();
+            if (button.Button != MouseButton.Left) return;
+            _pressed?.Release();
+            _pressed = null;
             return;
         }
 
@@ -103,13 +108,14 @@ public sealed partial class Workbench
         if (_dialog is not null) return;
         switch (button.Button)
         {
-            case MouseButton.Left when isOverSource && _menu is null && _contextMenu is null:
-                _editor.Code.Press(x, y, (button.Mods & Mods.Shift) != 0);
+            case MouseButton.Left when surface is not null && _menu is null && _contextMenu is null:
+                _pressed = surface;
+                surface.Press(x, y, (button.Mods & Mods.Shift) != 0);
                 _editor.WakeCaret();
-                if ((button.Mods & Mods.Control) != 0) _commands.TryRun("go.definition");
+                if (surface == _editor.Code && (button.Mods & Mods.Control) != 0) _commands.TryRun("go.definition");
                 break;
             case MouseButton.Right:
-                OpenContextMenuAt(x, y, isOverSource);
+                OpenContextMenuAt(x, y, surface);
                 break;
             case MouseButton.Middle when TabAtPointer() is { } tab:
                 CloseTab(tab);
@@ -123,12 +129,16 @@ public sealed partial class Workbench
         }
     }
 
+    /// <summary>The surface that has the pointer until its button goes up.</summary>
+    private TextSurface? _pressed;
+
     private DocumentTab? TabAtPointer() => _tabs.Find(tab => _editor.Interface.IsPointerWithin(tab.Id));
 
-    private void OpenContextMenuAt(float x, float y, bool isOverSource)
+    private void OpenContextMenuAt(float x, float y, TextSurface? surface)
     {
         CloseMenus();
-        if (isOverSource)
+        if (surface == _editor.Terminal) OpenContextMenu(TerminalMenu, null);
+        else if (surface is not null)
         {
             var buffer = _editor.Document.Buffer;
             var offset = _editor.Code.OffsetAtPoint(x, y);
@@ -157,9 +167,14 @@ public sealed partial class Workbench
 
     private void HandleScroll(float x, float y)
     {
-        if (_editor.IsPointerOverSource) _editor.Code.Wheel(x, y);
-        else _editor.Interface.ScrollHovered(x, y);
-        if (_editor.IsPointerOverSource) ClearLanguagePopup();
+        if (_editor.SurfaceUnderPointer is not { } surface)
+        {
+            _editor.Interface.ScrollHovered(x, y);
+            return;
+        }
+
+        surface.Wheel(x, y);
+        ClearLanguagePopup();
     }
 
     private void HandleKey(KeyData key)
@@ -168,16 +183,19 @@ public sealed partial class Workbench
         var ui = _editor.Interface;
         ui.SetShift((key.Mods & Mods.Shift) != 0);
         ui.SetControl((key.Mods & Mods.Control) != 0);
-        if (key.Action == KeyAction.Release || Chord.Of(key.Key, key.Mods) is not { } chord) return;
+        if (key.Action == KeyAction.Release || Chord.Of(key) is not { } chord) return;
         _mouseHover = false;
-        if (key.Key == Key.Escape) ui.PressEscape();
+        if (key.Key == Key.Escape && !IsTerminalFocused) ui.PressEscape();
         foreach (var context in KeyContexts)
         {
             if (_keymap.CommandFor(context, chord) is not { } command) continue;
             if (key.Action == KeyAction.Repeat && context == GlobalKeys) return;
-            _commands.TryRun(command);
+            // A key whose command has nothing to do goes to the shell: Ctrl+C copies, or stops a program.
+            if (!_commands.TryRun(command) && context == TerminalKeys) break;
             return;
         }
+
+        if (IsTerminalFocused) SendKey(chord);
     }
 
     private void HandleCharacter(uint codepoint)
@@ -185,6 +203,12 @@ public sealed partial class Workbench
         SettleFields(beforeKey: false);
         if (!Rune.IsValid((int)codepoint) || new Rune((int)codepoint) is var rune && Rune.IsControl(rune)) return;
         if (_menu is not null || _contextMenu is not null) return;
+        if (IsTerminalFocused)
+        {
+            SendText(rune.ToString());
+            return;
+        }
+
         if (_editor.SourceFocused)
         {
             if (!_editor.Code.Type(rune.ToString())) return;
@@ -264,6 +288,7 @@ public sealed partial class Workbench
         }
 
         if (Changed(SearchField, _search.Text, out var search)) SetSearch(_search with { Text = search });
+        if (Changed(MessageField, _commitMessage, out var message)) _commitMessage = message;
         if (_dialog?.Check is not null && Changed(NameField, _dialogName, out var name))
         {
             _dialogName = name;

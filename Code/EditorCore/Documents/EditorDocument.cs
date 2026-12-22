@@ -53,6 +53,13 @@ public sealed class EditorDocument
         return new EditorDocument(fullPath, text, encoding, preambleLength != 0, SHA256.HashData(bytes));
     }
 
+    /// <summary>The text of a file's contents as a document of it would have it.</summary>
+    public static string ReadText(byte[] contents)
+    {
+        var (encoding, preambleLength) = DetectEncoding(contents);
+        return NormalizeLineEndings(encoding.GetString(contents, preambleLength, contents.Length - preambleLength));
+    }
+
     public static EditorDocument OpenGenerated(string path, string text) =>
         new(path, text, Encoding.UTF8, false, [], readOnly: true);
 

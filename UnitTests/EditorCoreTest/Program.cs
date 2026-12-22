@@ -26,6 +26,7 @@ var checks = new List<(string Name, Action Run)>
     ("brackets and quotes close themselves and find each other", Pairs),
     ("search by text, whole word and pattern", Searching),
     ("the lexer knows comments, strings, numbers and words", Lexing),
+    ("changed lines are found, and put back make the old text", ComparedLines),
     ("a reload is an edit, and keeping mine goes over the disk", DiskChanges),
 };
 
@@ -406,6 +407,38 @@ static void SavedState()
     {
         File.Delete(path);
     }
+}
+
+static void ComparedLines()
+{
+    Equal("1,1>1,1", Changes("a\nb\nc", "a\nX\nc"));
+    Equal("1,0>1,2", Changes("a\nd", "a\nb\nc\nd"));
+    Equal("3,0>3,3", Changes("a()\n{\n}", "a()\n{\n}\nb()\n{\n}"));
+    Equal("0,1>0,0 3,0>2,1", Changes("x\ny\nz\nw", "y\nz\nq\nw"));
+    Equal("", Changes("", ""));
+    var random = new Random(5);
+    for (var round = 0; round < 3000; round++)
+    {
+        // Few different lines make many that are equal, and many different ones hold each other.
+        var kinds = random.Next(1, 30);
+        var before = string.Join('\n', Enumerable.Range(0, random.Next(0, 25)).Select(_ => random.Next(kinds).ToString()));
+        var after = string.Join('\n', before.Split('\n').SelectMany(line => random.Next(6) switch { 0 => [], 1 => [line, random.Next(kinds).ToString()], _ => new[] { line } }));
+        var made = after;
+        foreach (var change in Enumerable.Reverse(LineDiff.Compare(before, after)))
+        {
+            var (from, count) = LineDiff.RangeOf(before, change.OldStart, change.OldCount);
+            var (start, length) = LineDiff.RangeOf(made, change.NewStart, change.NewCount);
+            made = made.Remove(start, length).Insert(start, before.Substring(from, count));
+        }
+
+        Equal(before, made);
+    }
+
+    // Nothing in common, and nothing to hold on to.
+    True(LineDiff.Compare(string.Concat(Enumerable.Range(0, 20_000).Select(static line => line % 2 + "\n")), string.Concat(Enumerable.Range(0, 20_000).Select(static line => line % 3 + 5 + "\n"))).Count > 0);
+
+    static string Changes(string before, string after) =>
+        string.Join(' ', LineDiff.Compare(before, after).Select(static change => $"{change.OldStart},{change.OldCount}>{change.NewStart},{change.NewCount}"));
 }
 
 static void Words()

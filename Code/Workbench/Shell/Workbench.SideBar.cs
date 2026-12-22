@@ -7,7 +7,7 @@ namespace Fluxion.Code.Workbench.Shell;
 
 public sealed partial class Workbench
 {
-    private const string ExplorerView = "view.explorer", SearchView = "view.search", OutlineView = "view.outline";
+    private const string ExplorerView = "view.explorer", SearchView = "view.search", OutlineView = "view.outline", ChangesView = "view.changes";
     private string _sideView = ExplorerView;
     private bool _sideBarShown = true;
     private float _sideWidth;
@@ -19,6 +19,7 @@ public sealed partial class Workbench
         _sideView = view;
         if (_sideBarShown && view == SearchView) _editor.Interface.SetFocus(_text[SearchField]);
         if (_sideBarShown && view == OutlineView) RequestOutline();
+        if (_sideBarShown && view == ChangesView) RefreshGit();
     }
 
     private void DrawActivityBar(Ui ui)
@@ -47,6 +48,7 @@ public sealed partial class Workbench
         {
             case SearchView: DrawSearchView(ui); break;
             case OutlineView: DrawOutline(ui); break;
+            case ChangesView: DrawChangesView(ui); break;
             default: DrawExplorer(ui); break;
         }
 

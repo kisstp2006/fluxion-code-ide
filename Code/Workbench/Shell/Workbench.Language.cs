@@ -259,6 +259,7 @@ public sealed partial class Workbench
     private void QueueAnalysis()
     {
         if (_active is not { } tab) return;
+        QueueComparison(tab);
         if (!tab.HasCompilerColors && tab.LexedRevision != tab.Document.Revision && tab.Language is { } language) QueueLexer(tab, language);
         if (_host is { } host && IsCSharp(tab.Document)) QueueCompiler(tab, host);
     }

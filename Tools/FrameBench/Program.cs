@@ -14,6 +14,12 @@ if (args is ["building", var buildHost, var logger])
     return;
 }
 
+if (args is ["terminal"])
+{
+    Flood.Measure();
+    return;
+}
+
 if (args is [var host, var solution, var file, ..])
 {
     Loading.Measure(Path.GetFullPath(host), Path.GetFullPath(solution), Path.GetFullPath(file), args.ElementAtOrDefault(3));

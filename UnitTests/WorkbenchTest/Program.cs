@@ -3,6 +3,7 @@ using System.Text;
 using Fluxion.Code.Workbench.Output;
 using Fluxion.Code.Workbench.Workspace;
 using Fluxion.Code.EditorCore.Search;
+using Fluxion.Code.Workbench.Commands;
 using Fluxion.Code.Workbench.Configuration;
 using Fluxion.Platform;
 
@@ -18,6 +19,8 @@ var checks = new List<(string Name, Action Run)>
     ("a person's keys go over the given ones", OwnKeys),
     ("a session comes back as it was saved", SavedSession),
     ("the branch is read from a repository above the folder", Branch),
+    ("git tells what changed, and stages, commits and discards", Git),
+    ("keys become what a terminal's programs know", TerminalKeys),
 };
 
 foreach (var (name, run) in checks)
@@ -197,10 +200,82 @@ static void Branch() => WithWorkspace(root =>
     Directory.CreateDirectory(Path.Combine(root, ".git"));
     var folder = Directory.CreateDirectory(Path.Combine(root, "a", "b")).FullName;
     File.WriteAllText(Path.Combine(root, ".git", "HEAD"), "ref: refs/heads/feature/tabs\n");
-    Equal("feature/tabs", GitHead.Read(folder));
+    Equal("feature/tabs", GitRepository.Find(folder)?.ReadBranch());
     File.WriteAllText(Path.Combine(root, ".git", "HEAD"), "0123456789abcdef0123456789abcdef01234567\n");
-    True(GitHead.Read(folder) is { Length: < 40 } name && "0123456789abcdef".StartsWith(name));
+    True(GitRepository.Find(folder)?.ReadBranch() is { Length: < 40 } name && "0123456789abcdef".StartsWith(name));
 });
+
+static void Git() => WithWorkspace(root =>
+{
+    Tell("init", "--quiet", "--initial-branch=main");
+    foreach (var (name, value) in (ReadOnlySpan<(string, string)>)[("user.name", "Test"), ("user.email", "test@example.invalid"), ("commit.gpgsign", "false"), ("core.autocrlf", "false")])
+        Tell("config", name, value);
+    var repository = GitRepository.Find(root)!;
+    var (first, second) = (Path.Combine(root, "árvíz a [1].txt"), Path.Combine(root, "b.txt"));
+    File.WriteAllText(first, "one\n");
+    File.WriteAllText(second, "two\n");
+    Equal("main  a U, b U", Status());
+    repository.Stage([first, second], default);
+    Equal("main  a A, b A", Status());
+    repository.Unstage([second], hasCommit: false, default);
+    Equal("main  a A, b U", Status());
+    repository.Stage([second], default);
+    repository.Commit("Első\n\n# kept", default);
+    Equal("main + ", Status());
+    Equal("one\n", System.Text.Encoding.UTF8.GetString(repository.ReadCommitted(first, default)!));
+    True(repository.ReadCommitted(Path.Combine(root, "none"), default) is null);
+    File.WriteAllText(first, "changed\n");
+    repository.Stage([first], default);
+    File.WriteAllText(first, "again\n");
+    File.Delete(second);
+    Equal("main + a C, a C, b D", Status());
+    repository.Discard([first, second], default);
+    Equal("changed\n", File.ReadAllText(first));
+    True(File.Exists(second));
+    repository.Unstage([first], hasCommit: true, default);
+    Equal("main + a C", Status());
+    var failure = string.Empty;
+    try { repository.Commit("nothing", default); }
+    catch (GitException error) { failure = error.Message; }
+    True(failure.Length > 0);
+    Equal("topic 3 -4 R old -> new.txt", GitRepository.ParseStatus(
+        "# branch.oid 0123\0# branch.head topic\0# branch.ab +3 -4\0" + "2 R. N... 100644 100644 100644 1 2 R100 new.txt\0old.txt\0", root) is var parsed
+        ? $"{parsed.Branch} {parsed.Ahead} -{parsed.Behind} {parsed.Files[0].Staged.ToString()[0]} {Path.GetFileNameWithoutExtension(parsed.Files[0].OldPath)} -> {Path.GetFileName(parsed.Files[0].Path)}" : null);
+    // Git's own files are read-only, and would stay.
+    foreach (var file in Directory.EnumerateFiles(Path.Combine(root, ".git"), "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+
+    string Status()
+    {
+        var status = repository.ReadStatus(default);
+        var files = status.Files.OrderBy(static file => file.Path, StringComparer.Ordinal).SelectMany(static file => new[] { file.Staged, file.OnDisk }
+            .Where(static state => state != FileState.Same).Select(state => $"{(Path.GetFileName(file.Path)[0] == 'b' ? 'b' : 'a')} {state.ToString()[0]}"));
+        return $"{status.Branch} {(status.Commit is null ? "" : "+")} {string.Join(", ", files.OrderBy(static file => file[0]))}";
+    }
+
+    void Tell(params string[] arguments)
+    {
+        using var git = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("git", arguments) { WorkingDirectory = root })!;
+        git.WaitForExit();
+        Equal(0, git.ExitCode);
+    }
+});
+
+static void TerminalKeys()
+{
+    Equal("\x3", Of("Ctrl+C"));
+    Equal("\e[A", Of("Up"));
+    Equal("\eOA", TerminalKeyText.Of(new Chord(Fluxion.Platform.Key.Up, default), applicationKeys: true));
+    Equal("\e[1;5D", Of("Ctrl+Left"));
+    Equal("\e[3~", Of("Delete"));
+    Equal("\e[15;2~", Of("Shift+F5"));
+    Equal("\eOP", Of("F1"));
+    Equal("\e[Z", Of("Shift+Tab"));
+    Equal("\ef", Of("Alt+F"));
+    // A letter comes as text, by the keyboard's layout.
+    Equal(null, Of("C"));
+
+    static string? Of(string keys) => Chord.TryParse(keys, out var chord) ? TerminalKeyText.Of(chord, applicationKeys: false) : throw new ArgumentException(keys);
+}
 
 static void WithWorkspace(Action<string> run)
 {

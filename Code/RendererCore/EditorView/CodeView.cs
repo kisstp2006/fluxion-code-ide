@@ -26,6 +26,7 @@ public sealed record CodeViewOptions
     public float ScrollbarInset { get; init; } = 3;
     public float MinimumThumbLength { get; init; } = 24;
     public float CaretWidth { get; init; } = 2;
+    public float ChangeWidth { get; init; } = 3;
     public TimeSpan MultipleClickInterval { get; init; } = TimeSpan.FromMilliseconds(400);
 }
 
@@ -33,9 +34,8 @@ public sealed record CodeViewOptions
 /// A document drawn a row a line, and only the lines in view: a frame costs what the window shows, however long
 /// the file is. Places are in the surface's pixels. Each document keeps its own scroll and colours.
 /// </summary>
-public sealed unsafe partial class CodeView
+public sealed partial class CodeView : TextSurface
 {
-    private readonly FontFace _font;
     private readonly ConditionalWeakTable<EditorDocument, DocumentView> _views = [];
     private readonly CodeColors _colors = new();
     private IReadOnlyList<TextMatch> _matches = [];
@@ -44,12 +44,6 @@ public sealed unsafe partial class CodeView
     private (int At, int Match)? _brackets;
     private EditorDocument _document;
     private DocumentView _view;
-    private Box _box;
-    private float _scale = 1;
-    private float _fontScale;
-    private ushort _fontPixels;
-    private float _lineHeight;
-    private float _characterWidth;
     private float _gutter;
     private Drag _drag;
     private float _dragOffset;
@@ -61,9 +55,8 @@ public sealed unsafe partial class CodeView
     private string _preedit = string.Empty;
     private int _preeditCaret;
 
-    public CodeView(FontFace font, EditorDocument document, CodeViewOptions? options = null)
+    public CodeView(FontFace face, string id, EditorDocument document, CodeViewOptions? options = null) : base(face, id)
     {
-        _font = font;
         Options = options ?? new CodeViewOptions();
         _document = document;
         _view = ViewOf(document);
@@ -88,27 +81,19 @@ public sealed unsafe partial class CodeView
         }
     }
 
-    /// <summary>Whether the last frame has to be followed by another: a drag past the edge goes on scrolling.</summary>
-    public bool NeedsFrame { get; private set; }
-
-    public Box CaretBox { get; private set; }
-
     /// <summary>The first line in view, from nought.</summary>
     public int FirstLine => (int)_view.Top;
 
-    private float TextLeft => _box.X + _gutter;
-    private float TextWidth => Math.Max(1, _box.Width - _gutter - Scaled(Options.ScrollbarWidth));
-    private float TextHeight => Math.Max(1, _box.Height - (MostLeft > 0 ? Scaled(Options.ScrollbarWidth) : 0));
-    private float RowsInView => TextHeight / Math.Max(1, _lineHeight);
+    private float TextLeft => Area.X + _gutter;
+    private float TextWidth => Math.Max(1, Area.Width - _gutter - Scaled(Options.ScrollbarWidth));
+    private float TextHeight => Math.Max(1, Area.Height - (MostLeft > 0 ? Scaled(Options.ScrollbarWidth) : 0));
+    private float RowsInView => TextHeight / Math.Max(1, LineHeight);
     private float MostTop => _document.Buffer.LineCount - 1;
-    private float MostLeft => Math.Max(0, (_document.Buffer.LongestLine + 2) * _characterWidth - TextWidth);
+    private float MostLeft => Math.Max(0, (_document.Buffer.LongestLine + 2) * CharacterWidth - TextWidth);
 
     private DocumentView ViewOf(EditorDocument document) => _views.GetValue(document, static made => new DocumentView(made.Buffer));
 
-    private float Scaled(float length) => MathF.Round(length * _scale);
-
-    /// <summary>Whether the pointer is on the text, where its shape is a beam.</summary>
-    public bool IsOverText(float x, float y) => x >= TextLeft && x < TextLeft + TextWidth && y >= _box.Y && y < _box.Y + TextHeight;
+    public override bool IsOverText(float x, float y) => x >= TextLeft && x < TextLeft + TextWidth && y >= Area.Y && y < Area.Y + TextHeight;
 
     public bool Perform(EditorCommand command, bool extendSelection = false)
     {
@@ -206,16 +191,19 @@ public sealed unsafe partial class CodeView
         InkRange.Read(marks.Select(mark => new InkRange(mark.Start, mark.Start + mark.Length, (byte)mark.Kind)),
             document.Buffer.Length, ViewOf(document).Marks);
 
-    public void Wheel(float x, float y)
+    /// <summary>Which lines are not as they were committed: they get a mark beside their numbers.</summary>
+    public void SetChanges(EditorDocument document, IReadOnlyList<LineChange> changes) => ViewOf(document).Changes = changes;
+
+    public override void Wheel(float x, float y)
     {
         _view.Top -= y * Options.WheelLines;
-        _view.Left -= x * Options.WheelLines * _characterWidth;
+        _view.Left -= x * Options.WheelLines * CharacterWidth;
         ClampScroll();
     }
 
-    public void Press(float x, float y, bool extendSelection)
+    public override void Press(float x, float y, bool extendSelection)
     {
-        if (_lineHeight <= 0) return;
+        if (LineHeight <= 0) return;
         (_pointerX, _pointerY) = (x, y);
         if (RowsThumb() is { } rows && x >= rows.X)
         {
@@ -242,13 +230,13 @@ public sealed unsafe partial class CodeView
         SelectTo(offset, extendSelection);
     }
 
-    public void DragTo(float x, float y)
+    public override void DragTo(float x, float y)
     {
         (_pointerX, _pointerY) = (x, y);
         switch (_drag)
         {
             case Drag.Rows when RowsThumb() is { } thumb:
-                _view.Top = (y - _dragOffset - _box.Y) / Math.Max(1, _box.Height - thumb.Height) * MostTop;
+                _view.Top = (y - _dragOffset - Area.Y) / Math.Max(1, Area.Height - thumb.Height) * MostTop;
                 ClampScroll();
                 break;
             case Drag.Columns when ColumnsThumb() is { } thumb:
@@ -261,20 +249,20 @@ public sealed unsafe partial class CodeView
         }
     }
 
-    public void Release() => _drag = Drag.None;
+    public override void Release() => _drag = Drag.None;
 
     /// <summary>Where a character starts, whether or not it is in view.</summary>
     public (float X, float Y) PointAt(int offset)
     {
         var line = _document.Buffer.LineAt(offset);
-        return (TextLeft + XInLine(line, offset) - _view.Left, _box.Y + (line - _view.Top) * _lineHeight);
+        return (TextLeft + XInLine(line, offset) - _view.Left, Area.Y + (line - _view.Top) * LineHeight);
     }
 
     /// <summary>The character under a point, or null where there is none.</summary>
     public int? OffsetAtPoint(float x, float y)
     {
-        if (_lineHeight <= 0 || !IsOverText(x, y)) return null;
-        var line = (int)MathF.Floor((y - _box.Y) / _lineHeight + _view.Top);
+        if (LineHeight <= 0 || !IsOverText(x, y)) return null;
+        var line = (int)MathF.Floor((y - Area.Y) / LineHeight + _view.Top);
         if (line >= _document.Buffer.LineCount) return null;
         var offset = OffsetInLine(line, x - TextLeft + _view.Left, nearest: false);
         return offset < _document.Buffer.LineEnd(line) ? offset : null;
@@ -306,7 +294,7 @@ public sealed unsafe partial class CodeView
 
     private int NearestOffset(float x, float y)
     {
-        var line = (int)Math.Clamp(MathF.Floor((y - _box.Y) / _lineHeight + _view.Top), 0, _document.Buffer.LineCount - 1);
+        var line = (int)Math.Clamp(MathF.Floor((y - Area.Y) / LineHeight + _view.Top), 0, _document.Buffer.LineCount - 1);
         return OffsetInLine(line, x - TextLeft + _view.Left, nearest: true);
     }
 
@@ -365,7 +353,7 @@ public sealed unsafe partial class CodeView
 
     private float NextTabStop(float x)
     {
-        var stop = _characterWidth * Rules.IndentationWidth;
+        var stop = CharacterWidth * Rules.IndentationWidth;
         return stop <= 0 ? x : (MathF.Floor((x + stop / 1000) / stop) + 1) * stop;
     }
 
@@ -374,7 +362,7 @@ public sealed unsafe partial class CodeView
         var most = Encoding.UTF8.GetMaxByteCount(run.Length);
         var rented = most > 512 ? ArrayPool<byte>.Shared.Rent(most) : null;
         var bytes = rented ?? stackalloc byte[512];
-        var width = _font.Measure(_fontScale, bytes[..Encoding.UTF8.GetBytes(run, bytes)]);
+        var width = Face.Measure(FontScale, bytes[..Encoding.UTF8.GetBytes(run, bytes)]);
         if (rented is not null) ArrayPool<byte>.Shared.Return(rented);
         return width;
     }
@@ -389,6 +377,7 @@ public sealed unsafe partial class CodeView
         public bool RevealInMiddle;
         public readonly List<InkRange> Syntax = [];
         public readonly List<InkRange> Marks = [];
+        public IReadOnlyList<LineChange> Changes = [];
 
         public DocumentView(EditorBuffer buffer) => buffer.Changed += change =>
         {

@@ -8,7 +8,7 @@
   "own": {
     "file": "E8A5", "files": "E8B7", "folder": "E8B7", "folderOpen": "E838", "newFile": "E7C3", "newFolder": "E8F4",
     "save": "E74E", "run": "E768", "stop": "E71A", "build": "E90F", "refresh": "E72C", "settings": "E713",
-    "code": "E943", "outline": "E8FD", "output": "E756", "problems": "E7BA", "branch": "F003", "undo": "E7A7",
+    "code": "E943", "outline": "E8FD", "output": "E8A4", "terminal": "E756", "problems": "E7BA", "branch": "F003", "changes": "F003", "undo": "E7A7",
     "redo": "E7A6", "cut": "E8C6", "copy": "E8C8", "paste": "E77F", "rename": "E8AC", "delete": "E74D",
     "arrowUp": "E74A", "arrowDown": "E74B", "back": "E72B", "forward": "E72A", "replace": "E8AB", "theme": "E790",
     "key": "E765", "open": "E8E5", "collapse": "E73F", "palette": "E945", "project": "F158", "test": "E9D5",

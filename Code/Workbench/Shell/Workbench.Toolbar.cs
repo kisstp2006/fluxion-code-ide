@@ -98,10 +98,11 @@ public sealed partial class Workbench
 
     private void DrawBranch(Ui ui)
     {
-        ui.Open(new Declaration { Padding = Padding.Xy(ui.Sizes.Tight, 0), Gap = ui.Sizes.Tight, AlignY = AlignY.CenterY });
+        var id = _text.Id("tool", "branch");
+        BeginControl(ui, id, Sizing.Fit(), _metrics.ToolButton, inset: ui.Sizes.Tight);
         DrawIcon(ui, "branch", ui.Sizes.SmallSize, ui.Ink(Inks.DimText));
         Say(ui, _branch!, Inks.DimText);
-        ui.Close();
+        if (EndControl(ui, id, tip: TipOf(ChangesView))) LaterRun(ChangesView);
     }
 
     private void DrawSearchBox(Ui ui)

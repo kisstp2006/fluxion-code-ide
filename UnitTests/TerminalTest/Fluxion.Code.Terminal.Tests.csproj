@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Fluxion.Code.Terminal.Tests</RootNamespace>
+    <AssemblyName>Fluxion.Code.Terminal.Tests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Code/Terminal/Fluxion.Code.Terminal.csproj" />
+  </ItemGroup>
+</Project>

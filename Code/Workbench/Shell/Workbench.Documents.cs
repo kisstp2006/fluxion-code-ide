@@ -2,6 +2,7 @@
 using System.Text;
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.EditorCore.Languages;
+using Fluxion.Code.EditorCore.Text;
 using Fluxion.Code.Tooling.Client;
 using Fluxion.Code.Tooling.Contracts;
 using Fluxion.Code.Workbench.Configuration;
@@ -54,6 +55,12 @@ public sealed partial class Workbench
         /// <summary>The revision last coloured without the compiler, or -1.</summary>
         public long LexedRevision { get; set; } = -1;
         public bool HasCompilerColors { get; set; }
+        /// <summary>The text of the last commit, or null where the file is not in one.</summary>
+        public string? CommittedText { get; set; }
+        /// <summary>The revision last compared with the commit, or -1.</summary>
+        public long ComparedRevision { get; set; } = -1;
+        public bool IsComparing { get; set; }
+        public IReadOnlyList<LineChange> Changes { get; set; } = [];
 
         private static byte[] Pin(string text)
         {
@@ -91,6 +98,7 @@ public sealed partial class Workbench
         _problemsAreOld = true;
         UpdateFound();
         CompleteNavigation();
+        ReadCommitted();
         UpdateTitle();
         _redrawRequested = true;
     }
@@ -300,7 +308,7 @@ public sealed partial class Workbench
         (_searchResult, _searchRows, _searchStop) = (null, [], null);
         _tree = new WorkspaceTree(_tree.Root.Path);
         LoadFolder(_tree.Root);
-        RefreshBranch();
+        FindRepository();
         Watch();
     }
 
@@ -340,6 +348,7 @@ public sealed partial class Workbench
     {
         if (_tree is not { } tree) return;
         TellService(changes);
+        RefreshGit();
         if (changes.Everything) RefreshWorkspace();
         if (changes.Folders.Count > 0) _filesAreFresh = false;
         foreach (var folder in changes.Folders)
@@ -374,11 +383,6 @@ public sealed partial class Workbench
         node.IsExpanded = !node.IsExpanded;
         if (node.IsExpanded && node is { IsLoaded: false, IsLoading: false }) LoadFolder(node);
         _tree!.RebuildVisibleNodes();
-    }
-
-    private void RefreshBranch()
-    {
-        if (_tree is { Root.Path: var root }) InBackground(() => GitHead.Read(root), branch => _branch = branch);
     }
 
     private static string? FindProject(string root) => ((string[])["*.slnx", "*.sln", "*.csproj"])

@@ -17,6 +17,9 @@
   { "id": "files.restoreSession", "group": "files", "kind": "toggle", "default": true },
   { "id": "files.watch", "group": "files", "kind": "toggle", "default": true },
   { "id": "files.excluded", "group": "files", "kind": "text", "default": ".git, .vs, .idea, bin, obj, node_modules, .zig-cache, zig-out" },
+  { "id": "terminal.shell", "group": "terminal", "kind": "text", "default": "" },
+  { "id": "terminal.fontSize", "group": "terminal", "kind": "number", "default": 13, "minimum": 8, "maximum": 40 },
+  { "id": "terminal.history", "group": "terminal", "kind": "number", "default": 5000, "minimum": 1000, "maximum": 100000, "step": 1000 },
   { "id": "build.configuration", "group": "build", "kind": "choice", "options": ["Debug", "Release"], "default": "Debug" },
   { "id": "build.showOutput", "group": "build", "kind": "toggle", "default": true }
 ]

@@ -21,6 +21,8 @@ public sealed partial class Workbench
         AddViewCommands();
         AddGoCommands();
         AddBuildCommands();
+        AddTerminalCommands();
+        AddGitCommands();
         AddListCommands();
         AddFieldCommands();
     }
@@ -156,7 +158,7 @@ public sealed partial class Workbench
     private void AddViewCommands()
     {
         _commands.Add("view.palette", () => OpenQuickPick(PrefixOf("commands")));
-        foreach (var view in (string[])[ExplorerView, SearchView, OutlineView])
+        foreach (var view in (string[])[ExplorerView, SearchView, OutlineView, ChangesView])
             _commands.Add(view, () => ShowSideView(view), isOn: () => _sideBarShown && _sideView == view);
         foreach (var panel in _layout.Panels)
             _commands.Add($"view.{panel}", () => ShowPanel(panel), isOn: () => _panelShown && _panel == panel);
@@ -263,6 +265,7 @@ public sealed partial class Workbench
         _commands.Add("field.cut", () => Take(EditKind.Cut));
         _commands.Add("field.paste", PasteIntoField);
         _commands.Add("field.submit", () => _editor.Interface.SubmitFocused());
+        _commands.Add("field.newLine", () => _editor.Interface.TypeText("\n"u8));
         _commands.Add("field.next", () => _editor.Interface.Navigate(Way.Next));
         _commands.Add("field.previous", () => _editor.Interface.Navigate(Way.Previous));
         _commands.Add("field.cancel", FocusEditor);

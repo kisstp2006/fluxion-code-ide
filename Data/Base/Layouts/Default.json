@@ -14,8 +14,10 @@
   "menuBar": [
     { "id": "file", "items": ["file.new", "file.open", "file.openFolder", "-", "file.save", "file.saveAll", "file.reload", "-", "file.close", "file.closeAll", "-", "app.settings", "app.exit"] },
     { "id": "edit", "items": ["text.undo", "text.redo", "-", "text.cut", "text.copy", "text.paste", "-", "find.show", "find.replace", "find.inFiles", "-", "text.toggleComment", "text.duplicateLines", "text.moveLinesUp", "text.moveLinesDown", "text.deleteLines", "-", "code.fixes", "code.rename", "code.format", "-", "text.selectAll"] },
-    { "id": "view", "items": ["view.palette", "-", "view.explorer", "view.search", "view.outline", "-", "view.problems", "view.references", "view.output", "-", "view.sideBar", "view.panel", "-", "view.theme", "view.language", "view.zoomIn", "view.zoomOut"] },
+    { "id": "view", "items": ["view.palette", "-", "view.explorer", "view.search", "view.changes", "view.outline", "-", "view.problems", "view.references", "view.output", "view.terminal", "-", "view.sideBar", "view.panel", "-", "view.theme", "view.language", "view.zoomIn", "view.zoomOut"] },
     { "id": "go", "items": ["go.back", "go.forward", "-", "go.file", "go.line", "go.symbol", "go.definition", "code.references", "text.matchingBracket", "-", "view.nextTab", "view.previousTab"] },
+    { "id": "git", "items": ["view.changes", "-", "git.stageAll", "git.unstageAll", "git.commit", "-", "git.nextChange", "git.previousChange", "git.revertChange", "-", "git.refresh"] },
+    { "id": "terminal", "items": ["terminal.new", "terminal.next", "terminal.previous", "-", "terminal.clear", "terminal.close"] },
     { "id": "build", "items": ["build.run", "build.stop", "-", "build.build", "build.rebuild", "build.clean", "build.restore", "build.test", "-", "build.startup", "build.configuration", "build.framework", "build.reload"] },
     { "id": "help", "items": ["code.inspect", "code.signature", "code.complete", "-", "app.keymapFile", "app.settingsFile"] }
   ],
@@ -23,9 +25,10 @@
   "quickPrefixes": { ">": "commands", ":": "lines", "@": "symbols" },
   "welcome": ["file.openFolder", "file.open", "go.file", "view.palette", "app.settings"],
   "contextMenus": {
-    "editor": ["go.definition", "code.references", "code.inspect", "-", "code.fixes", "code.rename", "code.format", "-", "text.cut", "text.copy", "text.paste", "-", "text.toggleComment", "find.show", "find.inFiles", "-", "view.palette"],
+    "editor": ["go.definition", "code.references", "code.inspect", "-", "code.fixes", "code.rename", "code.format", "-", "text.cut", "text.copy", "text.paste", "-", "git.revertChange", "text.toggleComment", "find.show", "find.inFiles", "-", "view.palette"],
     "tab": ["file.close", "file.closeOthers", "file.closeAll", "-", "file.copyPath", "file.reveal"],
-    "tree": ["explorer.open", "-", "explorer.newFile", "explorer.newFolder", "-", "explorer.rename", "explorer.delete", "-", "explorer.copyPath", "explorer.reveal"]
+    "tree": ["explorer.open", "-", "explorer.newFile", "explorer.newFolder", "-", "explorer.rename", "explorer.delete", "-", "explorer.copyPath", "explorer.reveal", "explorer.terminal"],
+    "terminal": ["terminal.copy", "terminal.paste", "terminal.selectAll", "-", "terminal.clear", "-", "terminal.new", "terminal.close"]
   },
   "toolbar": {
     "left": ["menu", "divider", "project", "branch"],
@@ -33,10 +36,10 @@
     "right": ["target", "configuration", "build.run", "build.stop", "build.build"]
   },
   "activityBar": {
-    "top": ["view.explorer", "view.search", "view.outline"],
-    "bottom": ["view.problems", "view.output", "view.theme", "app.settings"]
+    "top": ["view.explorer", "view.search", "view.changes", "view.outline"],
+    "bottom": ["view.problems", "view.terminal", "view.output", "view.theme", "app.settings"]
   },
-  "panels": ["problems", "references", "output"],
+  "panels": ["problems", "references", "output", "terminal"],
   "statusBar": {
     "left": ["problems", "activity"],
     "right": ["position", "indentation", "encoding", "lineEnding", "language", "framework", "sdk"]
@@ -48,7 +51,7 @@
     "file.new": "newFile", "file.open": "open", "file.openFolder": "folderOpen", "file.save": "save", "file.saveAll": "save",
     "file.reload": "refresh", "app.settings": "settings", "text.undo": "undo", "text.redo": "redo", "text.cut": "cut",
     "text.copy": "copy", "text.paste": "paste", "find.show": "search", "find.replace": "replace", "find.inFiles": "search",
-    "view.explorer": "files", "view.search": "search", "view.outline": "outline", "view.problems": "problems", "view.output": "output", "view.references": "references", "code.references": "references", "code.rename": "rename", "code.format": "format", "code.fixes": "fix",
+    "view.explorer": "files", "view.search": "search", "view.outline": "outline", "view.problems": "problems", "view.output": "output", "view.references": "references", "view.terminal": "terminal", "view.changes": "changes", "git.commit": "check", "git.stageAll": "plus", "git.unstageAll": "minus", "git.nextChange": "arrowDown", "git.previousChange": "arrowUp", "git.revertChange": "undo", "git.refresh": "refresh", "terminal.new": "plus", "terminal.close": "delete", "terminal.clear": "close", "terminal.copy": "copy", "terminal.paste": "paste", "explorer.terminal": "terminal", "code.references": "references", "code.rename": "rename", "code.format": "format", "code.fixes": "fix",
     "view.palette": "palette", "view.theme": "theme", "view.language": "language", "go.back": "back", "go.forward": "forward",
     "go.file": "file", "go.symbol": "code", "go.definition": "code", "build.run": "run", "build.stop": "stop", "build.build": "build",
     "build.rebuild": "build", "build.reload": "refresh", "build.test": "test", "build.startup": "project", "app.keymapFile": "key",

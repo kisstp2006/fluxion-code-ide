@@ -3,7 +3,7 @@
   "app.title": "Fluxion Code",
   "app.windowTitle": "{0} — Fluxion Code",
 
-  "menu.file": "File", "menu.edit": "Edit", "menu.view": "View", "menu.go": "Go", "menu.build": "Build", "menu.help": "Help",
+  "menu.file": "File", "menu.edit": "Edit", "menu.view": "View", "menu.go": "Go", "menu.git": "Git", "menu.terminal": "Terminal", "menu.build": "Build", "menu.help": "Help",
   "toolbar.menu": "Menu", "toolbar.search": "Search files, or type > for commands", "toolbar.target": "Startup project", "toolbar.noTarget": "No startup project",
 
   "file.new": "New file…", "file.open": "Open file…", "file.openFolder": "Open folder…", "file.save": "Save", "file.saveAll": "Save all",
@@ -22,7 +22,7 @@
   "find.count": "{0} of {1}", "find.none": "No results", "find.replaced": "{0} matches replaced", "find.badPattern": "The pattern cannot be read",
 
   "view.palette": "Command palette", "view.explorer": "Explorer", "view.search": "Search", "view.outline": "Outline", "view.problems": "Problems",
-  "view.output": "Output", "view.references": "References", "view.sideBar": "Show or hide side bar", "view.panel": "Show or hide panel", "view.theme": "Color theme…",
+  "view.output": "Output", "view.changes": "Changes", "view.terminal": "Terminal", "view.references": "References", "view.sideBar": "Show or hide side bar", "view.panel": "Show or hide panel", "view.theme": "Color theme…",
   "view.language": "Display language…", "view.zoomIn": "Increase editor font size", "view.zoomOut": "Decrease editor font size",
   "view.nextTab": "Next tab", "view.previousTab": "Previous tab",
 
@@ -40,7 +40,7 @@
 
   "explorer.open": "Open", "explorer.newFile": "New file…", "explorer.newFolder": "New folder…", "explorer.rename": "Rename…", "explorer.delete": "Delete",
   "explorer.copyPath": "Copy path", "explorer.reveal": "Show in File Explorer", "explorer.refresh": "Refresh", "explorer.collapse": "Collapse all",
-  "explorer.projects": "Show projects", "explorer.files": "Show files", "explorer.loading": "Loading…",
+  "explorer.terminal": "Open in terminal", "explorer.projects": "Show projects", "explorer.files": "Show files", "explorer.loading": "Loading…",
   "explorer.closed": "No folder open",
   "explorer.empty": "This folder is empty", "explorer.emptyHint": "Create a file here or open another folder.", "explorer.unreadable": "Could not read {0}: {1}",
 
@@ -55,6 +55,14 @@
   "changes.apply": "Apply", "changes.none": "Nothing to change", "changes.formatted": "The code is laid out already", "changes.made": "{0} places changed in {1} files",
   "changes.rename": "Rename {0} to {1}: {2} places in {3} files.", "changes.errors": "This would make {0} new errors.",
   "changes.stale": "Nothing was changed: {0} is another one now", "changes.failed": "Not everything could be changed: {0}", "changes.kept": "{0} was changed since, and was left alone",
+  "git.commit": "Commit", "git.stageAll": "Stage all", "git.unstageAll": "Unstage all", "git.stage": "Stage", "git.unstage": "Unstage", "git.discard": "Discard changes",
+  "git.nextChange": "Next change", "git.previousChange": "Previous change", "git.revertChange": "Revert this change", "git.refresh": "Refresh changes",
+  "git.message": "Message of the commit", "git.staged": "Staged", "git.changed": "Changed", "git.none": "Nothing has changed", "git.noneHint": "Files that are not as in the last commit show up here.",
+  "git.noRepository": "No Git repository", "git.noRepositoryHint": "Open a folder that is in one to see its changes.", "git.failed": "Git: {0}", "git.committed": "Committed: {0}",
+  "git.working": "Git is working…", "git.discardTitle": "Discard the changes in {0}?", "git.discardHint": "They are lost: this cannot be undone.", "git.trashHint": "The file is new. You can restore it from the Recycle Bin.",
+  "terminal.new": "New terminal", "terminal.close": "Close terminal", "terminal.next": "Next terminal", "terminal.previous": "Previous terminal", "terminal.clear": "Clear terminal",
+  "terminal.copy": "Copy", "terminal.paste": "Paste", "terminal.selectAll": "Select all", "terminal.name": "{0}: {1}", "terminal.ended": "{0} ended with code {1}",
+  "terminal.empty": "No terminal is open", "terminal.emptyHint": "The plus above starts one in the workspace's folder.", "terminal.failed": "The shell could not start: {0}",
   "panel.hide": "Hide panel",
 
   "quick.files": "Type a file name, > for commands, : for a line, @ for a symbol", "quick.commands": "Type a command", "quick.none": "No matches",
@@ -90,6 +98,9 @@
   "settings.less": "Less", "settings.more": "More",
   "settings.title": "Settings", "settings.search": "Search settings", "settings.reset": "Reset to default", "settings.none": "No settings match",
   "settings.group.appearance": "Appearance", "settings.group.editor": "Editor", "settings.group.editing": "Typing", "settings.group.files": "Files",
+  "settings.group.terminal": "Terminal", "settings.terminal.shell": "Shell", "settings.terminal.shell.about": "The command line to start. Empty: PowerShell.",
+  "settings.terminal.fontSize": "Terminal font size", "settings.terminal.fontSize.about": "Only the terminal changes size.",
+  "settings.terminal.history": "Lines kept", "settings.terminal.history.about": "How far back a new terminal can be scrolled.",
   "settings.group.build": "Build", "settings.group.keys": "Keyboard shortcuts",
   "settings.appearance.theme": "Color theme", "settings.appearance.theme.about": "The colors of the window and of the code.",
   "settings.appearance.language": "Display language", "settings.appearance.language.about": "The language of menus and messages.",
@@ -112,7 +123,7 @@
   "settings.build.configuration": "Configuration", "settings.build.configuration.about": "What to build and run.",
   "settings.build.showOutput": "Show output when a build starts", "settings.build.showOutput.about": "Opens the Output panel.",
 
-  "key.Ctrl": "Ctrl", "key.Shift": "Shift", "key.Alt": "Alt", "key.Equal": "+", "key.Minus": "-", "key.Comma": ",", "key.Period": ".", "key.Slash": "/",
+  "key.Ctrl": "Ctrl", "key.Shift": "Shift", "key.Alt": "Alt", "key.Equal": "+", "key.Minus": "-", "key.Comma": ",", "key.Period": ".", "key.Slash": "/", "key.GraveAccent": "`",
   "key.RightBracket": "]", "key.LeftBracket": "[", "key.Space": "Space", "key.Escape": "Esc", "key.Delete": "Del", "key.PageUp": "PgUp", "key.PageDown": "PgDn",
   "key.Left": "←", "key.Right": "→", "key.Up": "↑", "key.Down": "↓"
 }
