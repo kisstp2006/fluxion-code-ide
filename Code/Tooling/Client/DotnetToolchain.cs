@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Diagnostics;
 
 namespace Fluxion.Code.Tooling.Client;

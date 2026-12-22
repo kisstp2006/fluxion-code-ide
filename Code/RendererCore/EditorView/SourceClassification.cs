@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Runtime.InteropServices;
 using System.Text;
 using Fluxion.RendererCore.UI;

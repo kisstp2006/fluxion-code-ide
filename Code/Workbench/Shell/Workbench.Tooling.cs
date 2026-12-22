@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Text;
 using System.Threading.Channels;
 using System.Numerics;

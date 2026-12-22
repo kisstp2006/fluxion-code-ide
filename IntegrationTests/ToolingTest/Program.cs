@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Collections.Concurrent;
 using Fluxion.Code.Tooling.Client;
 using Fluxion.Code.Tooling.Contracts;
