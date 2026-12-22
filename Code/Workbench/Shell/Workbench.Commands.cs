@@ -16,6 +16,7 @@ public sealed partial class Workbench
     private void AddCommands()
     {
         AddFileCommands();
+        AddSolutionCommands();
         AddTextCommands();
         AddMacroCommands();
         AddFindCommands();
@@ -62,8 +63,16 @@ public sealed partial class Workbench
         _commands.Add("explorer.delete", DeleteTarget, hasTarget);
         _commands.Add("explorer.copyPath", CopyTargetPath, hasTarget);
         _commands.Add("explorer.reveal", RevealTarget, hasTarget);
-        _commands.Add("explorer.refresh", RefreshWorkspace, hasWorkspace);
-        _commands.Add("explorer.collapse", () => _tree!.CollapseAll(), hasWorkspace);
+        _commands.Add("explorer.refresh", () =>
+        {
+            RefreshWorkspace();
+            RefreshProjects();
+        }, hasWorkspace);
+        _commands.Add("explorer.collapse", () =>
+        {
+            if (ShowsSolution) _solutionTree?.CollapseAll();
+            else _tree!.CollapseAll();
+        }, hasWorkspace);
 
         _commands.Add("app.settings", ShowSettings, isOn: () => _settingsShown);
         _commands.Add("app.settingsFile", () => OpenUserFile(Settings.FileName, "{\n}\n"), () => _data.UserDirectory is not null);
@@ -73,8 +82,9 @@ public sealed partial class Workbench
 
     private void RequestTargetOpen(string path)
     {
-        if (_tree?.Find(path) is { IsDirectory: true } folder) ToggleFolder(folder);
-        else RequestDocumentOpen(path);
+        if (!Directory.Exists(path)) RequestDocumentOpen(path);
+        else if (ShowsSolution) _solutionTree?.ToggleFolder(path);
+        else if (_tree?.Find(path) is { } folder) ToggleFolder(folder);
     }
 
     private void CopyTargetPath()

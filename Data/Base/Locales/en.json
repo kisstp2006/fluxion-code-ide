@@ -6,7 +6,7 @@
   "menu.file": "File", "menu.edit": "Edit", "menu.selection": "Selection", "menu.lines": "Lines", "menu.view": "View", "menu.go": "Go", "menu.git": "Git", "menu.terminal": "Terminal", "menu.build": "Build", "menu.help": "Help",
   "toolbar.menu": "Menu", "toolbar.search": "Search files, or type > for commands", "toolbar.target": "Startup project", "toolbar.noTarget": "No startup project",
 
-  "file.new": "New file…", "file.open": "Open file…", "file.openFolder": "Open folder…", "file.save": "Save", "file.saveAll": "Save all",
+  "file.new": "New file…", "file.open": "Open file…", "file.openFolder": "Open folder…", "file.openSolution": "Open solution or project…", "file.closeWorkspace": "Close folder or solution", "file.save": "Save", "file.saveAll": "Save all",
   "file.untitled": "New untitled file", "file.saveAs": "Save as…", "file.untitledName": "Untitled-{0}",
   "file.reload": "Reload from disk", "file.close": "Close tab", "file.closeAll": "Close all tabs", "file.closeOthers": "Close other tabs",
   "file.copyPath": "Copy path", "file.reveal": "Show in File Explorer",
@@ -50,7 +50,9 @@
 
   "explorer.open": "Open", "explorer.newFile": "New file…", "explorer.newFolder": "New folder…", "explorer.rename": "Rename…", "explorer.delete": "Delete",
   "explorer.copyPath": "Copy path", "explorer.reveal": "Show in File Explorer", "explorer.refresh": "Refresh", "explorer.collapse": "Collapse all",
-  "explorer.terminal": "Open in terminal", "explorer.projects": "Show projects", "explorer.files": "Show files", "explorer.loading": "Loading…",
+  "explorer.terminal": "Open in terminal", "explorer.solution": "Show the solution", "explorer.openSolution": "Open as solution", "explorer.loading": "Reading the solution…", "explorer.loadingHint": "Its projects show up here.",
+  "solution.name": "{0} ({1} projects)", "solution.nameOfOne": "{0} (1 project)", "solution.dependencies": "Dependencies", "solution.packages": "Packages", "solution.projects": "Projects", "solution.frameworks": "Frameworks", "solution.notLoaded": "{0} (not loaded)", "solution.foreign": "{0} (not C#)",
+  "project.restore": "Restore project", "project.build": "Build project", "project.rebuild": "Rebuild project", "project.clean": "Clean project", "project.test": "Run the project's tests", "project.run": "Run project", "project.startup": "Set as startup project", "project.edit": "Edit its file",
   "explorer.closed": "No folder open",
   "explorer.empty": "This folder is empty", "explorer.emptyHint": "Create a file here or open another folder.", "explorer.unreadable": "Could not read {0}: {1}",
 
@@ -80,7 +82,7 @@
   "quick.lineHint": "Go to line {0}", "quick.lineRange": "Type a line number from 1 to {0}", "quick.symbols": "Type a symbol name",
   "quick.copied": "Pick what to paste of what was copied here", "quick.copiedLines": "{0} lines",
   "quick.macros": "Pick the macro to play",
-  "quick.themes": "Select a color theme", "quick.locales": "Select a language", "quick.startup": "Select a startup project",
+  "quick.themes": "Select a color theme", "quick.locales": "Select a language", "quick.solutions": "Several solutions are here: select one", "quick.startup": "Select a startup project",
   "quick.configurations": "Select a configuration", "quick.frameworks": "Select a target framework", "quick.truncated": "This workspace is large: not every file is listed",
 
   "welcome.title": "Fluxion Code", "welcome.hint": "Open a folder or a file to start.", "welcome.recent": "Recent",
@@ -98,7 +100,7 @@
   "dialog.replaceTitle": "Replace {0}?", "dialog.replaceHint": "A file with this name is already here. Its contents are lost.", "note.isOpen": "{0} is open. Close it before saving over it.", "status.carets": "{0} carets",
   "dialog.badName": "This name cannot be used", "dialog.macroTitle": "Save the macro", "dialog.macroHint": "Its name in the command palette", "dialog.next": "Next", "dialog.keysTitle": "Keys for {0}", "dialog.keysHint": "Such as Ctrl+K 1 or Ctrl+Alt+M. It can do without.",
   "dialog.badKeys": "These are no keys a macro can have", "dialog.keysTaken": "These keys do something else already", "dialog.taken": "Something with this name is already here",
-  "dialog.openFile": "Open file", "dialog.openFolder": "Open folder", "dialog.sourceFiles": "C# workspace and source", "dialog.allFiles": "All files",
+  "dialog.openFile": "Open file", "dialog.openFolder": "Open folder", "dialog.openSolution": "Open solution or project", "dialog.solutions": "Solutions and C# projects", "dialog.sourceFiles": "C# source and projects", "dialog.allFiles": "All files",
 
   "status.position": "Ln {0}, Col {1}", "status.selected": "Ln {0}, Col {1} ({2} selected)", "status.spaces": "Spaces: {0}", "status.tabs": "Tabs: {0}", "status.recording": "Recording a macro", "status.waitingKey": "{0}, and one more key…", "status.problems": "{0} errors, {1} warnings",
   "status.references": "Finding references…", "status.renaming": "Renaming…", "status.formatting": "Formatting…", "status.fixes": "Looking for fixes…", "status.changing": "Changing files…",

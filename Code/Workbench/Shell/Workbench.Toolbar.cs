@@ -69,7 +69,7 @@ public sealed partial class Workbench
                 if (IconButton(ui, _text.Id("tool", MainMenu), "menu", Word("toolbar.menu"), _menu == MainMenu)) ToggleMenu(MainMenu);
                 break;
             case ProjectMenu:
-                if (TextButton(ui, ProjectMenu, null, _tree?.Root.Name ?? Word("app.title"), Word("file.openFolder"), strong: true, opens: true, on: _menu == ProjectMenu))
+                if (TextButton(ui, ProjectMenu, null, _tree is null ? Word("app.title") : _workspaceName, Word("file.openSolution"), strong: true, opens: true, on: _menu == ProjectMenu))
                     ToggleMenu(ProjectMenu);
                 break;
             case "branch" when isWide && _branch is not null: DrawBranch(ui); break;
@@ -79,7 +79,7 @@ public sealed partial class Workbench
                 if (TextButton(ui, part, "project", StartupProject?.Name ?? Word("toolbar.noTarget"), Word("build.startup"), opens: true)) Later(PickStartupProject);
                 break;
             case "configuration" when _width >= _metrics.NarrowToolbar && _workspaceProject is not null:
-                if (TextButton(ui, part, null, Configuration, Word("build.configuration"), opens: true)) Later(PickConfiguration);
+                if (TextButton(ui, part, null, _configurationText.Of(Configuration, _locale, static (_, configuration) => TextOf(configuration)), Word("build.configuration"), opens: true)) Later(PickConfiguration);
                 break;
             default:
                 if (_commands.Find(part) is not null) CommandButton(ui, "tool", part, color: TintOf(ui, part));
@@ -162,10 +162,10 @@ public sealed partial class Workbench
         ui.Popup(id, new PopupOptions { To = Str.Of(button), FromLeft = true, Width = Sizing.Fixed(_metrics.MenuWidth), ZIndex = Layer.Menu });
         if (menu == ProjectMenu)
         {
-            DrawEntries(ui, id, ["file.openFolder", "file.open"]);
+            DrawEntries(ui, id, _layout.ContextMenus["workspace"]);
             if (_session.RecentWorkspaces.Length > 0) ui.Separator();
             foreach (var path in _session.RecentWorkspaces)
-                if (ui.Entry(_text.Id("recent", path), _text[WorkspaceTree.NameOf(path)], new EntryOptions { Icon = _icons["folder"], Keys = _text.Of(ShortFolderOf(path)) }))
+                if (ui.Entry(_text.Id("recent", path), _text[WorkspaceTree.NameOf(path)], new EntryOptions { Icon = _icons[IconOfWorkspace(path)], Keys = _text.Of(ShortFolderOf(path)) }))
                     LaterOpenWorkspace(path);
         }
         else DrawEntries(ui, id, _menuPart.Items);

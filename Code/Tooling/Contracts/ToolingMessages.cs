@@ -11,7 +11,7 @@ namespace Fluxion.Code.Tooling.Contracts;
 /// </summary>
 public static class ToolingProtocol
 {
-    public const int Version = 3;
+    public const int Version = 4;
     public const int MaximumMessageCharacters = 8 * 1024 * 1024;
 }
 
@@ -21,6 +21,8 @@ public enum LanguageOperation
     Open,
     /// <summary>Evaluates the target again, and takes over what is another way now.</summary>
     Refresh,
+    /// <summary>What the target's own file says: its folders, projects and configurations. It waits for no evaluation.</summary>
+    Solution,
     /// <summary>Files that are not open were written by another program.</summary>
     Reread,
     /// <summary>The compiler's problems and colours.</summary>
@@ -54,7 +56,31 @@ public enum BuildOperation { Restore, Build, Rebuild, Clean, Test, Run }
 public sealed record DocumentSnapshot(string Path, long Revision, string Text);
 public sealed record SourceLocation(string Path, int Line, int Column);
 public sealed record CodeProblem(ProblemSeverity Severity, string Code, string Message, SourceLocation? Location, string? Project);
-public sealed record ProjectInfo(string Name, string Path, string Framework, bool Runnable, string[] Documents, string[] References);
+public sealed record ProjectInfo(string Name, string Path, string Framework, bool Runnable, string[] Documents, string[] References)
+{
+    public PackageInfo[] Packages { get; init; } = [];
+    /// <summary>The shared frameworks it runs on.</summary>
+    public string[] Frameworks { get; init; } = [];
+    /// <summary>Its files that are not compiled, and those of the compiled ones that are shown elsewhere than they are.</summary>
+    public ProjectFile[] Files { get; init; } = [];
+}
+
+/// <param name="Version">The version asked for, or null where the project does not say.</param>
+public sealed record PackageInfo(string Name, string? Version);
+
+/// <param name="Path">Its path, from the project's folder where it is below that.</param>
+/// <param name="Link">Where it is shown in the project, for one that is elsewhere on the disk.</param>
+/// <param name="Under">The file it belongs to, if it says so.</param>
+public sealed record ProjectFile(string Path, string? Link, string? Under);
+
+/// <param name="Path">Its name and those of the folders it is in, with slashes between them.</param>
+public sealed record SolutionFolder(string Path, string[] Files);
+
+/// <param name="Folder">The path of the solution folder it is in, or an empty text.</param>
+public sealed record SolutionProject(string Name, string Path, string Folder);
+
+/// <param name="Path">The solution's file. For a filter, that of the whole solution.</param>
+public sealed record SolutionInfo(string Path, SolutionFolder[] Folders, SolutionProject[] Projects, string[] Configurations, string[] Platforms);
 
 /// <param name="Item">The entry's number, to accept it by.</param>
 /// <param name="Text">What it writes in place of the word, or null where it has to be accepted to know.</param>
@@ -108,6 +134,7 @@ public sealed record LanguageReply(int Version, long Id)
     public bool IsCancelled { get; init; }
     public string[] Messages { get; init; } = [];
     public ProjectInfo[] Projects { get; init; } = [];
+    public SolutionInfo? Solution { get; init; }
     /// <summary>Whether the projects are the ones of the last time, and may be others by now.</summary>
     public bool IsRemembered { get; init; }
     /// <summary>Whether a refresh found everything as it was.</summary>

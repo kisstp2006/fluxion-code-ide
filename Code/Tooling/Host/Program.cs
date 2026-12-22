@@ -21,7 +21,7 @@ Console.SetOut(Console.Error);
 
 // The services take a while to put together, so they are begun before anybody asks.
 _ = Task.Run(() => ProjectModel.Empty);
-var session = new CSharpSession(new ProjectMemory(args.FirstOrDefault()));
+var session = new CSharpSession(new ToolingMemory(args.FirstOrDefault()));
 var running = new ConcurrentDictionary<long, CancellationTokenSource>();
 var replies = Channel.CreateUnbounded<LanguageReply>(new UnboundedChannelOptions { SingleReader = true });
 var writing = Task.Run(WriteReplies);

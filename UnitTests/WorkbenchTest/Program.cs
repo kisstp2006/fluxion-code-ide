@@ -16,6 +16,8 @@ var checks = new List<(string Name, Action Run)>
 {
     ("output retention is bounded by lines and characters", OutputRetention),
     ("workspace tree filters generated folders and expands lazily", WorkspaceTreeExpansion),
+    ("a solution shows its folders, projects, what they depend on and their files", SolutionTrees.Shown),
+    ("what is open in a solution stays open when it is read again", SolutionTrees.KeptOpen),
     ("file search is bounded and skips generated folders", FileList),
     ("files are ranked by name before path", FileRanking),
     ("text search reads files, unsaved text and leaves binaries out", TextInFiles),
@@ -395,17 +397,22 @@ static void Git() => WithWorkspace(root =>
     File.WriteAllText(first, "one\n");
     File.WriteAllText(second, "two\n");
     Equal("main  a U, b U", Status());
-    repository.Stage([first, second], default);
+    // One of them is gone again by the time it is staged, as what programs write for a moment is.
+    var third = Path.Combine(root, "c.txt");
+    File.WriteAllText(third, "three\n");
+    var listed = repository.ReadStatus(default).Files;
+    File.Delete(third);
+    repository.Stage(listed, default);
     Equal("main  a A, b A", Status());
     repository.Unstage([second], hasCommit: false, default);
     Equal("main  a A, b U", Status());
-    repository.Stage([second], default);
+    repository.Stage(FilesOf(second), default);
     repository.Commit("Első\n\n# kept", default);
     Equal("main + ", Status());
     Equal("one\n", System.Text.Encoding.UTF8.GetString(repository.ReadCommitted(first, default)!));
     True(repository.ReadCommitted(Path.Combine(root, "none"), default) is null);
     File.WriteAllText(first, "changed\n");
-    repository.Stage([first], default);
+    repository.Stage(FilesOf(first), default);
     File.WriteAllText(first, "again\n");
     File.Delete(second);
     Equal("main + a C, a C, b D", Status());
@@ -423,6 +430,8 @@ static void Git() => WithWorkspace(root =>
         ? $"{parsed.Branch} {parsed.Ahead} -{parsed.Behind} {parsed.Files[0].Staged.ToString()[0]} {Path.GetFileNameWithoutExtension(parsed.Files[0].OldPath)} -> {Path.GetFileName(parsed.Files[0].Path)}" : null);
     // Git's own files are read-only, and would stay.
     foreach (var file in Directory.EnumerateFiles(Path.Combine(root, ".git"), "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+
+    GitFile[] FilesOf(string path) => [.. repository.ReadStatus(default).Files.Where(file => file.Path == path)];
 
     string Status()
     {

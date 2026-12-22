@@ -43,7 +43,7 @@ public sealed partial class Workbench
     // A closure is made where its variables are, hit or not: these keep them out of the loops that draw.
     private void LaterRun(string command) => Later(() => _commands.TryRun(command));
     private void LaterOpen(string path) => Later(() => RequestDocumentOpen(path));
-    private void LaterOpenWorkspace(string path) => Later(() => { _menu = null; OpenWorkspace(path); });
+    private void LaterOpenWorkspace(string path) => Later(() => { _menu = null; RequestOpen(path); });
     private void LaterGo(SourceLocation location) => Later(() => NavigateTo(location));
     private void LaterActivate(DocumentTab tab) => Later(() => Activate(tab));
     private void LaterClose(DocumentTab tab) => Later(() => CloseTab(tab));

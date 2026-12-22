@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Fluxion.Code.EditorCore.Languages;
 using Fluxion.Code.Workbench.Commands;
+using Fluxion.Code.Workbench.Workspace;
 
 namespace Fluxion.Code.Workbench.Configuration;
 
@@ -85,6 +86,11 @@ public sealed record WorkbenchLayout
     public required Dictionary<string, string> Tints { get; init; }
     /// <summary>What the file dialog offers, by the word for it.</summary>
     public required Dictionary<string, string[]> OpenFilters { get; init; }
+    public required Dictionary<string, string[]> SolutionFilters { get; init; }
+    /// <summary>The icon of each kind of entry in the tree of a solution.</summary>
+    public required Dictionary<SolutionNodeKind, string> TreeIcons { get; init; }
+    /// <summary>The ends of names that go under the same name with another end. A star stands for any one part of a name.</summary>
+    public required Dictionary<string, string> Nesting { get; init; }
 }
 
 /// <summary>Letters of the icon font, as hexadecimal code points.</summary>

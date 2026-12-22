@@ -1,0 +1,336 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Code.Tooling.Client;
+using Fluxion.Code.Tooling.Contracts;
+using Fluxion.Code.Workbench.Configuration;
+using Fluxion.Code.Workbench.Workspace;
+using Fluxion.RendererCore.UI;
+
+namespace Fluxion.Code.Workbench.Shell;
+
+/// <summary>The open solution: what takes its place, its tree, and what is done with one of its projects.</summary>
+public sealed partial class Workbench
+{
+    private SolutionInfo? _solution;
+    private SolutionTree? _solutionTree;
+    /// <summary>Whether the solution is still being read, and its tree is on the way.</summary>
+    private bool _solutionIsRead;
+    /// <summary>Whether the projects are what they are now, and not what was remembered of them.</summary>
+    private bool _projectsAreCurrent;
+    /// <summary>What was said while they were evaluated.</summary>
+    private string[] _projectMessages = [];
+    private bool _showsFiles;
+    private int _treeTurn;
+    /// <summary>Goes up with every workspace: what was begun for the one before is not taken any more.</summary>
+    private int _workspaceTurn;
+    private string _workspaceName = string.Empty;
+    /// <summary>Folders made here. A project does not say that it has an empty one.</summary>
+    private readonly HashSet<string> _madeFolders = new(StringComparer.OrdinalIgnoreCase);
+    private string _usualConfiguration = string.Empty;
+    private string? _pickedConfiguration;
+
+    private readonly Label<string> _configurationText = new();
+
+    private string Configuration => _pickedConfiguration ?? _usualConfiguration;
+    private bool ShowsSolution => !_showsFiles && (_solutionTree is not null || _solutionIsRead);
+
+    private void AddSolutionCommands()
+    {
+        _commands.Add("file.openSolution", () => RequestDialog(DialogPurpose.Solution));
+        _commands.Add("file.closeWorkspace", () => AskToSave(Unsaved, CloseWorkspace), () => _tree is not null);
+        _commands.Add("explorer.openSolution", () => RequestOpen(TargetPath!), () => TargetPath is { } path && ProjectTarget.IsSupported(path));
+        _commands.Add("explorer.solution", () => _showsFiles = !_showsFiles, () => _solutionTree is not null, isOn: () => ShowsSolution);
+        foreach (var operation in Enum.GetValues<BuildOperation>())
+            _commands.Add($"project.{operation.ToString().ToLowerInvariant()}", () => StartBuild(operation, TargetProject),
+                () => _build is null && _options.Tooling is not null && TargetProject is { } project && (operation != BuildOperation.Run || IsRunnable(project)));
+        _commands.Add("project.startup", () => SetStartup(_projects.First(project => project.Path.Equals(TargetProject, StringComparison.OrdinalIgnoreCase))),
+            () => TargetProject is { } project && IsRunnable(project));
+        _commands.Add("project.edit", () => RequestDocumentOpen(TargetPath!), () => TargetPath is not null);
+    }
+
+    /// <summary>The project a command is for: the one pointed at, or the one that has the open file.</summary>
+    private string? TargetProject => TargetPath is not { } path ? null : ProjectTarget.IsProject(path) ? path
+        : Array.Find(_projects, project => project.Documents.Contains(path))?.Path;
+
+    private bool IsRunnable(string path) => Array.Exists(_projects, project => project.Runnable && project.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+
+    private void SetStartup(ProjectInfo project)
+    {
+        _startup = (project.Path, project.Framework);
+        KeepSolutionState();
+        Log("note.startup", project.Name);
+    }
+
+    // ---- One workspace in place of another
+
+    private DocumentTab[] Unsaved => [.. _tabs.Where(static tab => tab.Document.IsModified)];
+
+    /// <summary>Opens what was chosen or dropped: a folder or a solution in place of the open one, any other file as text.</summary>
+    internal void RequestOpen(string path)
+    {
+        path = Path.GetFullPath(path);
+        if (Directory.Exists(path)) RequestWorkspace(path, null);
+        else if (ProjectTarget.IsSupported(path)) RequestWorkspace(Path.GetDirectoryName(path)!, path);
+        else RequestDocumentOpen(path);
+    }
+
+    private void RequestWorkspace(string folder, string? project)
+    {
+        var wanted = project ?? folder;
+        if (!Path.Exists(wanted))
+        {
+            _session = _session with { RecentWorkspaces = [.. _session.RecentWorkspaces.Where(recent => !recent.Equals(wanted, StringComparison.OrdinalIgnoreCase))] };
+            Notify(Tones.Bad, "note.openFailed", wanted, new FileNotFoundException().Message);
+            return;
+        }
+
+        ShowSideView(ExplorerView, toggles: false);
+        if (folder.Equals(_tree?.Root.Path, StringComparison.OrdinalIgnoreCase) && (project is null || project.Equals(_workspaceProject, StringComparison.OrdinalIgnoreCase))) return;
+        AskToSave(Unsaved, () =>
+        {
+            CloseWorkspace();
+            OpenWorkspace(folder, project);
+        });
+    }
+
+    /// <summary>Leaves nothing of the open workspace: no files, no places to go back to, no results.</summary>
+    private void CloseWorkspace()
+    {
+        _workspaceTurn++;
+        // The one in front goes last, so that no other is shown for a moment.
+        foreach (var tab in _tabs.OrderBy(tab => tab == _active).ToArray()) RemoveTab(tab);
+        _openingPaths.Clear();
+        _navigation = null;
+        _placesBack.Clear();
+        _placesForward.Clear();
+        _changeSets.Clear();
+        _results = null;
+        _madeFolders.Clear();
+        _workspaceStop.Cancel();
+        _watcher?.Dispose();
+        _gitWatcher?.Dispose();
+        (_watcher, _gitWatcher, _repository, _branch, _git, _changeRows) = (null, null, null, null, null, []);
+        _files = WorkspaceFileList.Empty;
+        (_searchResult, _searchRows, _searchStop) = (null, [], null);
+        (_tree, _workspaceProject, _workspaceName, _framework, _startup, _pickedConfiguration) = (null, null, string.Empty, null, null, null);
+        // A tree that is still being put together is not taken either.
+        _treeTurn++;
+        (_solution, _solutionTree, _solutionIsRead) = (null, null, false);
+        ReloadLanguage();
+        UpdateTitle();
+    }
+
+    private void OpenWorkspace(string path, string? project = null)
+    {
+        path = Path.GetFullPath(path);
+        if (!Directory.Exists(path))
+        {
+            Notify(Tones.Bad, "note.openFailed", path, new DirectoryNotFoundException().Message);
+            return;
+        }
+
+        var found = File.Exists(project) ? [project] : ProjectTarget.FindIn(path);
+        _workspaceProject = found.Length == 1 ? found[0] : _session.LastSolutionOf(found);
+        _workspaceName = WorkspaceTree.NameOf(path);
+        _tree = new WorkspaceTree(path);
+        _session = _session.WithRecent(project is null ? path : found[0]);
+        Log("note.workspace", project is null ? path : found[0]);
+        RefreshWorkspace();
+        TakeSolutionState();
+        ReloadLanguage();
+        UpdateTitle();
+        if (_workspaceProject is null && found.Length > 1) Post(() => PickSolution(found));
+    }
+
+    /// <summary>A folder may have several solutions. The one picked is taken the next time.</summary>
+    private void PickSolution(string[] found) => PickFrom("quick.solutions", found, path => (Path.GetFileName(path), string.Empty), static _ => false, path =>
+    {
+        _workspaceProject = path;
+        TakeSolutionState();
+        KeepSolutionState();
+        ReloadLanguage();
+        UpdateTitle();
+    });
+
+    private void TakeSolutionState()
+    {
+        if (_workspaceProject is not { } path) return;
+        _workspaceName = Path.GetFileNameWithoutExtension(path);
+        var state = _session.StateOf(path);
+        _startup = state?.Startup is { } startup ? (startup, state.Framework ?? string.Empty) : null;
+        _pickedConfiguration = state?.Configuration;
+    }
+
+    private void KeepSolutionState()
+    {
+        if (_workspaceProject is { } path) _session = _session.WithState(new SolutionState(path, _startup?.Path, _startup?.Framework, _pickedConfiguration));
+    }
+
+    // ---- The solution's own file, and its tree
+
+    private void LoadSolution(HostSession session)
+    {
+        var (stop, target) = (session.Token, _workspaceProject!);
+        if (_solution is null)
+        {
+            _solutionIsRead = true;
+            RecallSolution(target);
+        }
+
+        var request = new LanguageRequest(ToolingProtocol.Version, 0, LanguageOperation.Solution, target, Configuration, null, null, 0, []);
+        _ = Task.Run(async () =>
+        {
+            LanguageReply reply;
+            try { reply = await session.Host.RequestAsync(request, stop).ConfigureAwait(false); }
+            catch (Exception failed) { reply = new LanguageReply(ToolingProtocol.Version, 0) { Error = failed.Message }; }
+            Post(() =>
+            {
+                if (stop.IsCancellationRequested) return;
+                if (reply.Solution is not { } solution)
+                {
+                    _solutionIsRead = false;
+                    Notify(Tones.Bad, "note.openFailed", Path.GetFileName(target), reply.Error);
+                    return;
+                }
+
+                TakeSolution(solution);
+                // The usual one may be none of the solution's.
+                if (solution.Configurations.Length > 0 && !solution.Configurations.Contains(SolutionConfiguration.NameOf(Configuration), StringComparer.OrdinalIgnoreCase))
+                    PickConfiguration(ConfigurationsOf(solution)[0]);
+            });
+        });
+    }
+
+    /// <summary>Shows what the solution was the last time, until the language service has started and read it.</summary>
+    private void RecallSolution(string target)
+    {
+        var (memory, turn) = (new ToolingMemory(_options.Tooling?.Memory), _workspaceTurn);
+        InBackground(() => memory.RecallSolution(target), remembered =>
+        {
+            if (remembered is not null && turn == _workspaceTurn && _solution is null) TakeSolution(remembered);
+        });
+    }
+
+    private void TakeSolution(SolutionInfo solution)
+    {
+        _solution = solution;
+        BuildSolutionTree();
+    }
+
+    private void BuildSolutionTree()
+    {
+        if (_solution is not { } solution) return;
+        var turn = ++_treeTurn;
+        var (projects, said, folders) = (_projects, _projectsAreCurrent ? _projectMessages : null, _madeFolders.ToArray());
+        var words = new SolutionWords(Word(solution.Projects.Length == 1 ? "solution.nameOfOne" : "solution.name"), Word("solution.dependencies"), Word("solution.packages"), Word("solution.projects"), Word("solution.frameworks"),
+            Word("solution.notLoaded"), Word("solution.foreign"));
+        var rules = new SolutionTreeRules(_excluded, _layout.Nesting, words, folders);
+        // A project opened by itself shows those it refers to as well.
+        if (_workspaceProject is { } target && ProjectTarget.IsProject(target))
+            solution = solution with { Projects = [.. solution.Projects, .. projects.Where(project => project.Path != target).DistinctBy(project => project.Path).Select(project => new SolutionProject(project.Name, project.Path, string.Empty))] };
+        InBackground(() => SolutionTree.Build(solution, projects, said, rules), tree =>
+        {
+            if (turn != _treeTurn) return;
+            if (_solutionTree is { } before) tree.OpenLike(before);
+            _solutionTree = tree;
+            _solutionIsRead = false;
+        });
+    }
+
+    /// <summary>Shows a file or folder where it is now, before the projects are evaluated and say so themselves.</summary>
+    /// <param name="from">Where it was, or null for a new one.</param>
+    /// <param name="to">Where it is, or null for one that is gone.</param>
+    private void MoveInTree(string? from, string? to)
+    {
+        var owner = from is not null || to is null ? null : _projects.Where(project => IsWithin(to, Path.GetDirectoryName(project.Path)!)).MaxBy(static project => Path.GetDirectoryName(project.Path)!.Length)?.Path;
+        var isCompiled = Path.GetExtension(to.AsSpan()).Equals(CSharpExtension, StringComparison.OrdinalIgnoreCase);
+        _projects = [.. _projects.Select(project =>
+        {
+            var home = Path.GetDirectoryName(project.Path)!;
+            var isNew = project.Path == owner;
+            return project with
+            {
+                Documents = [.. project.Documents.Select(Moved).OfType<string>(), .. isNew && isCompiled ? [to!] : Array.Empty<string>()],
+                Files = [.. project.Files.Select(file => Moved(Path.GetFullPath(file.Path, home)) is { } path ? file with { Path = path } : null).OfType<ProjectFile>(),
+                    .. isNew && !isCompiled ? [new ProjectFile(to!, null, null)] : Array.Empty<ProjectFile>()],
+            };
+        })];
+        BuildSolutionTree();
+
+        string? Moved(string path) => from is null || !IsWithin(path, from) ? path
+            : to is null ? null : path.Equals(from, StringComparison.OrdinalIgnoreCase) ? to : Path.Combine(to, Path.GetRelativePath(from, path));
+    }
+
+    private static string IconOfWorkspace(string path) => ProjectTarget.IsSupported(path) ? "solution" : "folder";
+
+    /// <summary>A platform is only told where there are several, and the usual one never.</summary>
+    private static string[] ConfigurationsOf(SolutionInfo solution) => [.. solution.Configurations.SelectMany(name =>
+        solution.Platforms.Length < 2 ? [name] : solution.Platforms.Select(platform => SolutionConfiguration.Of(name, platform == SolutionConfiguration.UsualPlatform ? null : platform)))];
+
+    private static string TextOf(string configuration) => configuration.Replace("|", " | ", StringComparison.Ordinal);
+
+    private void PickConfiguration()
+    {
+        var choices = _solution is { Configurations.Length: > 0 } solution ? ConfigurationsOf(solution) : _data.Settings.First(setting => setting.Id == ConfigurationSetting).Options!;
+        PickFrom("quick.configurations", choices, name => (TextOf(name), string.Empty), name => name == Configuration, PickConfiguration);
+    }
+
+    private void PickConfiguration(string name)
+    {
+        if (name == Configuration) return;
+        _pickedConfiguration = name == _usualConfiguration ? null : name;
+        KeepSolutionState();
+        ReloadLanguage();
+    }
+
+    private void DrawSolution(Ui ui, SolutionTree tree)
+    {
+        var (active, startup) = (ActiveTab?.Document.Path, StartupProject?.Path);
+        ui.VirtualList("solution-tree"u8, (uint)tree.VisibleNodes.Count, ui.Sizes.TreeRow, out var first, out var end);
+        for (var index = (int)first; index < end; index++)
+        {
+            var (node, depth) = tree.VisibleNodes[index];
+            var expanded = node.IsExpanded;
+            var (icon, color) = node.Kind == SolutionNodeKind.File && !node.IsLinked ? FileIcon(ui, node.Name) : (node.IsLinked ? "link" : _layout.TreeIcons[node.Kind], ui.Ink(Inks.DimText));
+            if (node.IsBroken || node.Kind == SolutionNodeKind.Note) color = ui.Ink(Inks.Warning);
+            else if (node.Kind == SolutionNodeKind.Project && node.Path == startup) color = ui.Ink(Inks.Accent);
+            var happened = ui.TreeNode(node.IdBytes, node.NameBytes, ref expanded, new TreeOptions
+            {
+                // What a project holds may still be on its way.
+                Depth = depth, HasChildren = node.Children.Count > 0 || (node.Kind == SolutionNodeKind.Project && !node.IsBroken && !_projectsAreCurrent), Guides = true, Icon = _icons[icon], IconColor = color,
+                Selected = node.Kind == SolutionNodeKind.File && string.Equals(active, node.Path, StringComparison.OrdinalIgnoreCase),
+            });
+            if (happened != 0) LaterTouch(tree, node, happened);
+        }
+
+        ui.VirtualListEnd();
+    }
+
+    private void LaterTouch(SolutionTree tree, SolutionNode node, int happened) => Later(() =>
+    {
+        // A file that others are under opens by its name, and them by its arrow.
+        if (node.Kind == SolutionNodeKind.File && (happened & NodeFlags.Clicked) != 0) RequestDocumentOpen(node.Path!);
+        else if (node.Children.Count > 0 || node.Kind == SolutionNodeKind.Project) tree.Toggle(node);
+    });
+
+    private SolutionNode? SolutionNodeAtPointer()
+    {
+        foreach (var (node, _) in _solutionTree!.VisibleNodes)
+            if (_editor.Interface.IsPointerWithin(node.IdBytes)) return node;
+        return null;
+    }
+
+    private void OpenSolutionMenu()
+    {
+        if ((SolutionNodeAtPointer() ?? _solutionTree?.Root) is not { } node) return;
+        // A reference is another project of the solution, and has that one's menu.
+        if (_layout.ContextMenus.ContainsKey(MenuOf(node.Kind))) OpenContextMenu(MenuOf(node.Kind), node.Path);
+
+        static string MenuOf(SolutionNodeKind kind) => kind switch
+        {
+            SolutionNodeKind.Solution => "solution",
+            SolutionNodeKind.Project or SolutionNodeKind.Reference => "project",
+            SolutionNodeKind.File or SolutionNodeKind.Directory => "tree",
+            _ => string.Empty,
+        };
+    }
+}

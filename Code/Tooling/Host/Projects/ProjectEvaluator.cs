@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Diagnostics;
+using Fluxion.Code.Tooling.Contracts;
 
 namespace Fluxion.Code.Tooling.Host.Projects;
 
@@ -10,6 +11,9 @@ internal static class ProjectEvaluator
 {
     private const string Target = "FluxionCodeDescribe";
     private const int MostMessages = 100;
+    /// <summary>A project may have a folder of any size beside its code, and is described in one message with the others.</summary>
+    private const int MostFiles = 5_000;
+    private const char Between = '|';
     private const string AnswersPrefix = "fluxion-code-projects-";
     /// <summary>No evaluation takes so long that its folder is still in use then.</summary>
     private static readonly TimeSpan LongestUse = TimeSpan.FromDays(1);
@@ -60,7 +64,7 @@ internal static class ProjectEvaluator
         foreach (var argument in (string[])
         [
             "msbuild", target, "-nologo", "-verbosity:quiet", "-maxCpuCount", "-nodeReuse:false", $"-target:{Target}",
-            $"-property:Configuration={configuration}", $"-property:FluxionCodeAnswers={answers}",
+            $"-property:Configuration={SolutionConfiguration.NameOf(configuration)}", $"-property:FluxionCodeAnswers={answers}",
             $"-property:CustomAfterMicrosoftCommonTargets={Path.Combine(own, "Describe.targets")}",
             $"-property:CustomAfterMicrosoftCommonCrossTargetingTargets={Path.Combine(own, "DescribeFrameworks.targets")}",
             // What tells the targets that nobody is building: they compile nothing and go on past what is missing.
@@ -69,6 +73,8 @@ internal static class ProjectEvaluator
             // The compile step is skipped where its output is new enough; no output is.
             "-property:NonExistentFile=__None__/__None__",
         ]) start.ArgumentList.Add(argument);
+        var isProject = Path.GetExtension(target).Equals(".csproj", StringComparison.OrdinalIgnoreCase);
+        if (SolutionConfiguration.PlatformOf(configuration, isProject) is { } platform) start.ArgumentList.Add($"-property:Platform={platform}");
 
         using var process = Process.Start(start) ?? throw new IOException("Could not start MSBuild.");
         // Its many processes take what is left over where somebody works with the projects as they were.
@@ -94,6 +100,36 @@ internal static class ProjectEvaluator
         var values = lines.Select(line => line.Split('=', 2)).Where(parts => parts.Length == 2 && parts[1].Length > 0)
             .ToLookup(parts => parts[0], parts => parts[1]);
         return new ProjectDescription(values["path"].First(), values["name"].First(), values["framework"].FirstOrDefault() ?? string.Empty,
-            values["kind"].FirstOrDefault() ?? string.Empty, [.. values["output"]], [.. values["reference"].Order(StringComparer.OrdinalIgnoreCase)], [.. values["argument"]]);
+            values["kind"].FirstOrDefault() ?? string.Empty, [.. values["output"]], [.. values["reference"].Order(StringComparer.OrdinalIgnoreCase)], [.. values["argument"]],
+            PackagesOf(values), [.. values["shared"].Distinct(StringComparer.OrdinalIgnoreCase)], [.. values["direct"].Distinct(StringComparer.OrdinalIgnoreCase)], FilesOf(values));
+    }
+
+    private static PackageInfo[] PackagesOf(ILookup<string, string> values)
+    {
+        var central = values["version"].Select(line => line.Split(Between)).DistinctBy(parts => parts[0], StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(parts => parts[0], parts => parts[1], StringComparer.OrdinalIgnoreCase);
+        return [.. values["package"].Select(line => line.Split(Between))
+            // The name, the version that goes over the central one, the version, and whether the SDK put it there.
+            .Where(parts => !parts[3].Equals(bool.TrueString, StringComparison.OrdinalIgnoreCase))
+            .Select(parts => new PackageInfo(parts[0], parts[1].Length > 0 ? parts[1] : parts[2].Length > 0 ? parts[2] : central.GetValueOrDefault(parts[0])))
+            .DistinctBy(package => package.Name, StringComparer.OrdinalIgnoreCase).OrderBy(package => package.Name, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private static ProjectFile[] FilesOf(ILookup<string, string> values)
+    {
+        var folder = Path.GetDirectoryName(values["path"].First())!;
+        // A compiled file is known by the compiler's arguments already, unless there is more to say of it.
+        return [.. values["file"].Select(FileOf).Concat(values["compiled"].Select(FileOf).Where(file => file.Link is not null || file.Under is not null))
+            .DistinctBy(file => file.Path, StringComparer.OrdinalIgnoreCase).OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase).Take(MostFiles)];
+
+        ProjectFile FileOf(string line)
+        {
+            var parts = line.Split(Between);
+            var path = Path.GetRelativePath(folder, parts[0]);
+            return new ProjectFile(path.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal) ? parts[0] : path, Written(parts[1]), Written(parts[2]));
+        }
+
+        // A project may write its paths with either slash.
+        static string? Written(string path) => path.Length > 0 ? path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar) : null;
     }
 }

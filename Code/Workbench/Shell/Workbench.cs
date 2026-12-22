@@ -279,7 +279,13 @@ public sealed partial class Workbench : IDisposable
     private void ApplySettings()
     {
         _theme = _data.Theme(_settings);
-        _locale = _data.Locale(_settings);
+        var locale = _data.Locale(_settings);
+        if (locale != _locale)
+        {
+            _locale = locale;
+            BuildSolutionTree();
+        }
+
         ShowTheme(_theme);
         _editor.Interface.SetPace(_settings.IsOn("appearance.motion") ? 1 : 0);
         var options = _editor.Code.Options with
@@ -339,7 +345,7 @@ public sealed partial class Workbench : IDisposable
 
     private void UpdateTitle()
     {
-        var name = ActiveTab?.Name ?? (_tree is null ? null : _tree.Root.Name);
+        var name = ActiveTab?.Name ?? (_tree is null ? null : _workspaceName);
         _window.Title = name is null ? _locale["app.title"] : _locale.Format("app.windowTitle", name);
     }
 

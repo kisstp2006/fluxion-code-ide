@@ -3,6 +3,10 @@
   <Target Name="FluxionCodeDescribe" DependsOnTargets="Compile;CoreCompile"
           Condition="'$(MSBuildProjectExtension)' == '.csproj'">
     <ItemGroup>
+      <!-- NuGet adds those that are reached through others. -->
+      <_FluxionCodeReached Include="@(_TransitiveProjectReferences->'%(FullPath)')" />
+      <_FluxionCodeDirect Include="@(ProjectReference->'%(FullPath)')" Exclude="@(_FluxionCodeReached)" />
+      <_FluxionCodeLine Include="@(_FluxionCodeDirect->'direct=%(Identity)')" />
       <_FluxionCodeLine Include="path=$(MSBuildProjectFullPath)" />
       <_FluxionCodeLine Include="name=$(MSBuildProjectName)" />
       <_FluxionCodeLine Include="framework=$(TargetFramework)" />
@@ -11,6 +15,12 @@
       <_FluxionCodeLine Include="output=$(TargetRefPath)" />
       <_FluxionCodeLine Include="@(IntermediateAssembly->'output=%(FullPath)')" />
       <_FluxionCodeLine Include="@(_ResolvedProjectReferencePaths->'reference=%(FullPath)')" />
+      <_FluxionCodeLine Include="@(PackageReference->'package=%(Identity)|%(VersionOverride)|%(Version)|%(IsImplicitlyDefined)')" />
+      <_FluxionCodeLine Include="@(PackageVersion->'version=%(Identity)|%(Version)')" />
+      <_FluxionCodeLine Include="@(FrameworkReference->'shared=%(Identity)')" />
+      <_FluxionCodeLine Include="@(Compile->'compiled=%(FullPath)|%(Link)|%(DependentUpon)')" />
+      <_FluxionCodeLine Include="@(None->'file=%(FullPath)|%(Link)|%(DependentUpon)');@(Content->'file=%(FullPath)|%(Link)|%(DependentUpon)')" />
+      <_FluxionCodeLine Include="@(EmbeddedResource->'file=%(FullPath)|%(Link)|%(DependentUpon)');@(AdditionalFiles->'file=%(FullPath)|%(Link)|%(DependentUpon)')" />
       <_FluxionCodeLine Include="@(CscCommandLineArgs->'argument=%(Identity)')" />
     </ItemGroup>
     <WriteLinesToFile File="$(FluxionCodeAnswers)/$([System.Guid]::NewGuid()).txt" Lines="@(_FluxionCodeLine)" Overwrite="true" />

@@ -30,7 +30,7 @@ public sealed partial class Workbench
     private (uint Id, DialogPurpose Purpose)? _fileDialog;
     private int _untitledCount;
 
-    private enum DialogPurpose { File, Folder, Compare }
+    private enum DialogPurpose { File, Folder, Solution, Compare }
 
     /// <summary>An open file with what the shell keeps of it.</summary>
     private sealed class DocumentTab
@@ -156,12 +156,18 @@ public sealed partial class Workbench
     {
         if (_fileDialog is not null) return;
         var folder = purpose == DialogPurpose.Folder;
+        var (title, filters) = purpose switch
+        {
+            DialogPurpose.Folder => ("dialog.openFolder", []),
+            DialogPurpose.Solution => ("dialog.openSolution", _layout.SolutionFilters),
+            _ => ("dialog.openFile", _layout.OpenFilters),
+        };
         try
         {
             _fileDialog = (_context.OpenDialog(new PlatformDialogOptions
             {
-                Window = _window, Title = Word(folder ? "dialog.openFolder" : "dialog.openFile"), Folder = folder, InitialFolder = _tree?.Root.Path,
-                Filters = folder ? [] : [.. _layout.OpenFilters.Select(filter => new FileFilter(Word(filter.Key), filter.Value))],
+                Window = _window, Title = Word(title), Folder = folder, InitialFolder = _tree?.Root.Path,
+                Filters = [.. filters.Select(filter => new FileFilter(Word(filter.Key), filter.Value))],
             }), purpose);
         }
         catch (PlatformException failed)
@@ -175,27 +181,26 @@ public sealed partial class Workbench
         var purpose = _fileDialog!.Value.Purpose;
         _fileDialog = null;
         if (selected is null) return;
-        if (purpose == DialogPurpose.Folder) OpenWorkspace(selected);
-        else if (purpose == DialogPurpose.Compare) CompareWithFile(selected);
-        else RequestDocumentOpen(selected);
+        if (purpose == DialogPurpose.Compare) CompareWithFile(selected);
+        else RequestOpen(selected);
     }
 
     private void RequestDocumentOpen(string path)
     {
         path = Path.GetFullPath(path);
-        if (ProjectTarget.IsSupported(path) && _workspaceProject is null) OpenWorkspace(Path.GetDirectoryName(path)!, path);
-        else if (Directory.Exists(path)) OpenWorkspace(path);
-        else if (TabOf(path) is { } open) Activate(open);
+        if (TabOf(path) is { } open) Activate(open);
         else if (_openingPaths.Add(path)) OpenDocument(path);
     }
 
     private void OpenDocument(string path)
     {
         var activity = Word("status.opening");
+        var turn = _workspaceTurn;
         BeginActivity(activity);
         InBackground(() => EditorDocument.Open(path), document =>
         {
             EndOpening();
+            if (turn != _workspaceTurn) return;
             if (TabOf(document.Path) is { } known) Activate(known);
             else AddTab(document);
             Log("note.opened", document.Path);
@@ -384,28 +389,6 @@ public sealed partial class Workbench
 
     // ---- The workspace
 
-    private void OpenWorkspace(string path, string? project = null)
-    {
-        path = Path.GetFullPath(path);
-        if (!Directory.Exists(path))
-        {
-            _session = _session with { RecentWorkspaces = [.. _session.RecentWorkspaces.Where(recent => !recent.Equals(path, StringComparison.OrdinalIgnoreCase))] };
-            Notify(Tones.Bad, "note.openFailed", path, new DirectoryNotFoundException().Message);
-            return;
-        }
-
-        _workspaceProject = project ?? FindProject(path);
-        _framework = null;
-        _startup = null;
-        _showsProjects = false;
-        _tree = new WorkspaceTree(path);
-        _session = _session.WithRecent(path);
-        Log("note.workspace", path);
-        RefreshWorkspace();
-        ReloadLanguage();
-        UpdateTitle();
-    }
-
     /// <summary>Reads the folder again from nothing.</summary>
     private void RefreshWorkspace()
     {
@@ -444,13 +427,14 @@ public sealed partial class Workbench
             _excludedText = excluded;
             _excluded = ExcludedFolders.Parse(excluded);
             RefreshWorkspace();
+            BuildSolutionTree();
         }
         else if (_settings.IsOn("files.watch") != _watcher is not null) Watch();
 
-        if (_configuration == _settings.Text(ConfigurationSetting)) return;
-        var isFirst = _configuration.Length == 0;
-        _configuration = _settings.Text(ConfigurationSetting);
-        if (!isFirst) ReloadLanguage();
+        if (_usualConfiguration == _settings.Text(ConfigurationSetting)) return;
+        var isFirst = _usualConfiguration.Length == 0;
+        _usualConfiguration = _settings.Text(ConfigurationSetting);
+        if (!isFirst && _pickedConfiguration is null) ReloadLanguage();
     }
 
     private void DiskChanged(WorkspaceChanges changes)
@@ -495,9 +479,6 @@ public sealed partial class Workbench
         _tree!.RebuildVisibleNodes();
     }
 
-    private static string? FindProject(string root) => ((string[])["*.slnx", "*.sln", "*.csproj"])
-        .SelectMany(pattern => Directory.EnumerateFiles(root, pattern).Order(StringComparer.OrdinalIgnoreCase)).FirstOrDefault();
-
     private static bool IsWithin(string path, string folder)
     {
         var relative = Path.GetRelativePath(folder, path);
@@ -513,11 +494,17 @@ public sealed partial class Workbench
     private void CreateFile() => AskForName(Word("dialog.newFile"), TargetFolder!, string.Empty, "dialog.create", path => ChangeDisk(path, () =>
     {
         using (new FileStream(path, FileMode.CreateNew)) { }
+        MoveInTree(null, path);
         RequestDocumentOpen(path);
     }));
 
     private void CreateFolder() => AskForName(Word("dialog.newFolder"), TargetFolder!, string.Empty, "dialog.create",
-        path => ChangeDisk(path, () => Directory.CreateDirectory(path)));
+        path => ChangeDisk(path, () =>
+        {
+            Directory.CreateDirectory(path);
+            _madeFolders.Add(path);
+            BuildSolutionTree();
+        }));
 
     private void RenameTarget()
     {
@@ -530,6 +517,7 @@ public sealed partial class Workbench
             {
                 if (Directory.Exists(from)) Directory.Move(from, to);
                 else File.Move(from, to);
+                MoveInTree(from, to);
                 foreach (var tab in inside)
                 {
                     RemoveTab(tab);
@@ -547,6 +535,7 @@ public sealed partial class Workbench
             new Answer("dialog.delete", () => ChangeDisk(path, () =>
             {
                 Places.Trash(path);
+                MoveInTree(path, null);
                 foreach (var tab in _tabs.Where(tab => IsWithin(tab.Document.Path, path)).ToArray()) RemoveTab(tab);
             }), IsDanger: true),
         ]));
@@ -636,6 +625,7 @@ public sealed partial class Workbench
         _panelHeight = _session.PanelHeight ?? _metrics.PanelHeight;
         _sideView = _session.SideView ?? ExplorerView;
         _sideBarShown = _session.SideBarShown;
+        _showsFiles = _session.ExplorerShowsFiles;
         _panel = _session.PanelView is { } panel && _layout.Panels.Contains(panel) ? panel : ProblemsPanel;
         _panelShown = _session.PanelShown;
     }
@@ -643,10 +633,12 @@ public sealed partial class Workbench
     private void RestoreFiles()
     {
         if (_tree is null || !_tree.Root.Path.Equals(_session.Workspace, StringComparison.OrdinalIgnoreCase) || !_settings.IsOn("files.restoreSession")) return;
+        var turn = _workspaceTurn;
         var files = _session.Files.Where(file => File.Exists(file.Path) && TabOf(file.Path) is null).ToArray();
         var active = _active?.Document.Path ?? _session.ActiveFile;
         InBackground(() => files.Select(file => (file, Document: TryOpen(file.Path))).Where(item => item.Document is not null).ToArray(), opened =>
         {
+            if (turn != _workspaceTurn) return;
             foreach (var (file, document) in opened)
             {
                 if (TabOf(file.Path) is not null) continue;
@@ -672,7 +664,7 @@ public sealed partial class Workbench
         var session = _session with
         {
             Workspace = _tree?.Root.Path, Project = _workspaceProject, ActiveFile = _active?.Document.Path, SideView = _sideView, SideBarShown = _sideBarShown,
-            PanelView = _panel, PanelShown = _panelShown, SideWidth = _sideWidth, PanelHeight = _panelHeight,
+            PanelView = _panel, PanelShown = _panelShown, SideWidth = _sideWidth, PanelHeight = _panelHeight, ExplorerShowsFiles = _showsFiles,
             Files = [.. _tabs.Where(tab => !tab.Document.IsReadOnly && !tab.Document.IsUntitled).Select(tab =>
             {
                 var (line, column) = tab.Document.PositionAt(tab.Document.Buffer.Caret);

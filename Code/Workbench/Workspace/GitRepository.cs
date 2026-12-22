@@ -72,7 +72,13 @@ public sealed class GitRepository(string root, string folder)
         catch (GitException) { return null; }
     }
 
-    public void Stage(IEnumerable<string> paths, CancellationToken stop) => RunOn(paths, stop, "add", "--all");
+    /// <summary>A new file that is gone by now is passed over: git would leave the others as well.</summary>
+    public void Stage(IEnumerable<GitFile> files, CancellationToken stop)
+    {
+        string[] paths = [.. files.Where(static file => file.OnDisk != FileState.Untracked || Path.Exists(file.Path)).Select(static file => file.Path)];
+        // Without any, git would take everything there is.
+        if (paths.Length > 0) RunOn(paths, stop, "add", "--all");
+    }
 
     public void Unstage(IEnumerable<string> paths, bool hasCommit, CancellationToken stop)
     {

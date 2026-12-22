@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Text;
 using Fluxion.Code.RendererCore.EditorView;
+using Fluxion.Code.Tooling.Client;
 using Fluxion.Code.Workbench.Configuration;
 using Fluxion.Platform;
 using Fluxion.RendererCore.UI;
@@ -81,7 +82,7 @@ public sealed partial class Workbench
                 FileDialogClosed(happened.Paths.Count > 0 ? happened.Paths[0] : null);
                 break;
             case EventKind.Drop:
-                for (var index = 0; index < happened.Paths.Count; index++) RequestDocumentOpen(happened.Paths[index]);
+                for (var index = 0; index < happened.Paths.Count; index++) RequestOpen(happened.Paths[index]);
                 break;
         }
 
@@ -171,12 +172,18 @@ public sealed partial class Workbench
             OpenContextMenu("editor", null);
         }
         else if (TabAtPointer() is { } tab) OpenContextMenu("tab", tab.Document.Path);
-        else if (_sideBarShown && _sideView == ExplorerView && !_showsProjects && _tree is not null && _editor.Interface.IsPointerWithin(_text["project-pane"]))
+        else if (_sideBarShown && _sideView == ExplorerView && _tree is not null && _editor.Interface.IsPointerWithin(_text["project-pane"]))
         {
+            if (ShowsSolution)
+            {
+                OpenSolutionMenu();
+                return;
+            }
+
             foreach (var (node, _) in _tree.VisibleNodes)
                 if (_editor.Interface.IsPointerWithin(node.IdBytes))
                 {
-                    OpenContextMenu("tree", node.Path);
+                    OpenContextMenu(!node.IsDirectory && ProjectTarget.IsSupported(node.Path) ? "solutionFile" : "tree", node.Path);
                     return;
                 }
 

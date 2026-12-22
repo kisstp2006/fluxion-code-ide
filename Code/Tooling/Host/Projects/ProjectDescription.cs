@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Text.Json.Serialization;
+using Fluxion.Code.Tooling.Contracts;
 
 namespace Fluxion.Code.Tooling.Host.Projects;
 
@@ -7,7 +8,11 @@ namespace Fluxion.Code.Tooling.Host.Projects;
 /// <param name="Outputs">The files it makes, any of which another project may name.</param>
 /// <param name="References">The outputs of the projects it refers to.</param>
 /// <param name="Arguments">How the compiler is called for it.</param>
-public sealed record ProjectDescription(string Path, string Name, string Framework, string Kind, string[] Outputs, string[] References, string[] Arguments)
+/// <param name="Frameworks">The shared frameworks it runs on.</param>
+/// <param name="Projects">The projects it refers to itself, and not through others.</param>
+/// <param name="Files">Its files that are not compiled, and those of the compiled ones that are shown elsewhere than they are.</param>
+public sealed record ProjectDescription(string Path, string Name, string Framework, string Kind, string[] Outputs, string[] References, string[] Arguments,
+    PackageInfo[] Packages, string[] Frameworks, string[] Projects, ProjectFile[] Files)
 {
     [JsonIgnore]
     public (string, string) Key => (Path.ToUpperInvariant(), Framework.ToUpperInvariant());
@@ -15,8 +20,12 @@ public sealed record ProjectDescription(string Path, string Name, string Framewo
     [JsonIgnore]
     public bool IsRunnable => Kind is "Exe" or "WinExe";
 
-    public bool IsSameAs(ProjectDescription other) => Key == other.Key && Name == other.Name && Kind == other.Kind &&
+    /// <summary>Whether it is compiled the same way. What it is only shown by may differ.</summary>
+    public bool IsCompiledAs(ProjectDescription other) => Key == other.Key && Name == other.Name && Kind == other.Kind &&
         Outputs.SequenceEqual(other.Outputs) && References.SequenceEqual(other.References) && Arguments.SequenceEqual(other.Arguments);
+
+    public bool IsSameAs(ProjectDescription other) => IsCompiledAs(other) &&
+        Packages.SequenceEqual(other.Packages) && Frameworks.SequenceEqual(other.Frameworks) && Projects.SequenceEqual(other.Projects) && Files.SequenceEqual(other.Files);
 }
 
 [JsonSerializable(typeof(ProjectDescription[]))]

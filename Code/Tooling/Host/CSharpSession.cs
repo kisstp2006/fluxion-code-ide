@@ -14,7 +14,7 @@ namespace Fluxion.Code.Tooling.Host;
 /// The open target and its unsaved texts. Each request works on the solution as it was when the request came, which
 /// nothing changes any more, so any number of them run side by side.
 /// </summary>
-internal sealed class CSharpSession(ProjectMemory memory)
+internal sealed class CSharpSession(ToolingMemory memory)
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, (long Revision, SourceText Text)> _texts = new(StringComparer.OrdinalIgnoreCase);
@@ -38,6 +38,14 @@ internal sealed class CSharpSession(ProjectMemory memory)
     /// <summary>Takes a request's texts at once, and gives the work that answers it.</summary>
     public Func<CancellationToken, Task<LanguageReply>> Take(LanguageRequest request)
     {
+        if (request.Operation == LanguageOperation.Solution)
+            return async stop =>
+            {
+                var solution = await SolutionReader.ReadAsync(request.Target, stop).ConfigureAwait(false);
+                memory.KeepSolution(request.Target, solution);
+                return new LanguageReply(ToolingProtocol.Version, request.Id) { Solution = solution };
+            };
+
         lock (_gate)
         {
             var identity = (request.Target, request.Configuration);
@@ -137,7 +145,7 @@ internal sealed class CSharpSession(ProjectMemory memory)
 
     private async Task<Opened> OpenAsync((string Target, string Configuration) identity)
     {
-        if (memory.Recall(identity.Target, identity.Configuration) is { } remembered)
+        if (memory.Recall(identity.Target, identity.Configuration, ProjectJson.Default.ProjectDescriptionArray) is { } remembered)
         {
             TakeOver(identity, remembered);
             return new Opened(true, []);
@@ -145,7 +153,7 @@ internal sealed class CSharpSession(ProjectMemory memory)
 
         var evaluation = await ProjectEvaluator.EvaluateAsync(identity.Target, identity.Configuration, isAwaited: true, CancellationToken.None).ConfigureAwait(false);
         TakeOver(identity, evaluation.Projects);
-        memory.Keep(identity.Target, identity.Configuration, evaluation.Projects);
+        memory.Keep(identity.Target, identity.Configuration, evaluation.Projects, ProjectJson.Default.ProjectDescriptionArray);
         return new Opened(false, evaluation.Messages);
     }
 
@@ -153,7 +161,7 @@ internal sealed class CSharpSession(ProjectMemory memory)
     {
         var evaluation = await ProjectEvaluator.EvaluateAsync(identity.Target, identity.Configuration, isAwaited: false, stop).ConfigureAwait(false);
         var isChanged = TakeOver(identity, evaluation.Projects);
-        if (isChanged) memory.Keep(identity.Target, identity.Configuration, evaluation.Projects);
+        if (isChanged) memory.Keep(identity.Target, identity.Configuration, evaluation.Projects, ProjectJson.Default.ProjectDescriptionArray);
         return (isChanged, evaluation.Messages);
     }
 
@@ -167,9 +175,9 @@ internal sealed class CSharpSession(ProjectMemory memory)
         lock (_gate)
         {
             if (_identity != identity) throw new OperationCanceledException("Another target was opened.");
-            var isChanged = _views is null || !ReferenceEquals(model.Solution, before.Solution);
-            if (!isChanged) return false;
+            var isCompiledAnew = _views is null || !ReferenceEquals(model.Solution, before.Solution);
             _model = model;
+            if (!isCompiledAnew) return projects.Any(project => !before.Projects.Values.Any(project.IsSameAs));
             _warm.Clear();
             var views = new Views(model.Solution, draft);
             foreach (var (path, (_, text)) in _texts) views = views.Changed(solution => WithText(solution, path, text));
@@ -185,8 +193,10 @@ internal sealed class CSharpSession(ProjectMemory memory)
         return [.. model.Projects.Select(pair => (Description: pair.Value, Project: model.Solution.GetProject(pair.Key)!))
             .OrderBy(item => item.Description.Path, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Description.Framework, StringComparer.OrdinalIgnoreCase)
             .Select(item => new ProjectInfo(item.Description.Name, item.Description.Path, item.Description.Framework, item.Description.IsRunnable,
-                [.. item.Project.Documents.Select(document => document.FilePath!)],
-                [.. item.Project.ProjectReferences.Select(reference => model.Projects.GetValueOrDefault(reference.ProjectId)?.Path).OfType<string>()]))];
+                [.. item.Project.Documents.Select(document => document.FilePath!)], item.Description.Projects)
+            {
+                Packages = item.Description.Packages, Frameworks = item.Description.Frameworks, Files = item.Description.Files,
+            })];
     }
 
     // ---- The texts

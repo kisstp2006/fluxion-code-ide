@@ -11,7 +11,7 @@
     "code": "E943", "outline": "E8FD", "output": "E8A4", "terminal": "E756", "problems": "E7BA", "split": "E89F", "branch": "F003", "changes": "F003", "undo": "E7A7",
     "redo": "E7A6", "cut": "E8C6", "copy": "E8C8", "paste": "E77F", "rename": "E8AC", "delete": "E74D",
     "arrowUp": "E74A", "arrowDown": "E74B", "back": "E72B", "forward": "E72A", "replace": "E8AB", "theme": "E790",
-    "key": "E765", "open": "E8E5", "collapse": "E73F", "palette": "E945", "project": "F158", "test": "E9D5",
+    "key": "E765", "open": "E8E5", "collapse": "E73F", "palette": "E945", "project": "F158", "solution": "E8F1", "link": "E71B", "package": "E7B8", "framework": "E950", "test": "E9D5",
     "language": "E774", "keyboard": "E765", "sideBar": "E90C", "history": "E81C",
     "references": "E71B", "record": "E7C8", "format": "E8E4", "fix": "E82F"
   }

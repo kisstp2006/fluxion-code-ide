@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Code.EditorCore.Languages;
+using Fluxion.Code.Tooling.Client;
 using Fluxion.Code.Workbench.Workspace;
 using Fluxion.RendererCore.UI;
 
@@ -11,7 +12,6 @@ public sealed partial class Workbench
     private string _sideView = ExplorerView;
     private bool _sideBarShown = true;
     private float _sideWidth;
-    private bool _showsProjects;
 
     private void ShowSideView(string view, bool toggles = true)
     {
@@ -64,11 +64,10 @@ public sealed partial class Workbench
 
     private void DrawExplorer(Ui ui)
     {
-        BeginHeader(ui, _tree?.Root.Name ?? Word("view.explorer"));
+        BeginHeader(ui, _tree is null ? Word("view.explorer") : _workspaceName);
         if (_tree is not null)
         {
-            if (_projects.Length > 0 && IconButton(ui, _text["explorer-view"], "project", Word(_showsProjects ? "explorer.files" : "explorer.projects"), _showsProjects))
-                _showsProjects = !_showsProjects;
+            if (_workspaceProject is not null) CommandButton(ui, "explorer", "explorer.solution", showsState: true);
             CommandButton(ui, "explorer", "explorer.newFile");
             CommandButton(ui, "explorer", "explorer.refresh");
             CommandButton(ui, "explorer", "explorer.collapse");
@@ -76,7 +75,11 @@ public sealed partial class Workbench
 
         ui.Close();
         if (_tree is null) DrawEmpty(ui, "folder", "explorer.closed", "welcome.hint");
-        else if (_showsProjects && _projects.Length > 0) DrawProjects(ui);
+        else if (ShowsSolution)
+        {
+            if (_solutionTree is not null) DrawSolution(ui, _solutionTree);
+            else DrawEmpty(ui, "solution", "explorer.loading", "explorer.loadingHint");
+        }
         else if (_tree.Root.Error is { } error) ui.Message(_text[error], Tones.Warning);
         else if (_tree.VisibleNodes.Count == 0 && _tree.Root.IsLoaded) DrawEmpty(ui, "folder", "explorer.empty", "explorer.emptyHint");
         else DrawTree(ui, _tree);
@@ -98,6 +101,8 @@ public sealed partial class Workbench
             });
             if (happened == 0) continue;
             if (node.IsDirectory) LaterToggle(node);
+            // One click reads it, two open it as what it is.
+            else if ((happened & NodeFlags.Double) != 0 && ProjectTarget.IsSupported(node.Path)) LaterOpenWorkspace(node.Path);
             else if ((happened & NodeFlags.Clicked) != 0) LaterOpen(node.Path);
         }
 
@@ -111,25 +116,6 @@ public sealed partial class Workbench
         var language = _data.LanguageOf(name);
         var color = language?.IconColor is { } known ? _theme.CodeColors[known] : ui.Ink(Inks.DimText);
         return (language?.Icon ?? "file", color);
-    }
-
-    private void DrawProjects(Ui ui)
-    {
-        ui.VirtualList("evaluated-projects"u8, (uint)_projectRows.Length, _metrics.RowHeight, out var first, out var end);
-        for (var index = (int)first; index < end; index++)
-        {
-            var row = _projectRows[index];
-            var id = _text[row.Id];
-            var isSelected = row.File is not null && string.Equals(ActiveTab?.Document.Path, row.File, StringComparison.OrdinalIgnoreCase);
-            BeginRow(ui, id, isSelected, inset: (ushort)(ui.Sizes.Loose + row.Depth * _metrics.FoldWidth));
-            var (icon, color) = row.File is null ? ("project", ui.Ink(Inks.DimText)) : FileIcon(ui, Path.GetFileName(row.File));
-            DrawIcon(ui, icon, _metrics.ToolIcon, color);
-            Say(ui, row.Label, strong: row.Depth == 0);
-            if (row.Detail.Length > 0) Say(ui, row.Detail, Inks.DimText);
-            if (EndControl(ui, id) && row.File is { } file) LaterOpen(file);
-        }
-
-        ui.VirtualListEnd();
     }
 
     private void DrawOutline(Ui ui)

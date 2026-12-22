@@ -162,9 +162,6 @@ public sealed partial class Workbench
     private void PickLocale() => PickFrom("quick.locales", _data.Locales, pair => (pair.Value.Name, pair.Key), pair => pair.Value == _locale,
         pair => _settings.Set("appearance.language", pair.Key));
 
-    private void PickConfiguration() => PickFrom("quick.configurations", _data.Settings.First(setting => setting.Id == ConfigurationSetting).Options!,
-        name => (name, string.Empty), name => name == Configuration, name => _settings.Set(ConfigurationSetting, name));
-
     private void PickFramework() => PickFrom<string?>("quick.frameworks", [null, .. _frameworks],
         name => (name ?? Word("build.anyFramework"), string.Empty), name => name == _framework, name =>
         {
@@ -176,11 +173,7 @@ public sealed partial class Workbench
     {
         var runnable = _projects.Where(project => project.Runnable).ToArray();
         if (runnable.Length == 0) Notify(Tones.Warning, "build.noRunnable");
-        else PickFrom("quick.startup", runnable, project => (project.Name, project.Framework), project => project == StartupProject, project =>
-        {
-            _startup = (project.Path, project.Framework);
-            Log("note.startup", project.Name);
-        });
+        else PickFrom("quick.startup", runnable, project => (project.Name, project.Framework), project => project == StartupProject, SetStartup);
     }
 
     private static bool Fits(string label, string query) => WorkspaceFiles.HasInOrder(label, query);
@@ -193,9 +186,14 @@ public sealed partial class Workbench
     {
         if (_filesAreFresh || _tree is not { } tree) return;
         _filesAreFresh = true;
-        var (root, excluded) = (tree.Root.Path, _excluded);
+        var (root, excluded, ofProjects) = (tree.Root.Path, _excluded, _projectFiles);
         var stop = _workspaceStop.Token;
-        InBackground(() => WorkspaceFiles.List(root, excluded, _options.FileLimits, stop), files =>
+        InBackground(() =>
+        {
+            var inside = WorkspaceFiles.List(root, excluded, _options.FileLimits, stop);
+            // The projects of a solution may lie beside its folder.
+            return inside with { Paths = [.. inside.Paths, .. ofProjects.Where(path => !IsWithin(path, root) && !excluded.Hold(Path.GetPathRoot(path)!, path)).Order(StringComparer.OrdinalIgnoreCase)] };
+        }, files =>
         {
             _files = files;
             _filesAreRead = true;

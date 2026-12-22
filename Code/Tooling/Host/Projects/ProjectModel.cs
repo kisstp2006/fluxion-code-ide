@@ -29,7 +29,7 @@ internal sealed record ProjectModel(Solution Solution, ImmutableDictionary<Proje
             foreach (var output in project.Outputs) makers.TryAdd(output, ids[project.Key]);
 
         var present = new ConcurrentDictionary<string, bool>(Paths);
-        var changed = descriptions.Where(project => !known.TryGetValue(project.Key, out var old) || !old.Description.IsSameAs(project)).ToArray();
+        var changed = descriptions.Where(project => !known.TryGetValue(project.Key, out var old) || !old.Description.IsCompiledAs(project)).ToArray();
         var solution = Solution;
         foreach (var id in Projects.Keys.Except(ids.Values)) solution = solution.RemoveProject(id);
         var made = new ProjectInfo[changed.Length];

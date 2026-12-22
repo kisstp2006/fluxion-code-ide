@@ -4,6 +4,7 @@ using System.Text;
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.RendererCore.EditorView;
 using Fluxion.Code.EditorCore.Languages;
+using Fluxion.Code.Tooling.Contracts;
 using Fluxion.Code.Workbench.Clipboard;
 using Fluxion.Code.Workbench.Configuration;
 using Fluxion.Code.Workbench.Shell;
@@ -26,6 +27,10 @@ if (args is ["--part", var share, .. var rest])
     (part, parts) = (int.Parse(share.Split('/')[0]), int.Parse(share.Split('/')[1]));
     args = rest;
 }
+
+// "--only folder" runs those that have the word in their name.
+var only = string.Empty;
+if (args is ["--only", var word, .. var kept]) (only, args) = (word, kept);
 
 // "--scale 1.5" runs them as on a screen of that scale.
 if (args is ["--scale", var scaleText, .. var others])
@@ -720,6 +725,31 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
             catch (IOException) { return string.Empty; }
         }
     }),
+    ("another folder takes the place of the open one, whose files are closed", desktop =>
+    {
+        var other = Directory.CreateDirectory(System.IO.Path.Combine(desktop.WorkspacePath, "Other"));
+        var otherFile = System.IO.Path.Combine(other.FullName, "Other.cs");
+        File.WriteAllText(otherFile, "class Other { }");
+        desktop.Open(desktop.SecondPath);
+        desktop.WaitFor(() => desktop.Path == desktop.SecondPath, "B did not open.");
+        desktop.Type('x');
+        desktop.Choose(other.FullName);
+        desktop.WaitFor(() => desktop.HasBox("dialog.save"), "Unsaved text was not asked about.");
+        desktop.Click("dialog.cancel");
+        desktop.WaitFor(() => !desktop.HasBox("dialog.save"), "The question did not go.");
+        desktop.Check(desktop.Text == "xclass B { }" && desktop.HasBox($"document:{desktop.FirstPath}:close"), "Cancelling did not keep the open files.");
+        desktop.Choose(other.FullName);
+        desktop.WaitFor(() => desktop.HasBox("dialog.save"), "Unsaved text was not asked about again.");
+        desktop.Click("dialog.save");
+        desktop.WaitFor(() => desktop.HasBox(otherFile), "The other folder did not open.");
+        desktop.Check(File.ReadAllText(desktop.SecondPath) == "xclass B { }", "The text was not saved.");
+        desktop.Check(!desktop.HasBox($"document:{desktop.FirstPath}:close") && !desktop.HasBox($"document:{desktop.SecondPath}:close"), "Files of the folder before stayed open.");
+        desktop.Check(!desktop.CanRun("go.back"), "The places of the folder before are still gone back to.");
+        desktop.Choose(desktop.WorkspacePath);
+        desktop.WaitFor(() => desktop.HasBox(desktop.SecondPath) && !desktop.HasBox(otherFile), "The first folder did not come back.");
+        desktop.Run("file.closeWorkspace");
+        desktop.WaitFor(() => desktop.HasBox("welcome:file.openSolution") && !desktop.HasBox(desktop.SecondPath), "Closing the folder did not leave the welcome page.");
+    }),
     ("the session remembers what was open", desktop =>
     {
         desktop.WaitFor(() => desktop.HasBox(desktop.SecondPath), "The explorer did not show B.");
@@ -730,19 +760,91 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
     }),
 };
 
-var testCount = 0;
-foreach (var (name, run) in tests.Where((_, index) => index % parts == part - 1))
+// What is remembered shows before the language service has started. Here it never does.
+var memoryTests = new (string Name, Action<DesktopFixture> Run)[]
 {
-    testCount++;
-    try
+    ("a solution shows from memory, and leaves nothing behind for the folder that is opened next", desktop =>
     {
-        DesktopFixture.Run(run);
-        Console.WriteLine($"PASS {name}");
-    }
-    catch (Exception error)
+        var solution = desktop.WriteSolution();
+        desktop.Remember(solution, "App", "Library");
+        desktop.Choose(solution);
+        desktop.WaitFor(() => desktop.HasBox($"project:{desktop.AppProject}") && desktop.HasBox($"project:{desktop.LibraryProject}"), "The remembered solution did not show.");
+        desktop.Choose(desktop.FolderPath);
+        desktop.WaitFor(() => desktop.HasBox(desktop.ChildPath), "The folder did not show its file.");
+        desktop.Check(!desktop.HasBox($"project:{desktop.AppProject}") && !desktop.CanRun("explorer.solution"), "The solution before is still shown.");
+    }),
+    ("two clicks on a solution in the folder open it, and one shows its text", desktop =>
     {
-        failed++;
-        Console.Error.WriteLine($"FAIL {name}: {error}");
+        var solution = desktop.WriteSolution();
+        desktop.Remember(solution, "App");
+        var folder = System.IO.Path.GetDirectoryName(solution)!;
+        File.WriteAllText(System.IO.Path.Combine(folder, "Other.slnx"), "<Solution />");
+        desktop.Choose(folder);
+        desktop.WaitFor(() => desktop.HasBox("choice:0"), "Nothing asked which of two solutions is meant.");
+        desktop.Key(Key.Escape);
+        desktop.WaitFor(() => desktop.HasBox(solution), "The folder does not show its solution.");
+        desktop.Click(solution);
+        desktop.WaitFor(() => desktop.Path == solution, "One click did not show the text.");
+        desktop.Check(!desktop.HasBox($"project:{desktop.AppProject}"), "One click opened the solution.");
+        desktop.Click(solution);
+        desktop.Click(solution);
+        desktop.WaitFor(() => desktop.HasBox($"project:{desktop.AppProject}"), "Two clicks did not open the solution.");
+        desktop.Check(!desktop.HasBox($"document:{solution}:close"), "The text of the folder before stayed open.");
+    }),
+    ("a folder with several solutions asks which one, and takes it the next time", desktop =>
+    {
+        var solution = desktop.WriteSolution();
+        desktop.Remember(solution, "App");
+        var folder = System.IO.Path.GetDirectoryName(solution)!;
+        File.WriteAllText(System.IO.Path.Combine(folder, "Other.slnx"), "<Solution />");
+        desktop.Choose(folder);
+        desktop.WaitFor(() => desktop.HasBox("choice:1"), "Nothing asked which of two solutions is meant.");
+        foreach (var letter in "Shop") desktop.Type(letter);
+        desktop.Draw();
+        desktop.Key(Key.Enter);
+        desktop.WaitFor(() => desktop.HasBox($"project:{desktop.AppProject}"), "The solution that was picked did not open.");
+        desktop.Choose(desktop.FolderPath);
+        desktop.WaitFor(() => desktop.HasBox(desktop.ChildPath), "The other folder did not open.");
+        desktop.Choose(folder);
+        desktop.WaitFor(() => desktop.HasBox($"project:{desktop.AppProject}"), "The solution that was picked last did not open.");
+        desktop.Check(!desktop.HasBox("choice:0"), "It was asked again.");
+    }),
+    ("a solution of several platforms is built for the one picked, which is kept", desktop =>
+    {
+        var solution = desktop.WriteSolution();
+        desktop.Remember(solution, "App");
+        desktop.Choose(solution);
+        desktop.WaitFor(() => desktop.HasBox($"project:{desktop.AppProject}"), "The solution did not open.");
+        desktop.Run("build.configuration");
+        desktop.WaitFor(() => desktop.HasBox("choice:3"), "Not every configuration and platform is offered.");
+        foreach (var letter in "Release | x64") desktop.Type(letter);
+        desktop.Draw();
+        desktop.Key(Key.Enter);
+        desktop.Draw();
+        desktop.Check(desktop.SaveSession().StateOf(solution)?.Configuration == "Release|x64", "The platform was not kept for the solution.");
+        desktop.Check(desktop.HasBox($"project:{desktop.AppProject}"), "The tree went while the language service starts again.");
+    }),
+};
+
+var testCount = 0;
+RunAll(tests, null);
+RunAll(memoryTests, new ToolingPaths("none.dll", "none.dll"));
+
+void RunAll((string Name, Action<DesktopFixture> Run)[] all, ToolingPaths? tooling)
+{
+    foreach (var (name, run) in all.Where((test, index) => index % parts == part - 1 && test.Name.Contains(only, StringComparison.Ordinal)))
+    {
+        testCount++;
+        try
+        {
+            DesktopFixture.Run(run, tooling);
+            Console.WriteLine($"PASS {name}");
+        }
+        catch (Exception error)
+        {
+            failed++;
+            Console.Error.WriteLine($"FAIL {name}: {error}");
+        }
     }
 }
 
@@ -752,7 +854,7 @@ if (args.Length == 2)
     [
         ("project loading, definition, build and diagnostic navigation through the workbench", desktop =>
         {
-            desktop.WaitFor(() => desktop.HasBox("explorer-view"), "The evaluated C# project did not appear.");
+            desktop.WaitFor(() => desktop.HasLanguage && desktop.HasBox($"project:{desktop.ProjectPath}"), "The evaluated C# project did not appear.");
             var original = desktop.Text;
             desktop.GoTo(1, original.Length);
             desktop.Insert("void Use() {  } ");
@@ -798,7 +900,7 @@ if (args.Length == 2)
         }),
         ("references, a rename over files with one undo, format and fixes", desktop =>
         {
-            desktop.WaitFor(() => desktop.HasBox("explorer-view") && desktop.HasLanguage, "The C# service did not start.");
+            desktop.WaitFor(() => desktop.HasLanguage, "The C# service did not start.");
             var original = desktop.Text;
             var second = File.ReadAllText(desktop.SecondPath);
             desktop.GoTo(1, "class A { ".Length + 1);
@@ -849,21 +951,55 @@ if (args.Length == 2)
                 catch (IOException) { return string.Empty; }
             }
         }),
+        ("a solution opens over the folder, and its projects are built, started and grown from its tree", desktop =>
+        {
+            var solution = desktop.WriteSolution();
+            desktop.Open(desktop.SecondPath);
+            desktop.Choose(solution);
+            desktop.WaitFor(() => desktop.HasBox($"project:{desktop.AppProject}") && desktop.HasBox($"project:{desktop.LibraryProject}") && desktop.HasLanguage, "The solution did not show its projects.", DesktopFixture.BuildLimit);
+            desktop.Check(!desktop.HasBox($"document:{desktop.SecondPath}:close"), "A file of the folder before stayed open.");
+            desktop.WaitFor(() => desktop.HasBox("solution:/Extra"), "The solution folder is missing.");
+            desktop.Click($"project:{desktop.LibraryProject}");
+            var library = $"project:{desktop.LibraryProject}/Greeting.cs";
+            desktop.WaitFor(() => desktop.HasBox(library), "The project did not show its file.", DesktopFixture.BuildLimit);
+            desktop.Click(library);
+            desktop.WaitFor(() => desktop.Path.EndsWith("Greeting.cs", StringComparison.Ordinal), "The file did not open from the tree.");
+            desktop.Click($"project:{desktop.AppProject}");
+            desktop.WaitFor(() => desktop.HasBox($"project:{desktop.AppProject}/Dependencies"), "The project does not say what it depends on.");
+            desktop.Click($"project:{desktop.AppProject}/Dependencies");
+            desktop.WaitFor(() => desktop.HasBox($"project:{desktop.AppProject}/Dependencies/Projects"), "The reference to the library is missing.");
+
+            desktop.WaitFor(() => !desktop.IsReadingProjects, "The projects were not read to the end.", DesktopFixture.BuildLimit);
+
+            // A file made in the project is there at once, and is the project's own by the time it is evaluated.
+            desktop.RightClick($"project:{desktop.LibraryProject}");
+            desktop.WaitFor(() => desktop.HasBox("entry:explorer.newFile"), "The project has no menu.");
+            desktop.Click("entry:explorer.newFile");
+            desktop.WaitFor(() => desktop.HasBox("dialog-name"), "The new file has no name to give.");
+            foreach (var letter in "Added.cs") desktop.Type(letter);
+            desktop.Draw();
+            desktop.Key(Key.Enter);
+            desktop.WaitFor(() => desktop.HasBox($"project:{desktop.LibraryProject}/Added.cs"), "The new file is not in the project.");
+            desktop.WaitFor(() => !desktop.IsReadingProjects, "The projects were not read again.", DesktopFixture.BuildLimit);
+            desktop.Check(desktop.HasBox($"project:{desktop.LibraryProject}/Added.cs"), "The new file left the project again.");
+
+            desktop.RightClick($"project:{desktop.AppProject}");
+            desktop.WaitFor(() => desktop.HasBox("entry:project.startup"), "The project cannot be made the one that starts.");
+            desktop.Click("entry:project.startup");
+            desktop.RightClick($"project:{desktop.AppProject}");
+            desktop.WaitFor(() => desktop.HasBox("entry:project.run"), "The project cannot be run.");
+            desktop.Click("entry:project.run");
+            desktop.WaitFor(() => desktop.Output.Contains("hello from the library"), "The project did not run.", DesktopFixture.BuildLimit);
+            desktop.Check(desktop.SaveSession().StateOf(solution)?.Startup == desktop.AppProject, "The startup project is not kept for the solution.");
+            desktop.WaitFor(() => !desktop.IsBuilding, "The run did not end.");
+
+            // The solution, its files and its projects go when the folder comes back.
+            desktop.Choose(desktop.WorkspacePath);
+            desktop.WaitFor(() => desktop.HasBox($"project:{desktop.ProjectPath}"), "The project of the folder did not come back.", DesktopFixture.BuildLimit);
+            desktop.Check(!desktop.HasBox($"project:{desktop.AppProject}") && !desktop.HasBox("solution:/Extra"), "The solution before is still shown.");
+        }),
     ];
-    foreach (var (name, run) in languageTests.Where((_, index) => index % parts == part - 1))
-    {
-        testCount++;
-        try
-        {
-            DesktopFixture.Run(run, new ToolingPaths(Path.GetFullPath(args[0]), Path.GetFullPath(args[1])));
-            Console.WriteLine($"PASS {name}");
-        }
-        catch (Exception error)
-        {
-            failed++;
-            Console.Error.WriteLine($"FAIL {name}: {error}");
-        }
-    }
+    RunAll(languageTests, new ToolingPaths(Path.GetFullPath(args[0]), Path.GetFullPath(args[1])));
 }
 Console.WriteLine($"{testCount - failed}/{testCount} desktop integration checks passed.");
 return failed == 0 ? 0 : 1;
@@ -877,6 +1013,8 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
     private const uint WindowHeight = 900;
     private const int RgbaBytesPerPixel = 4;
     private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(20);
+    /// <summary>A build starts several programs, which a busy computer takes long for.</summary>
+    public static readonly TimeSpan BuildLimit = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(10);
 
     /// <summary>A program that was just stopped holds the folder it ran in a little longer.</summary>
@@ -932,7 +1070,7 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
             using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Icons, data.Fonts.Code);
             using var editor = new EditorView(graphics, fonts, EditorDocument.Open(firstPath));
             var clipboard = new KeptClipboard();
-            using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions { WorkspaceRoot = workspace.FullName, Tooling = tooling, Scale = Scale, Clipboard = clipboard });
+            using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions { WorkspaceRoot = workspace.FullName, Tooling = tooling is null ? null : tooling with { Memory = MemoryOf(user) }, Scale = Scale, Clipboard = clipboard });
             var desktop = new DesktopFixture(window, graphics, editor, workbench, workspace.FullName, firstPath, secondPath, folderPath, childPath) { Clipboard = clipboard };
             desktop.Draw();
             desktop.Draw();
@@ -956,6 +1094,43 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
     public required KeptClipboard Clipboard { get; init; }
     public string FirstPath { get; } = firstPath;
     public string SecondPath { get; } = secondPath;
+    public string ProjectPath => System.IO.Path.Combine(workspaceFolder, "Example.csproj");
+    public string AppProject => System.IO.Path.Combine(workspaceFolder, "Shop", "App", "App.csproj");
+    public string LibraryProject => System.IO.Path.Combine(workspaceFolder, "Shop", "Library", "Library.csproj");
+    public bool IsReadingProjects => workbench.IsReadingProjects;
+    public bool IsBuilding => workbench.IsBuilding;
+    public IEnumerable<string> Output => workbench.OutputTail;
+
+    private static string MemoryOf(string userFolder) => System.IO.Path.Combine(userFolder, "memory");
+
+    /// <summary>Has a solution remembered as one of these projects, and of two configurations for two platforms.</summary>
+    public void Remember(string solution, params string[] projects) => new ToolingMemory(MemoryOf(UserFolder)).KeepSolution(solution, new SolutionInfo(solution, [],
+        [.. projects.Select(name => new SolutionProject(name, System.IO.Path.Combine(System.IO.Path.GetDirectoryName(solution)!, name, $"{name}.csproj"), string.Empty))], ["Debug", "Release"], ["Any CPU", "x64"]));
+
+    /// <summary>A solution of a program and a library, which is in a solution folder.</summary>
+    public string WriteSolution()
+    {
+        Write("Library/Library.csproj", """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>""");
+        Write("Library/Greeting.cs", """public static class Greeting { public static string Text => "hello from the library"; }""");
+        Write("App/App.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>
+              <ItemGroup><ProjectReference Include="../Library/Library.csproj" /></ItemGroup>
+            </Project>
+            """);
+        Write("App/Program.cs", "System.Console.WriteLine(Greeting.Text);");
+        return Write("Shop.slnx", """<Solution><Folder Name="/Extra/"><File Path="App/Program.cs" /></Folder><Project Path="App/App.csproj" /><Project Path="Library/Library.csproj" /></Solution>""");
+
+        string Write(string name, string text)
+        {
+            var path = System.IO.Path.GetFullPath(System.IO.Path.Combine(workspaceFolder, "Shop", name));
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+            return path;
+        }
+    }
+
+    public string WorkspacePath => workspaceFolder;
     public string FolderPath { get; } = folderPath;
     /// <summary>Where the program keeps the person's own files.</summary>
     public string UserFolder => System.IO.Path.Combine(workspaceFolder, "bin");
@@ -969,6 +1144,9 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         Key(Fluxion.Platform.Key.Enter);
         WaitFor(() => Path == path, "The file did not open.");
     }
+
+    /// <summary>Opens what a dialog, the list of the last ones or a drop would give.</summary>
+    public void Choose(string path) => workbench.RequestOpen(path);
 
     public string ChildPath { get; } = childPath;
     public string Path => editor.Document.Path;
@@ -1222,7 +1400,7 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         Button = new ButtonData { Button = button, Action = action, X = x, Y = y, Mods = mods },
     });
 
-    public void WaitFor(Func<bool> ready, string error)
+    public void WaitFor(Func<bool> ready, string error, TimeSpan? limit = null)
     {
         var timer = Stopwatch.StartNew();
         do
@@ -1230,7 +1408,7 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
             Draw();
             if (ready()) return;
             Thread.Sleep(PollInterval);
-        } while (timer.Elapsed < WaitLimit);
+        } while (timer.Elapsed < (limit ?? WaitLimit));
 
         throw new InvalidOperationException($"{error} The program said: {string.Join(" | ", workbench.OutputTail)}");
     }

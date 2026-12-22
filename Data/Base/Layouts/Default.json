@@ -12,7 +12,7 @@
     "wideToolbar": 1080, "narrowToolbar": 760, "menuBarToolbar": 1240
   },
   "menuBar": [
-    { "id": "file", "items": ["file.new", "file.untitled", "file.open", "file.openFolder", "-", "file.save", "file.saveAs", "file.saveAll", "file.reload", "-", "file.close", "file.closeAll", "-", "app.settings", "app.exit"] },
+    { "id": "file", "items": ["file.new", "file.untitled", "-", "file.openSolution", "file.openFolder", "file.open", "-", "file.save", "file.saveAs", "file.saveAll", "file.reload", "-", "file.close", "file.closeAll", "file.closeWorkspace", "-", "app.settings", "app.exit"] },
     { "id": "edit", "items": ["text.undo", "text.redo", "-", "text.cut", "text.copy", "text.paste", "text.pasteHistory", "-", "find.show", "find.replace", "find.inFiles", "find.replaceInFiles", "changes.undo", "-", "text.toggleComment", "code.fixes", "code.rename", "code.format", "code.indentation", "-", "macro.record", "macro.play", "macro.pick", "macro.save", "macro.file"] },
     { "id": "selection", "items": ["text.selectAll", "text.growSelection", "text.shrinkSelection", "-", "text.selectNextOccurrence", "text.selectAllOccurrences", "text.caretAbove", "text.caretBelow", "-", "text.blockStart", "text.blockEnd"] },
     { "id": "lines", "items": ["text.completeWord", "-", "text.lineAbove", "text.lineBelow", "text.joinLines", "text.duplicateLines", "text.moveLinesUp", "text.moveLinesDown", "text.deleteLines", "-", "text.swapWords", "text.deleteSpaces", "-", "text.upperCase", "text.lowerCase", "text.camelCase", "text.pascalCase", "text.snakeCase"] },
@@ -20,16 +20,20 @@
     { "id": "go", "items": ["go.back", "go.forward", "-", "go.file", "go.line", "go.symbol", "go.definition", "code.references", "text.matchingBracket", "-", "view.nextTab", "view.previousTab"] },
     { "id": "git", "items": ["view.changes", "-", "git.stageAll", "git.unstageAll", "git.commit", "-", "git.nextChange", "git.previousChange", "git.revertChange", "-", "compare.commit", "compare.saved", "compare.file", "compare.close", "-", "git.refresh"] },
     { "id": "terminal", "items": ["terminal.new", "terminal.next", "terminal.previous", "-", "terminal.clear", "terminal.close"] },
-    { "id": "build", "items": ["build.run", "build.stop", "-", "build.build", "build.rebuild", "build.clean", "build.restore", "build.test", "-", "build.startup", "build.configuration", "build.framework", "build.reload"] },
+    { "id": "build", "items": ["build.run", "build.stop", "-", "build.build", "build.rebuild", "build.clean", "build.restore", "build.test", "-", "project.build", "project.test", "-", "build.startup", "build.configuration", "build.framework", "build.reload"] },
     { "id": "help", "items": ["code.inspect", "code.signature", "code.complete", "-", "app.keymapFile", "app.settingsFile"] }
   ],
   // What a picker shows for the first letter typed in it; without one of these it finds files.
   "quickPrefixes": { ">": "commands", ":": "lines", "@": "symbols" },
-  "welcome": ["file.openFolder", "file.open", "file.untitled", "go.file", "view.palette", "app.settings"],
+  "welcome": ["file.openSolution", "file.openFolder", "file.open", "file.untitled", "go.file", "view.palette", "app.settings"],
   "contextMenus": {
     "editor": ["go.definition", "code.references", "code.inspect", "-", "code.fixes", "code.rename", "code.format", "-", "text.cut", "text.copy", "text.paste", "-", "git.revertChange", "compare.commit", "text.toggleComment", "find.show", "find.inFiles", "-", "view.palette"],
     "tab": ["file.close", "file.closeOthers", "file.closeAll", "-", "file.copyPath", "file.reveal"],
     "tree": ["explorer.open", "-", "explorer.newFile", "explorer.newFolder", "-", "explorer.rename", "explorer.delete", "-", "explorer.copyPath", "explorer.reveal", "explorer.terminal"],
+    "workspace": ["file.openSolution", "file.openFolder", "file.open", "-", "file.closeWorkspace"],
+    "solutionFile": ["explorer.openSolution", "explorer.open", "-", "explorer.newFile", "explorer.newFolder", "-", "explorer.rename", "explorer.delete", "-", "explorer.copyPath", "explorer.reveal", "explorer.terminal"],
+    "solution": ["build.build", "build.rebuild", "build.clean", "build.restore", "build.test", "-", "project.edit", "explorer.copyPath", "explorer.reveal", "explorer.terminal"],
+    "project": ["project.build", "project.rebuild", "project.clean", "project.test", "-", "project.run", "project.startup", "-", "explorer.newFile", "explorer.newFolder", "-", "project.edit", "explorer.copyPath", "explorer.reveal", "explorer.terminal"],
     "terminal": ["terminal.copy", "terminal.paste", "terminal.selectAll", "-", "terminal.clear", "-", "terminal.new", "terminal.close"]
   },
   "toolbar": {
@@ -47,9 +51,20 @@
     "right": ["position", "indentation", "encoding", "lineEnding", "language", "framework", "sdk"]
   },
   // What stands out among the quiet icons and entries: good, warning, bad or accent.
-  "tints": { "build.run": "good", "build.stop": "bad", "explorer.delete": "bad" },
-  "openFilters": { "dialog.allFiles": ["*"], "dialog.sourceFiles": ["slnx", "sln", "csproj", "cs", "csx"] },
+  "tints": { "build.run": "good", "project.run": "good", "build.stop": "bad", "explorer.delete": "bad" },
+  "openFilters": { "dialog.allFiles": ["*"], "dialog.sourceFiles": ["cs", "csx", "csproj", "slnx", "sln"] },
+  "solutionFilters": { "dialog.solutions": ["slnx", "sln", "slnf", "csproj"] },
+  "treeIcons": {
+    "Solution": "solution", "Folder": "folder", "Project": "project", "Group": "references", "Package": "package", "Reference": "project",
+    "Framework": "framework", "Directory": "folder", "File": "file", "Note": "warning"
+  },
+  // Which files are shown under which: the end of a name, and what the same name ends with above it.
+  "nesting": {
+    ".xaml.cs": ".xaml", ".axaml.cs": ".axaml", ".razor.cs": ".razor", ".razor.css": ".razor", ".razor.js": ".razor", ".cshtml.cs": ".cshtml", ".cshtml.css": ".cshtml",
+    ".Designer.cs": ".cs", ".resx": ".cs", ".aspx.cs": ".aspx", ".*.resx": ".resx", ".*.json": ".json"
+  },
   "icons": {
+    "file.openSolution": "solution", "file.closeWorkspace": "close", "explorer.solution": "solution", "explorer.openSolution": "solution", "project.build": "build", "project.rebuild": "build", "project.test": "test", "project.run": "run", "project.startup": "project", "project.edit": "code",
     "file.new": "newFile", "file.untitled": "newFile", "file.saveAs": "save", "find.replaceInFiles": "replace", "changes.undo": "undo", "view.split": "split", "compare.commit": "split", "compare.saved": "split", "compare.file": "split", "compare.close": "close", "file.open": "open", "file.openFolder": "folderOpen", "file.save": "save", "file.saveAll": "save",
     "file.reload": "refresh", "app.settings": "settings", "text.undo": "undo", "text.redo": "redo", "text.cut": "cut",
     "text.copy": "copy", "text.paste": "paste", "macro.record": "record", "macro.play": "run", "text.pasteHistory": "history", "find.show": "search", "find.replace": "replace", "find.inFiles": "search",

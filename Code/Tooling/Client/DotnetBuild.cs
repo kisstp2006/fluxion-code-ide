@@ -73,9 +73,12 @@ public static class DotnetBuild
     private static List<string> Arguments(BuildRequest request, string loggerPath, string workspace)
     {
         var operation = request.Operation;
+        var configuration = SolutionConfiguration.NameOf(request.Configuration);
+        var isProject = ProjectTarget.IsProject(request.Target);
+        string[] platform = SolutionConfiguration.PlatformOf(request.Configuration, isProject) is { } named ? [$"-property:Platform={named}"] : [];
         if (operation == BuildOperation.Run)
         {
-            var run = new List<string> { "run", "--project", request.Target, "--configuration", request.Configuration, "--no-build" };
+            List<string> run = ["run", "--project", request.Target, "--configuration", configuration, "--no-build", .. platform];
             if (request.Framework is { Length: > 0 } framework) run.AddRange(["--framework", framework]);
             return run;
         }
@@ -83,14 +86,14 @@ public static class DotnetBuild
         {
             var test = new List<string> { "test" };
             if (UsesTestingPlatform(workspace))
-                test.Add(Path.GetExtension(request.Target).Equals(".csproj", StringComparison.OrdinalIgnoreCase) ? "--project" : "--solution");
-            test.AddRange([request.Target, "--configuration", request.Configuration, "--no-build"]);
+                test.Add(isProject ? "--project" : "--solution");
+            test.AddRange([request.Target, "--configuration", configuration, "--no-build", .. platform]);
             if (request.Framework is { Length: > 0 } framework) test.AddRange(["--framework", framework]);
             return test;
         }
 
-        var args = new List<string> { "msbuild", request.Target, "-nologo", "-verbosity:minimal", "-nodeReuse:false",
-            $"-property:Configuration={request.Configuration}", $"-logger:{Logger},{loggerPath}" };
+        List<string> args = ["msbuild", request.Target, "-nologo", "-verbosity:minimal", "-nodeReuse:false",
+            $"-property:Configuration={configuration}", .. platform, $"-logger:{Logger},{loggerPath}"];
         if (request.Framework is { Length: > 0 } targetFramework) args.Add($"-property:TargetFramework={targetFramework}");
         switch (operation)
         {

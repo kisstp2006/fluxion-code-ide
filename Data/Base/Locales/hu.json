@@ -6,7 +6,7 @@
   "menu.file": "Fájl", "menu.edit": "Szerkesztés", "menu.selection": "Kijelölés", "menu.lines": "Sorok", "menu.view": "Nézet", "menu.go": "Ugrás", "menu.git": "Git", "menu.terminal": "Terminál", "menu.build": "Fordítás", "menu.help": "Súgó",
   "toolbar.menu": "Menü", "toolbar.search": "Fájl keresése, vagy > a parancsokhoz", "toolbar.target": "Indítandó projekt", "toolbar.noTarget": "Nincs indítandó projekt",
 
-  "file.new": "Új fájl…", "file.open": "Fájl megnyitása…", "file.openFolder": "Mappa megnyitása…", "file.save": "Mentés", "file.saveAll": "Összes mentése",
+  "file.new": "Új fájl…", "file.open": "Fájl megnyitása…", "file.openFolder": "Mappa megnyitása…", "file.openSolution": "Megoldás vagy projekt megnyitása…", "file.closeWorkspace": "Mappa vagy megoldás bezárása", "file.save": "Mentés", "file.saveAll": "Összes mentése",
   "file.untitled": "Új névtelen fájl", "file.saveAs": "Mentés másként…", "file.untitledName": "Névtelen-{0}",
   "file.reload": "Újratöltés lemezről", "file.close": "Lap bezárása", "file.closeAll": "Összes lap bezárása", "file.closeOthers": "Többi lap bezárása",
   "file.copyPath": "Útvonal másolása", "file.reveal": "Megjelenítés a Fájlkezelőben",
@@ -50,7 +50,9 @@
 
   "explorer.open": "Megnyitás", "explorer.newFile": "Új fájl…", "explorer.newFolder": "Új mappa…", "explorer.rename": "Átnevezés…", "explorer.delete": "Törlés",
   "explorer.copyPath": "Útvonal másolása", "explorer.reveal": "Megjelenítés a Fájlkezelőben", "explorer.refresh": "Frissítés", "explorer.collapse": "Összes összecsukása",
-  "explorer.terminal": "Megnyitás terminálban", "explorer.projects": "Projektek mutatása", "explorer.files": "Fájlok mutatása", "explorer.loading": "Betöltés…",
+  "explorer.terminal": "Megnyitás terminálban", "explorer.solution": "A megoldás mutatása", "explorer.openSolution": "Megnyitás megoldásként", "explorer.loading": "A megoldás beolvasása…", "explorer.loadingHint": "A projektjei itt jelennek meg.",
+  "solution.name": "{0} ({1} projekt)", "solution.nameOfOne": "{0} (1 projekt)", "solution.dependencies": "Függőségek", "solution.packages": "Csomagok", "solution.projects": "Projektek", "solution.frameworks": "Keretrendszerek", "solution.notLoaded": "{0} (nem töltődött be)", "solution.foreign": "{0} (nem C#)",
+  "project.restore": "Projekt csomagjainak visszaállítása", "project.build": "Projekt fordítása", "project.rebuild": "Projekt újrafordítása", "project.clean": "Projekt kimenetének törlése", "project.test": "A projekt tesztjeinek futtatása", "project.run": "Projekt futtatása", "project.startup": "Legyen ez az indítandó projekt", "project.edit": "A fájljának szerkesztése",
   "explorer.closed": "Nincs megnyitott mappa",
   "explorer.empty": "Ez a mappa üres", "explorer.emptyHint": "Hozz létre benne egy fájlt, vagy nyiss meg másik mappát.", "explorer.unreadable": "Nem olvasható: {0}: {1}",
 
@@ -80,7 +82,7 @@
   "quick.lineHint": "Ugrás a(z) {0}. sorra", "quick.lineRange": "Írj be egy sorszámot 1 és {0} között", "quick.symbols": "Írj be egy szimbólumnevet",
   "quick.copied": "Válaszd ki az itt korábban másoltakból, mit illesszen be", "quick.copiedLines": "{0} sor",
   "quick.macros": "Válaszd ki a lejátszandó makrót",
-  "quick.themes": "Válassz színtémát", "quick.locales": "Válassz nyelvet", "quick.startup": "Válassz indítandó projektet",
+  "quick.themes": "Válassz színtémát", "quick.locales": "Válassz nyelvet", "quick.solutions": "Itt több megoldás is van: válassz egyet", "quick.startup": "Válassz indítandó projektet",
   "quick.configurations": "Válassz konfigurációt", "quick.frameworks": "Válassz célkeretrendszert", "quick.truncated": "Nagy a munkaterület: nem minden fájl szerepel a listában",
 
   "welcome.title": "Fluxion Code", "welcome.hint": "Kezdéshez nyiss meg egy mappát vagy egy fájlt.", "welcome.recent": "Legutóbbiak",
@@ -98,7 +100,7 @@
   "dialog.replaceTitle": "Lecseréled: {0}?", "dialog.replaceHint": "Már van itt ilyen nevű fájl. A tartalma elveszik.", "note.isOpen": "{0} meg van nyitva. Zárd be, mielőtt felülírod.", "status.carets": "{0} kurzor",
   "dialog.badName": "Ez a név nem használható", "dialog.macroTitle": "Makró mentése", "dialog.macroHint": "A neve a parancspalettán", "dialog.next": "Tovább", "dialog.keysTitle": "{0} billentyűi", "dialog.keysHint": "Például Ctrl+K 1 vagy Ctrl+Alt+M. Üresen is maradhat.",
   "dialog.badKeys": "Makrónak nem lehet ilyen billentyűje", "dialog.keysTaken": "Ezek a billentyűk már mást csinálnak", "dialog.taken": "Ilyen nevű elem már van itt",
-  "dialog.openFile": "Fájl megnyitása", "dialog.openFolder": "Mappa megnyitása", "dialog.sourceFiles": "C#-munkaterület és forrás", "dialog.allFiles": "Minden fájl",
+  "dialog.openFile": "Fájl megnyitása", "dialog.openFolder": "Mappa megnyitása", "dialog.openSolution": "Megoldás vagy projekt megnyitása", "dialog.solutions": "Megoldások és C#-projektek", "dialog.sourceFiles": "C#-forrás és projektek", "dialog.allFiles": "Minden fájl",
 
   "status.position": "{0}. sor, {1}. oszlop", "status.selected": "{0}. sor, {1}. oszlop ({2} kijelölve)", "status.spaces": "Szóközök: {0}", "status.tabs": "Tabulátorok: {0}", "status.recording": "Makró felvétele folyik", "status.waitingKey": "{0}, és még egy billentyű…", "status.problems": "{0} hiba, {1} figyelmeztetés",
   "status.references": "Hivatkozások keresése…", "status.renaming": "Átnevezés…", "status.formatting": "Formázás…", "status.fixes": "Javítások keresése…", "status.changing": "Fájlok módosítása…",

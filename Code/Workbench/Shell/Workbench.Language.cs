@@ -31,13 +31,11 @@ public sealed partial class Workbench
     private HostSession? _host;
     private string? _workspaceProject;
     private string? _sdkVersion;
-    private string _configuration = string.Empty;
     private string? _framework;
     private string[] _frameworks = [];
     private ProjectInfo[] _projects = [];
-    private ProjectRow[] _projectRows = [];
-    /// <summary>The files of all projects.</summary>
-    private HashSet<string> _sources = [];
+    /// <summary>The files that are compiled, and all that the projects have.</summary>
+    private HashSet<string> _sources = [], _projectFiles = [];
     /// <summary>Whether the projects changed while they were being evaluated.</summary>
     private bool _refreshes, _refreshAgain;
     private CancellationTokenSource? _refreshStop;
@@ -55,10 +53,7 @@ public sealed partial class Workbench
     private (string Path, long Revision)? _outlineRevision;
 
     private sealed record HostSession(LanguageHost Host, CancellationToken Token);
-    private sealed record ProjectRow(string Id, string Label, string Detail, int Depth, string? File);
     private sealed record ProblemRow(CodeProblem Problem, string Where);
-
-    private string Configuration => _configuration;
 
     /// <summary>What Run starts: the one picked, else the one the open file is in, else the first there is.</summary>
     private ProjectInfo? StartupProject
@@ -101,8 +96,8 @@ public sealed partial class Workbench
         _host = null;
         _refreshes = _refreshAgain = false;
         _projects = [];
-        _projectRows = [];
-        _sources = [];
+        _sources = _projectFiles = [];
+        _projectsAreCurrent = false;
         if (_framework is null) _frameworks = [];
         _analyzed = null;
         _outline = [];
@@ -157,12 +152,12 @@ public sealed partial class Workbench
     {
         var activity = Word(operation == LanguageOperation.Open ? "status.loading" : "status.refreshing");
         BeginActivity(activity);
+        LoadSolution(session);
         _refreshes = true;
         var stop = session.Token;
         var isRefresh = operation == LanguageOperation.Refresh;
         var givesWay = isRefresh ? Renew(ref _refreshStop, stop) : stop;
-        var excluded = _excluded;
-        var request = new LanguageRequest(ToolingProtocol.Version, 0, operation, _workspaceProject!, _configuration, _framework, null, 0, []);
+        var request = new LanguageRequest(ToolingProtocol.Version, 0, operation, _workspaceProject!, Configuration, _framework, null, 0, []);
         _ = Task.Run(async () =>
         {
             try
@@ -171,13 +166,17 @@ public sealed partial class Workbench
                 timeout.CancelAfter(LoadTimeout);
                 var reply = await session.Host.RequestAsync(request, timeout.Token).ConfigureAwait(false);
                 if (reply.Error is { } error) throw new InvalidOperationException(error);
-                var rows = reply.Projects.SelectMany(project => RowsOf(project, excluded)).ToArray();
                 var sources = reply.Projects.SelectMany(project => project.Documents).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var files = reply.Projects.SelectMany(project => project.Files.Select(file => Path.GetFullPath(file.Path, Path.GetDirectoryName(project.Path)!))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                files.UnionWith(sources);
                 Post(() =>
                 {
                     EndActivity(activity);
                     if (stop.IsCancellationRequested) return;
-                    if (!reply.IsUnchanged) TakeProjects(session, reply, rows, sources);
+                    var isNews = _projectsAreCurrent == reply.IsRemembered;
+                    (_projectsAreCurrent, _projectMessages) = (!reply.IsRemembered, reply.Messages);
+                    if (!reply.IsUnchanged) TakeProjects(session, reply, sources, files);
+                    if (isNews || !reply.IsUnchanged) BuildSolutionTree();
                     _refreshes = false;
                     // What was remembered is good to work with, and is looked at again meanwhile.
                     if (!reply.IsRemembered && !_refreshAgain) return;
@@ -206,26 +205,18 @@ public sealed partial class Workbench
         });
     }
 
-    private void TakeProjects(HostSession session, LanguageReply reply, ProjectRow[] rows, HashSet<string> sources)
+    private void TakeProjects(HostSession session, LanguageReply reply, HashSet<string> sources, HashSet<string> files)
     {
         _host = session;
-        (_projects, _projectRows, _sources) = (reply.Projects, rows, sources);
+        (_projects, _sources, _projectFiles) = (reply.Projects, sources, files);
+        // Those outside the folder are found by their names as well.
+        _filesAreFresh = false;
         _frameworks = [.. _frameworks.Concat(_projects.Select(project => project.Framework)).Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
         _analyzed = null;
         _outlineRevision = null;
         if (_projects.Length == 0) Notify(Tones.Warning, "note.noProjects");
         else Log("note.evaluated", _projects.Length);
         foreach (var message in reply.Messages) _output.Add(message);
-    }
-
-    private static IEnumerable<ProjectRow> RowsOf(ProjectInfo project, ExcludedFolders excluded)
-    {
-        var key = $"{project.Path}:{project.Framework}";
-        var folder = Path.GetDirectoryName(project.Path)!;
-        yield return new ProjectRow($"project:{key}", project.Name, project.Framework, 0, null);
-        foreach (var path in project.References) yield return new ProjectRow($"reference:{key}:{path}", Path.GetFileNameWithoutExtension(path), string.Empty, 1, null);
-        foreach (var path in project.Documents.Where(path => !excluded.Hold(folder, path)).Order(StringComparer.OrdinalIgnoreCase))
-            yield return new ProjectRow($"project-file:{key}:{path}", Path.GetRelativePath(folder, path), string.Empty, 1, path);
     }
 
     /// <summary>Files changed outside the editor: the service reads them again, and the projects too where they have other files now.</summary>
@@ -237,18 +228,19 @@ public sealed partial class Workbench
             return;
         }
 
-        var sources = _sources;
+        var (sources, files) = (_sources, _projectFiles);
+        string[] homes = [.. _projects.Select(static project => Path.GetDirectoryName(project.Path)!).Distinct(StringComparer.OrdinalIgnoreCase)];
         InBackground(() => changes.Everything || changes.Projects || changes.Entries.Any(HasOtherSources), hasOthers =>
         {
             if (hasOthers) RefreshProjects();
         });
-        string[] files = [.. changes.Files.Where(path => _sources.Contains(path) && TabOf(path) is null)];
-        if (files.Length == 0) return;
-        _ = AskHost(host, CaptureRequest(LanguageOperation.Reread, files[0]) with { Files = files }, _ => _analyzed = null, host.Token);
+        string[] written = [.. changes.Files.Where(path => sources.Contains(path) && TabOf(path) is null)];
+        if (written.Length == 0) return;
+        _ = AskHost(host, CaptureRequest(LanguageOperation.Reread, written[0]) with { Files = written }, _ => _analyzed = null, host.Token);
 
         // A folder that is gone took its files with it.
-        bool HasOtherSources(string path) => Path.GetExtension(path).Equals(CSharpExtension, StringComparison.OrdinalIgnoreCase)
-            ? File.Exists(path) != sources.Contains(path) : !Path.Exists(path) && sources.Any(source => IsWithin(source, path));
+        bool HasOtherSources(string path) => Path.GetExtension(path).Equals(CSharpExtension, StringComparison.OrdinalIgnoreCase) ? File.Exists(path) != sources.Contains(path)
+            : File.Exists(path) ? !files.Contains(path) && Array.Exists(homes, home => IsWithin(path, home)) : !Directory.Exists(path) && files.Any(file => IsWithin(file, path));
     }
 
     private bool IsCSharp(EditorDocument document) => Path.GetExtension(document.Path.AsSpan()).Equals(CSharpExtension, StringComparison.OrdinalIgnoreCase);
@@ -377,7 +369,7 @@ public sealed partial class Workbench
     }
 
     private LanguageRequest CaptureRequest(LanguageOperation operation, string path) =>
-        new(ToolingProtocol.Version, 0, operation, _workspaceProject!, _configuration, _framework, path, _editor.Document.Buffer.Caret,
+        new(ToolingProtocol.Version, 0, operation, _workspaceProject!, Configuration, _framework, path, _editor.Document.Buffer.Caret,
             [.. _tabs.Where(tab => !tab.Document.IsReadOnly && IsCSharp(tab.Document))
                 .Select(tab => new DocumentSnapshot(tab.Document.Path, tab.Document.Revision, tab.Document.Text))]);
 

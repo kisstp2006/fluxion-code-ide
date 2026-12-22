@@ -108,7 +108,7 @@ public sealed partial class Workbench
 
     // ---- What git is told
 
-    private void Stage(GitFile[] files) => TellGit((repository, stop) => repository.Stage(files.Select(static file => file.Path), stop));
+    private void Stage(GitFile[] files) => TellGit((repository, stop) => repository.Stage(files, stop));
 
     private void Unstage(GitFile[] files)
     {

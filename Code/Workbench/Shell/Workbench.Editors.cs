@@ -198,7 +198,7 @@ public sealed partial class Workbench
         {
             var id = _text.Id("welcome-recent", path);
             BeginRow(ui, id, height: _metrics.QuickRowHeight);
-            DrawIcon(ui, "folder");
+            DrawIcon(ui, IconOfWorkspace(path));
             Say(ui, WorkspaceTree.NameOf(path));
             SayFitting(ui, path, ui.Ink(Inks.DisabledText));
             if (EndControl(ui, id)) LaterOpenWorkspace(path);

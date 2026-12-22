@@ -29,7 +29,8 @@ public sealed partial class Workbench
         public int ProblemCount;
     }
 
-    private void StartBuild(BuildOperation operation)
+    /// <param name="only">The project it is done with, or null for the whole solution and for what is started usually.</param>
+    private void StartBuild(BuildOperation operation, string? only = null)
     {
         if (_build is not null) return;
         if (_options.Tooling is null || _workspaceProject is not { } target || _tree is null)
@@ -47,13 +48,18 @@ public sealed partial class Workbench
         var framework = _framework;
         if (operation == BuildOperation.Run)
         {
-            if (StartupProject is not { } startup)
+            if ((only is null ? StartupProject : RunnableOf(only)) is not { } startup)
             {
                 Notify(Tones.Warning, "build.noRunnable");
                 return;
             }
 
             (target, framework) = (startup.Path, startup.Framework);
+        }
+        else if (only is not null)
+        {
+            target = only;
+            if (!_projects.Any(project => project.Path.Equals(only, StringComparison.OrdinalIgnoreCase) && string.Equals(project.Framework, framework, StringComparison.OrdinalIgnoreCase))) framework = null;
         }
         else if (framework is not null)
         {
@@ -65,7 +71,7 @@ public sealed partial class Workbench
             else target = project.Path;
         }
 
-        var request = new BuildRequest(operation, target, _configuration, framework);
+        var request = new BuildRequest(operation, target, Configuration, framework);
         var build = _build = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         var root = _tree.Root.Path;
         var unsaved = operation == BuildOperation.Clean ? [] : _tabs.Where(tab => tab.Document.IsModified && (IsWithin(tab.Document.Path, root) ||
@@ -83,6 +89,10 @@ public sealed partial class Workbench
         Save(unsaved, () => _ = RunBuild(request, root, build, name, activity));
         if (unsaved.Length > 0) WatchSaves(unsaved, build, activity);
     }
+
+    /// <summary>A project as Run starts it: under the framework that was picked, if it has that.</summary>
+    private ProjectInfo? RunnableOf(string path) => _projects.Where(project => project.Runnable && project.Path.Equals(path, StringComparison.OrdinalIgnoreCase))
+        .MaxBy(project => string.Equals(project.Framework, _framework, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Ending a tree of processes takes a while, and is not waited for here.</summary>
     private void StopBuild() => _ = _build?.CancelAsync();

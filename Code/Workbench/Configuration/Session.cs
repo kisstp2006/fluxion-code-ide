@@ -3,18 +3,25 @@ namespace Fluxion.Code.Workbench.Configuration;
 
 public sealed record OpenFile(string Path, int Line, int Column);
 
+/// <summary>What was picked for a solution: what it starts, and how it is built.</summary>
+public sealed record SolutionState(string Path, string? Startup, string? Framework, string? Configuration);
+
 /// <summary>What was open when the program was last closed.</summary>
 /// <remarks>The JSON reader keeps a default only where it can set the property later, so these are not init-only.</remarks>
 public sealed record Session
 {
     private const string FileName = "session.json";
     private const int MostRecent = 8;
+    private const int MostSolutions = 50;
 
     public string? Workspace { get; set; }
     public string? Project { get; set; }
     public OpenFile[] Files { get; set; } = [];
     public string? ActiveFile { get; set; }
     public string[] RecentWorkspaces { get; set; } = [];
+    /// <summary>Those something was picked for, the latest first.</summary>
+    public SolutionState[] Solutions { get; set; } = [];
+    public bool ExplorerShowsFiles { get; set; }
     public string? SideView { get; set; }
     public bool SideBarShown { get; set; } = true;
     public string? PanelView { get; set; }
@@ -39,6 +46,13 @@ public sealed record Session
     {
         if (data.UserFile(FileName) is { } path) UserFile.Write(path, this, DataJson.Default.Session);
     }
+
+    public SolutionState? StateOf(string solution) => Array.Find(Solutions, state => state.Path.Equals(solution, StringComparison.OrdinalIgnoreCase));
+
+    public Session WithState(SolutionState state) => this with { Solutions = [state, .. Solutions.Where(other => !other.Path.Equals(state.Path, StringComparison.OrdinalIgnoreCase)).Take(MostSolutions - 1)] };
+
+    /// <summary>The one of several solutions that was picked last, if any was.</summary>
+    public string? LastSolutionOf(string[] solutions) => Array.Find(Solutions, state => solutions.Contains(state.Path, StringComparer.OrdinalIgnoreCase))?.Path;
 
     public Session WithRecent(string workspace) => this with
     {
