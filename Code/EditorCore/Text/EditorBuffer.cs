@@ -70,6 +70,24 @@ public sealed class EditorBuffer
         return true;
     }
 
+    internal bool ApplyViewEdit(string text, int anchor, int caret, bool typed)
+    {
+        var current = Text;
+        if (string.Equals(current, text, StringComparison.Ordinal)) return false;
+        var start = CommonPrefixLength(current, text);
+        var suffix = CommonSuffixLength(current, text, start);
+        var removed = current.Substring(start, current.Length - start - suffix);
+        var inserted = text.Substring(start, text.Length - start - suffix);
+        var beforeAnchor = _anchor;
+        var beforeCaret = _caret;
+        ReplaceRange(start, removed.Length, inserted);
+        _snapshot = text;
+        _anchor = Math.Clamp(anchor, 0, Length);
+        _caret = Math.Clamp(caret, 0, Length);
+        RecordEdit(start, removed, inserted, beforeAnchor, beforeCaret, typed);
+        return true;
+    }
+
     public void Select(int anchor, int caret)
     {
         _anchor = ClampTextElementBoundary(anchor);

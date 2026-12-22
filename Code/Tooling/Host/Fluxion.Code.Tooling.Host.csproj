@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsAotCompatible>false</IsAotCompatible>
+    <RoslynToolDirectory Condition="'$(RoslynToolDirectory)' == ''">$(MSBuildToolsPath)/DotnetTools/dotnet-format</RoslynToolDirectory>
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Contracts/Fluxion.Code.Tooling.Contracts.csproj" />
+    <Reference Include="$(RoslynToolDirectory)/*.dll" Exclude="$(RoslynToolDirectory)/dotnet-format.dll" />
+    <None Include="$(RoslynToolDirectory)/BuildHost-netcore/**/*" Link="BuildHost-netcore/%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="GetToolingFiles" Returns="@(_ToolingFile)">
+    <ItemGroup>
+      <_LanguageOutput Include="$(TargetDir)**/*" />
+      <_ToolingFile Include="@(_LanguageOutput)">
+        <ToolingPath>Language/%(_LanguageOutput.RecursiveDir)%(_LanguageOutput.Filename)%(_LanguageOutput.Extension)</ToolingPath>
+      </_ToolingFile>
+    </ItemGroup>
+  </Target>
+</Project>

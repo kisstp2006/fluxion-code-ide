@@ -10,9 +10,34 @@ var checks = new List<(string Name, Action Run)>
     ("external view synchronization preserves the current content", ViewSynchronization),
     ("undo memory and entry limits are enforced", BoundedHistory),
     ("document save preserves UTF-8 BOM and CRLF", SaveRoundTrip),
+    ("save preserves an external edit and the unsaved buffer", SaveConflict),
     ("line and column mapping uses UTF-16 offsets", PositionMapping),
     ("Tab indentation advances and removes to named stops", IndentationStops),
 };
+
+static void SaveConflict()
+{
+    var file = Path.GetTempFileName();
+    try
+    {
+        File.WriteAllText(file, "original");
+        var document = EditorDocument.Open(file);
+        document.ReplaceText("editor change");
+        File.WriteAllText(file, "external change");
+        try
+        {
+            document.Save();
+            throw new InvalidOperationException("The save accepted an external modification.");
+        }
+        catch (IOException)
+        {
+            Equal("external change", File.ReadAllText(file));
+            True(document.IsModified);
+            Equal("editor change", document.Text);
+        }
+    }
+    finally { File.Delete(file); }
+}
 
 foreach (var (name, run) in checks)
 {

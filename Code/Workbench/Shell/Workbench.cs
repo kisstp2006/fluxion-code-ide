@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Text;
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.RendererCore.EditorView;
+using Fluxion.Code.Tooling.Client;
+using Fluxion.Code.Tooling.Contracts;
 using Fluxion.Code.Workbench.Output;
 using Fluxion.Code.Workbench.ProjectExplorer;
 using Fluxion.Core.Graphics;
@@ -28,14 +30,22 @@ public sealed record WorkbenchOptions
     public float CommandPaletteWidth { get; init; } = 560;
     public float CommandPaletteMaximumHeight { get; init; } = 540;
     public float SearchMinimumWidth { get; init; } = 220;
+    public float CompactToolbarWidth { get; init; } = 1150;
+    public float MinimalToolbarWidth { get; init; } = 820;
+    public float ActivityBarWidth { get; init; } = 44;
     public int IndentationWidth { get; init; } = 4;
     public ushort MinimumFontSize { get; init; } = 10;
     public ushort MaximumFontSize { get; init; } = 28;
     public WorkspaceSearchOptions FileSearch { get; init; } = new();
 }
 
-public sealed class Workbench : IDisposable
+public sealed partial class Workbench : IDisposable
 {
+    private const uint FileIcon = 0;
+    private const uint FolderIcon = 1;
+    private const uint SaveIcon = 2;
+    private const uint RunIcon = 3;
+    private const uint RefreshIcon = 4;
     private static readonly byte[] QuickOpenId = "quick-open"u8.ToArray();
     private static readonly byte[] CommandSearchId = "command-search"u8.ToArray();
     private static readonly byte[] ExplorerId = "explorer"u8.ToArray();
@@ -53,12 +63,29 @@ public sealed class Workbench : IDisposable
         new("command-toggle-theme"u8.ToArray(), "Toggle Theme"u8.ToArray(), "theme light dark", PaletteCommand.ToggleTheme),
         new("command-font-down"u8.ToArray(), "Decrease Editor Font"u8.ToArray(), "font size smaller", PaletteCommand.FontDown),
         new("command-font-up"u8.ToArray(), "Increase Editor Font"u8.ToArray(), "font size larger", PaletteCommand.FontUp),
+        new("command-build"u8.ToArray(), "Build  F6"u8.ToArray(), "build compile", PaletteCommand.Build),
+        new("command-run"u8.ToArray(), "Run  F5"u8.ToArray(), "run launch", PaletteCommand.Run),
+        new("command-startup"u8.ToArray(), "Select Startup Project"u8.ToArray(), "run startup project choose", PaletteCommand.SelectStartup),
+        new("command-stop"u8.ToArray(), "Stop  Shift+F5"u8.ToArray(), "cancel stop", PaletteCommand.Stop),
+        new("command-restore"u8.ToArray(), "Restore Packages"u8.ToArray(), "restore packages", PaletteCommand.Restore),
+        new("command-rebuild"u8.ToArray(), "Rebuild"u8.ToArray(), "rebuild compile", PaletteCommand.Rebuild),
+        new("command-clean"u8.ToArray(), "Clean"u8.ToArray(), "clean output", PaletteCommand.Clean),
+        new("command-test"u8.ToArray(), "Run Tests"u8.ToArray(), "test run", PaletteCommand.Test),
+        new("command-reload-project"u8.ToArray(), "Reload C# Workspace"u8.ToArray(), "reload workspace cs project", PaletteCommand.ReloadProject),
+        new("command-config"u8.ToArray(), "Switch Debug / Release"u8.ToArray(), "configuration debug release", PaletteCommand.SwitchConfiguration),
+        new("command-framework"u8.ToArray(), "Cycle Target Framework"u8.ToArray(), "framework target context", PaletteCommand.SwitchFramework),
+        new("command-completion"u8.ToArray(), "Show C# Completions  Ctrl+Space"u8.ToArray(), "code completion suggestions", PaletteCommand.Completion),
+        new("command-definition"u8.ToArray(), "Go to Definition  F12"u8.ToArray(), "definition navigate", PaletteCommand.Definition),
+        new("command-information"u8.ToArray(), "Show Symbol Information"u8.ToArray(), "hover symbol information", PaletteCommand.Inspect),
+        new("command-signature"u8.ToArray(), "Show Parameter Help"u8.ToArray(), "signature parameter help", PaletteCommand.Signature),
+        new("command-outline"u8.ToArray(), "Show Document Outline"u8.ToArray(), "outline symbols", PaletteCommand.Outline),
     ];
 
     private readonly Context _context;
     private readonly Window _window;
     private readonly GraphicsDevice _graphics;
     private readonly EditorView _editor;
+    private readonly Action<Ui> _drawWorkbench;
     private readonly WorkbenchOptions _options;
     private readonly WorkbenchOutput _output = new();
     private readonly ConcurrentQueue<Action> _mainThreadActions = new();
@@ -69,7 +96,7 @@ public sealed class Workbench : IDisposable
     private readonly HashSet<string> _savingPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _darkTheme;
     private readonly string _lightTheme;
-    private readonly string _configuration = "Debug";
+    private string _configuration = "Debug";
     private WorkspaceTree _tree;
     private CancellationTokenSource? _searchCancellation;
     private IReadOnlyList<WorkspaceSearchResult> _searchResults = [];
@@ -100,27 +127,35 @@ public sealed class Workbench : IDisposable
     private bool _commandPaletteVisible;
     private bool _lightThemeActive;
     private ushort _fontSize;
+    private byte[] _fontSizeLabel;
+    private byte[] _workspaceName;
     private TimeSpan _previousFrame;
 
     public Workbench(Context context, Window window, GraphicsDevice graphics, EditorView editor, string workspaceRoot,
-        string darkTheme, string lightTheme, WorkbenchOptions? options = null)
+        string darkTheme, string lightTheme, WorkbenchOptions? options = null, ToolingPaths? tooling = null,
+        string? workspaceProject = null)
     {
         _context = context;
         _window = window;
         _graphics = graphics;
         _editor = editor;
+        _drawWorkbench = DrawWorkbench;
         _options = options ?? new WorkbenchOptions();
         _darkTheme = darkTheme;
         _lightTheme = lightTheme;
         _fontSize = editor.FontSize;
+        _fontSizeLabel = Encoding.UTF8.GetBytes(_fontSize.ToString());
         _explorerWidth = _options.DefaultExplorerWidth;
         _workspaceRoot = Path.GetFullPath(workspaceRoot);
-        _workspaceProject = FindWorkspaceProject(_workspaceRoot);
+        _workspaceName = WorkspaceName();
+        _workspaceProject = workspaceProject ?? FindWorkspaceProject(_workspaceRoot);
+        _tooling = tooling;
         _tree = new WorkspaceTree(_workspaceRoot);
         _documents.Add(new OpenDocumentTab(editor.Document));
         _output.Add($"Workspace opened: {_workspaceRoot}");
         UpdateWorkspaceStatus();
         RequestDirectoryLoad(_tree.Root);
+        ResetLanguageWorkspace();
     }
 
     public void Run()
@@ -154,6 +189,7 @@ public sealed class Workbench : IDisposable
     internal void DrawPendingFrame()
     {
         DrainMainThreadActions();
+        DrainBuildEvents();
         if (_redrawRequested && _window.IsIconified) _redrawRequested = false;
         if (!_redrawRequested) return;
         _redrawRequested = false;
@@ -169,15 +205,15 @@ public sealed class Workbench : IDisposable
         var (width, height) = _window.FramebufferSize;
         _logicalWidth = width / surfaceScale;
         _logicalHeight = height / surfaceScale;
-        _editor.SynchronizeText();
         _editor.UpdateDocumentStatus();
-        _editor.BuildFrame(width, height, surfaceScale, seconds, DrawWorkbench);
+        _editor.BuildFrame(width, height, surfaceScale, seconds, _drawWorkbench);
         _graphics.DrawFrame();
         var pointer = _editor.Interface.PointerState();
         if (pointer.State is PointerState.PressedThisFrame or PointerState.ReleasedThisFrame)
             _editor.Interface.SetPointer(pointer.Position.X, pointer.Position.Y, _leftButtonDown);
         CaptureSearchText();
         RefreshTabLabels();
+        QueueLiveAnalysis();
         UpdateWindowTextState();
     }
 
@@ -186,6 +222,7 @@ public sealed class Workbench : IDisposable
         DrawToolbar(ui);
         if (_commandPaletteVisible) DrawCommandPalette(ui);
         if (_quickOpenVisible && _searchQuery.Length != 0) DrawQuickOpenResults(ui);
+        if (!_commandPaletteVisible && !_quickOpenVisible) DrawLanguagePopup(ui);
 
         ui.Open(new Declaration
         {
@@ -195,10 +232,13 @@ public sealed class Workbench : IDisposable
             Gap = 0,
         });
 
+        DrawActivityBar(ui);
+
         if (_explorerVisible)
         {
-            var minimumLeft = Math.Min(_options.MinimumExplorerWidth, Math.Max(0, _logicalWidth - _options.MinimumEditorWidth));
-            var maximumLeft = Math.Max(minimumLeft, _logicalWidth - _options.MinimumEditorWidth);
+            var availableWidth = Math.Max(0, _logicalWidth - _options.ActivityBarWidth);
+            var minimumLeft = Math.Min(_options.MinimumExplorerWidth, Math.Max(0, availableWidth - _options.MinimumEditorWidth));
+            var maximumLeft = Math.Max(minimumLeft, availableWidth - _options.MinimumEditorWidth);
             _explorerWidth = Math.Clamp(_explorerWidth, minimumLeft, maximumLeft);
             ui.Open(new Declaration
             {
@@ -219,9 +259,58 @@ public sealed class Workbench : IDisposable
         ui.Close();
     }
 
+    private void DrawActivityBar(Ui ui)
+    {
+        ui.Open(new Declaration
+        {
+            Width = Sizing.Fixed(_options.ActivityBarWidth), Height = Sizing.Grow(),
+            Direction = Direction.TopToBottom, AlignX = AlignX.CenterX,
+            Padding = Padding.All(ui.Sizes.Tight), Gap = ui.Sizes.Tight,
+            BackgroundColor = ui.Ink((byte)Inks.Bar),
+        });
+        if (ui.IconButton("activity-explorer"u8, (ushort)Icon.Menu, _explorerVisible,
+            new ButtonOptions { Tip = Str.Of("Explorer  Ctrl+B"u8) }))
+        {
+            _explorerVisible = !_explorerVisible;
+            _redrawRequested = true;
+        }
+        if (ui.IconButton("activity-search"u8, (ushort)Icon.Search, _quickOpenVisible,
+            new ButtonOptions { Tip = Str.Of("Open files  Ctrl+P"u8) })) OpenQuickSearch();
+        if (ui.IconButton("activity-problems"u8, (ushort)Icon.Warning, _bottomPanelVisible && _showProblems,
+            new ButtonOptions { Tip = Str.Of("Problems"u8) }))
+        {
+            _bottomPanelVisible = true;
+            _showProblems = true;
+            _redrawRequested = true;
+        }
+        if (ui.IconButton("activity-output"u8, (ushort)Icon.Info, _bottomPanelVisible && !_showProblems,
+            new ButtonOptions { Tip = Str.Of("Output"u8) }))
+        {
+            _bottomPanelVisible = true;
+            _showProblems = false;
+            _redrawRequested = true;
+        }
+        ui.Close();
+    }
+
+    private void OpenQuickSearch()
+    {
+        _commandPaletteVisible = false;
+        _quickOpenVisible = true;
+        _searchQuery = string.Empty;
+        _searchQueryBytes = [];
+        _searchResults = [];
+        _searchCancellation?.Cancel();
+        _editor.Interface.SetTextValue(QuickOpenId, []);
+        _editor.Interface.SetFocus(QuickOpenId);
+        _redrawRequested = true;
+    }
+
     private void DrawToolbar(Ui ui)
     {
         var sizes = ui.Sizes;
+        var compact = _logicalWidth < _options.CompactToolbarWidth;
+        var minimal = _logicalWidth < _options.MinimalToolbarWidth;
         ui.Toolbar(new ToolbarOptions
         {
             HasPadding = true,
@@ -231,37 +320,57 @@ public sealed class Workbench : IDisposable
             LeastHeight = sizes.MenubarHeight,
         });
         ui.Heading("Fluxion Code"u8);
-        ui.Badge("C#"u8, accent: true);
+        if (!compact) ui.Badge("C#"u8, accent: true);
         ui.BarDivider();
+        if (!compact) _editor.DrawIcon(ui, FileIcon);
         if (ui.Button("toolbar-open-file"u8, "Open File"u8)) RequestOpenFile();
+        if (!compact) _editor.DrawIcon(ui, FolderIcon);
         if (ui.Button("toolbar-open-folder"u8, "Open Folder"u8)) RequestOpenFolder();
-        if (ui.Button("toolbar-save"u8, "Save All"u8, new ButtonOptions { Disabled = _documents.All(static tab => !tab.Document.IsModified) }))
+        if (!compact) _editor.DrawIcon(ui, SaveIcon);
+        if (!minimal && ui.Button("toolbar-save"u8, "Save All"u8, new ButtonOptions { Disabled = _documents.All(static tab => !tab.Document.IsModified) }))
             SaveAll();
+        if (_workspaceProject is not null && _tooling is not null)
+        {
+            if (ui.Button("toolbar-build"u8, "Build"u8, new ButtonOptions { Disabled = _buildCancellation is not null }))
+                StartBuild(BuildOperation.Build);
+            if (_buildCancellation is not null)
+            {
+                if (ui.Button("toolbar-stop"u8, "Stop"u8)) _buildCancellation.Cancel();
+            }
+            else
+            {
+                if (!compact) _editor.DrawIcon(ui, RunIcon);
+                if (ui.Button("toolbar-run"u8, "Run"u8)) StartBuild(BuildOperation.Run);
+            }
+        }
         ui.BarDivider();
         if (ui.Button("toolbar-explorer"u8, "Explorer"u8, new ButtonOptions { Primary = _explorerVisible }))
         {
             _explorerVisible = !_explorerVisible;
             _redrawRequested = true;
         }
-        if (ui.Button("toolbar-problems"u8, "Problems"u8, new ButtonOptions { Primary = _bottomPanelVisible && _showProblems }))
+        if (!minimal && ui.Button("toolbar-problems"u8, "Problems"u8, new ButtonOptions { Primary = _bottomPanelVisible && _showProblems }))
         {
             _bottomPanelVisible = true;
             _showProblems = true;
             _redrawRequested = true;
         }
-        if (ui.Button("toolbar-output"u8, "Output"u8, new ButtonOptions { Primary = _bottomPanelVisible && !_showProblems }))
+        if (!minimal && ui.Button("toolbar-output"u8, "Output"u8, new ButtonOptions { Primary = _bottomPanelVisible && !_showProblems }))
         {
             _bottomPanelVisible = true;
             _showProblems = false;
             _redrawRequested = true;
         }
         ui.Empty(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(sizes.Hair) });
-        ui.SearchField(QuickOpenId, "Open files…  Ctrl+P"u8, _options.SearchMinimumWidth);
-        if (ui.Button("toolbar-palette"u8, "Commands  Ctrl+Shift+P"u8)) ToggleCommandPalette();
+        if (!minimal || _quickOpenVisible) ui.SearchField(QuickOpenId, "Open files…  Ctrl+P"u8, compact ? 0 : _options.SearchMinimumWidth);
+        if (ui.Button("toolbar-palette"u8, compact ? "Commands"u8 : "Commands  Ctrl+Shift+P"u8)) ToggleCommandPalette();
         if (ui.Button("toolbar-theme"u8, _lightThemeActive ? "Light"u8 : "Dark"u8)) ToggleTheme();
-        if (ui.Button("toolbar-font-down"u8, "A−"u8)) ChangeFontSize(-1);
-        ui.Text(Encoding.UTF8.GetBytes($"{_fontSize}"));
-        if (ui.Button("toolbar-font-up"u8, "A+"u8)) ChangeFontSize(1);
+        if (!compact)
+        {
+            if (ui.Button("toolbar-font-down"u8, "A−"u8)) ChangeFontSize(-1);
+            ui.Text(_fontSizeLabel);
+            if (ui.Button("toolbar-font-up"u8, "A+"u8)) ChangeFontSize(1);
+        }
         ui.Close();
     }
 
@@ -277,6 +386,7 @@ public sealed class Workbench : IDisposable
         });
         ui.Heading("EXPLORER"u8);
         ui.Empty(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(ui.Sizes.Hair) });
+        _editor.DrawIcon(ui, RefreshIcon);
         if (ui.Button("explorer-refresh"u8, "Refresh"u8)) RefreshWorkspace();
         ui.Close();
 
@@ -288,9 +398,21 @@ public sealed class Workbench : IDisposable
             AlignY = AlignY.CenterY,
             Gap = ui.Sizes.Tight,
         });
-        if (ui.Button("workspace-root"u8, Encoding.UTF8.GetBytes(Path.GetFileName(_workspaceRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)))))
+        _editor.DrawIcon(ui, FolderIcon);
+        if (ui.Button("workspace-root"u8, _workspaceName))
             RequestOpenFolder();
         ui.Close();
+
+        if (_projects.Length > 0 && ui.Button("explorer-view"u8, _showProjectModel ? "Show Files"u8 : "Show Projects"u8))
+        {
+            _showProjectModel = !_showProjectModel;
+            _redrawRequested = true;
+        }
+        if (_showProjectModel && _projects.Length > 0)
+        {
+            DrawEvaluatedProjects(ui);
+            return;
+        }
 
         if (_tree.VisibleNodes.Count == 0 && !_tree.Root.IsLoading)
         {
@@ -413,7 +535,9 @@ public sealed class Workbench : IDisposable
                 Direction = Direction.LeftToRight,
                 AlignY = AlignY.CenterY,
                 Gap = ui.Sizes.Hair,
+                BackgroundColor = ui.Ink((byte)(selected ? Inks.Field : Inks.Tab)),
             });
+            _editor.DrawIcon(ui, FileIcon);
             var result = ui.Tab(tab.IdBytes, tab.LabelBytes, selected, closable: false);
             if (result == TabResult.Clicked) selectedDocument = index;
             if (ui.IconButton(tab.CloseIdBytes, (ushort)Icon.Close, on: false,
@@ -435,6 +559,7 @@ public sealed class Workbench : IDisposable
             Direction = Direction.TopToBottom,
             Padding = Padding.All(ui.Sizes.Tight),
             Gap = ui.Sizes.Tight,
+            BackgroundColor = ui.Ink((byte)Inks.Panel),
         });
         ui.Open(new Declaration
         {
@@ -444,7 +569,7 @@ public sealed class Workbench : IDisposable
             AlignY = AlignY.CenterY,
             Gap = ui.Sizes.Tight,
         });
-        if (ui.Button("panel-problems-tab"u8, Encoding.UTF8.GetBytes($"Problems ({0})"), new ButtonOptions { Primary = _showProblems }))
+        if (ui.Button("panel-problems-tab"u8, _problemCountLabel, new ButtonOptions { Primary = _showProblems }))
             _showProblems = true;
         if (ui.Button("panel-output-tab"u8, "Output"u8, new ButtonOptions { Primary = !_showProblems }))
             _showProblems = false;
@@ -459,7 +584,7 @@ public sealed class Workbench : IDisposable
 
         if (_showProblems)
         {
-            ui.EmptyState(0, "No problems"u8, "Build diagnostics will appear here."u8);
+            DrawProblems(ui);
         }
         else
         {
@@ -562,6 +687,25 @@ public sealed class Workbench : IDisposable
             case PaletteCommand.ToggleTheme: ToggleTheme(); break;
             case PaletteCommand.FontDown: ChangeFontSize(-1); break;
             case PaletteCommand.FontUp: ChangeFontSize(1); break;
+            case PaletteCommand.Build: StartBuild(BuildOperation.Build); break;
+            case PaletteCommand.Run: StartBuild(BuildOperation.Run); break;
+            case PaletteCommand.SelectStartup: SelectStartupProject(); break;
+            case PaletteCommand.Stop: _buildCancellation?.Cancel(); break;
+            case PaletteCommand.Restore: StartBuild(BuildOperation.Restore); break;
+            case PaletteCommand.Rebuild: StartBuild(BuildOperation.Rebuild); break;
+            case PaletteCommand.Clean: StartBuild(BuildOperation.Clean); break;
+            case PaletteCommand.Test: StartBuild(BuildOperation.Test); break;
+            case PaletteCommand.ReloadProject: ResetLanguageWorkspace(); break;
+            case PaletteCommand.SwitchConfiguration:
+                _configuration = _configuration == "Debug" ? "Release" : "Debug";
+                ResetLanguageWorkspace();
+                break;
+            case PaletteCommand.SwitchFramework: SelectNextFramework(); break;
+            case PaletteCommand.Completion: RequestLanguage(LanguageOperation.Complete); break;
+            case PaletteCommand.Definition: RequestLanguage(LanguageOperation.Definition); break;
+            case PaletteCommand.Inspect: RequestLanguage(LanguageOperation.Inspect); break;
+            case PaletteCommand.Signature: RequestLanguage(LanguageOperation.Signature); break;
+            case PaletteCommand.Outline: RequestLanguage(LanguageOperation.Outline); break;
         }
         _redrawRequested = true;
     }
@@ -725,7 +869,8 @@ public sealed class Workbench : IDisposable
                 Window = _window,
                 Title = kind == DialogKind.OpenFolder ? "Open workspace folder" : "Open source file",
                 Folder = kind == DialogKind.OpenFolder,
-                Filters = kind == DialogKind.OpenFolder ? [] : [new FileFilter("C# source", "cs", "csx"), new FileFilter("All files", "*")],
+                Filters = kind == DialogKind.OpenFolder ? [] :
+                    [new FileFilter("C# workspace and source", "slnx", "sln", "csproj", "cs", "csx"), new FileFilter("All files", "*")],
                 InitialFolder = _workspaceRoot,
             });
             _notice = kind == DialogKind.OpenFolder ? "Choose a workspace folder." : "Choose a source file.";
@@ -742,6 +887,11 @@ public sealed class Workbench : IDisposable
     private void RequestDocumentOpen(string path)
     {
         path = Path.GetFullPath(path);
+        if (ProjectTarget.IsSupported(path))
+        {
+            SetWorkspaceRoot(Path.GetDirectoryName(path)!, path);
+            return;
+        }
         var existing = _documents.FirstOrDefault(tab => string.Equals(tab.Document.Path, path, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
         {
@@ -792,6 +942,8 @@ public sealed class Workbench : IDisposable
         if (ReferenceEquals(_editor.Document, tab.Document)) return;
         _editor.SynchronizeText();
         _editor.SetDocument(tab.Document);
+        ClearLanguagePopup();
+        CompleteNavigation();
         _window.Title = $"Fluxion Code — {Path.GetFileName(tab.Document.Path)}";
         _notice = null;
         UpdateWorkspaceStatus();
@@ -886,10 +1038,13 @@ public sealed class Workbench : IDisposable
         RequestDirectoryLoad(_tree.Root);
     }
 
-    private void SetWorkspaceRoot(string path)
+    private void SetWorkspaceRoot(string path, string? projectPath = null)
     {
         _workspaceRoot = Path.GetFullPath(path);
-        _workspaceProject = FindWorkspaceProject(_workspaceRoot);
+        _workspaceName = WorkspaceName();
+        _workspaceProject = projectPath ?? FindWorkspaceProject(_workspaceRoot);
+        _framework = null;
+        _showProjectModel = false;
         _tree = new WorkspaceTree(_workspaceRoot);
         _searchCancellation?.Cancel();
         _searchCancellation?.Dispose();
@@ -902,6 +1057,7 @@ public sealed class Workbench : IDisposable
         _output.Add($"Workspace opened: {_workspaceRoot}");
         UpdateWorkspaceStatus();
         RequestDirectoryLoad(_tree.Root);
+        ResetLanguageWorkspace();
     }
 
     private void ToggleTheme()
@@ -925,9 +1081,16 @@ public sealed class Workbench : IDisposable
         var next = Math.Clamp(_fontSize + delta, _options.MinimumFontSize, _options.MaximumFontSize);
         if (next == _fontSize) return;
         _fontSize = (ushort)next;
+        _fontSizeLabel = Encoding.UTF8.GetBytes(_fontSize.ToString());
         _editor.ApplyTheme(_lightThemeActive ? _lightTheme : _darkTheme, _fontSize);
         _output.Add($"Editor font size: {_fontSize}");
         _redrawRequested = true;
+    }
+
+    private byte[] WorkspaceName()
+    {
+        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(_workspaceRoot));
+        return Encoding.UTF8.GetBytes(string.IsNullOrEmpty(name) ? _workspaceRoot : name);
     }
 
     private void UpdateWorkspaceStatus()
@@ -937,7 +1100,9 @@ public sealed class Workbench : IDisposable
         var notice = string.IsNullOrWhiteSpace(_notice) ? string.Empty : $" · {_notice}";
         var project = _workspaceProject is null ? "Folder" : Path.GetFileName(_workspaceProject);
         var activity = string.Equals(_workspaceStatus, "Ready", StringComparison.Ordinal) ? string.Empty : $" · {_workspaceStatus}";
-        _editor.SetWorkspaceStatus($"{workspace} · {project} · {_configuration}{activity}{notice}");
+        var toolchain = _sdkLabel is null ? string.Empty : $" · SDK {_sdkLabel}";
+        var framework = _framework is null ? string.Empty : $" · {_framework}";
+        _editor.SetWorkspaceStatus($"{workspace} · {project} · {_configuration}{framework}{toolchain}{activity}{notice}");
     }
 
     private static string? FindWorkspaceProject(string root)
@@ -963,7 +1128,15 @@ public sealed class Workbench : IDisposable
         }
     }
 
-    private string? _activeDocumentPath => _documents.FirstOrDefault(tab => ReferenceEquals(tab.Document, _editor.Document))?.Document.Path;
+    private string? _activeDocumentPath
+    {
+        get
+        {
+            foreach (var tab in _documents)
+                if (ReferenceEquals(tab.Document, _editor.Document)) return tab.Document.Path;
+            return null;
+        }
+    }
 
     private void UpdateWindowTextState()
     {
@@ -1012,12 +1185,14 @@ public sealed class Workbench : IDisposable
                 break;
             case EventKind.Cursor:
                 SetPointer(happened.Cursor.X, happened.Cursor.Y, _leftButtonDown);
+                UpdateLanguageHover((float)happened.Cursor.X, (float)happened.Cursor.Y);
                 break;
             case EventKind.MouseButton:
                 var down = happened.Button.Button == MouseButton.Left
                     ? happened.Button.Action != KeyAction.Release
                     : _leftButtonDown;
                 SetPointer(happened.Button.X, happened.Button.Y, down);
+                if (down) UpdateLanguageHover((float)happened.Button.X, (float)happened.Button.Y);
                 break;
             case EventKind.Scroll:
                 _editor.Interface.ScrollHovered((float)happened.Scroll.X, (float)happened.Scroll.Y);
@@ -1072,6 +1247,7 @@ public sealed class Workbench : IDisposable
         var control = (key.Mods & (Mods.Control | Mods.Super)) != 0;
         var shift = (key.Mods & Mods.Shift) != 0;
         _editor.Interface.SetShift(shift);
+        if (HandleToolingKey(key, control, shift)) return;
 
         if (control && key.Action == KeyAction.Press && key.Key == Key.O)
         {
@@ -1193,6 +1369,18 @@ public sealed class Workbench : IDisposable
         }
 
         if (!_editor.Interface.WantsKeyboard() || _documents.Count == 0) return;
+        _editor.CaptureSelection();
+        if (_editor.SourceFocused && _editor.Document.IsReadOnly &&
+            (key.Key is Key.Tab or Key.Backspace or Key.Delete or Key.Enter or Key.KpEnter ||
+             control && key.Key is Key.V or Key.X or Key.Z or Key.Y))
+            return;
+
+        if (control && _editor.SourceFocused && key.Key is Key.Z or Key.Y)
+        {
+            _editor.StepHistory(undo: key.Key == Key.Z && !shift);
+            _redrawRequested = true;
+            return;
+        }
 
         if (key.Key == Key.Tab)
         {
@@ -1202,12 +1390,14 @@ public sealed class Workbench : IDisposable
                 _editor.Interface.Navigate((byte)(shift ? Way.Previous : Way.Next));
             else if (shift) _editor.RemoveIndent(_options.IndentationWidth);
             else _editor.InsertIndent(_options.IndentationWidth);
+            if (_editor.SourceFocused) _editor.SynchronizeText();
             _redrawRequested = true;
             return;
         }
 
         if (control && HandleClipboardShortcut(key.Key))
         {
+            if (_editor.SourceFocused && key.Key != Key.C) _editor.SynchronizeText();
             _redrawRequested = true;
             return;
         }
@@ -1233,6 +1423,8 @@ public sealed class Workbench : IDisposable
         if (key.Key is Key.Enter or Key.KpEnter) _editor.Interface.TypeText("\n"u8);
         else if (action.Kind != byte.MaxValue) _editor.Interface.TextAction(action);
         else if (!control) return;
+        if (_editor.SourceFocused && key.Key is Key.Backspace or Key.Delete or Key.Enter or Key.KpEnter)
+            _editor.SynchronizeText();
         _redrawRequested = true;
     }
 
@@ -1257,18 +1449,24 @@ public sealed class Workbench : IDisposable
 
     private void TypeCharacter(uint codepoint)
     {
+        if (_editor.SourceFocused && _editor.Document.IsReadOnly) return;
         Span<byte> encoded = stackalloc byte[sizeof(int)];
         if (!Rune.IsValid((int)codepoint)) return;
         var rune = new Rune((int)codepoint);
         var length = rune.EncodeToUtf8(encoded);
+        _editor.CaptureSelection();
         _editor.Interface.TypeText(encoded[..length]);
+        if (_editor.SourceFocused) _editor.SynchronizeText(typed: true);
     }
 
     private void ApplyPlatformText()
     {
+        if (_editor.SourceFocused && _editor.Document.IsReadOnly) return;
         var edited = _context.EditedText;
         var bytes = Encoding.UTF8.GetBytes(edited.Text);
+        _editor.CaptureSelection();
         _editor.Interface.ReplaceFocusedText(bytes, edited.SelectionStart, edited.SelectionEnd);
+        if (_editor.SourceFocused) _editor.SynchronizeText();
     }
 
     private void SaveDocumentForPath(string path)
@@ -1295,11 +1493,17 @@ public sealed class Workbench : IDisposable
         _stop.Cancel();
         _searchCancellation?.Cancel();
         _searchCancellation?.Dispose();
+        DisposeTooling();
         _stop.Dispose();
     }
 
     private enum DialogKind { OpenFile, OpenFolder }
-    private enum PaletteCommand { OpenFile, OpenFolder, SaveAll, ToggleExplorer, ShowProblems, ShowOutput, ToggleTheme, FontDown, FontUp }
+    private enum PaletteCommand
+    {
+        OpenFile, OpenFolder, SaveAll, ToggleExplorer, ShowProblems, ShowOutput, ToggleTheme, FontDown, FontUp,
+        Build, Run, SelectStartup, Stop, Restore, Rebuild, Clean, Test, ReloadProject, SwitchConfiguration, SwitchFramework,
+        Completion, Definition, Inspect, Signature, Outline,
+    }
 
     private sealed record PaletteItem(byte[] IdBytes, byte[] LabelBytes, string SearchText, PaletteCommand Command);
 

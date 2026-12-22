@@ -1,5 +1,6 @@
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.RendererCore.EditorView;
+using Fluxion.Code.Tooling.Client;
 using Fluxion.Code.Workbench.Shell;
 using Fluxion.Core.Graphics;
 using Fluxion.Platform;
@@ -20,7 +21,7 @@ internal static class Program
         var fontPath = FindMonospaceFont();
         using var font = new FontFace(File.ReadAllBytes(fontPath));
 
-        var (documentPath, workspaceRoot) = ResolveStartup(args);
+        var (documentPath, workspaceRoot, workspaceProject) = ResolveStartup(args);
         var document = EditorDocument.Open(documentPath);
         window.Title = $"Fluxion Code — {Path.GetFileName(document.Path)}";
 
@@ -28,34 +29,35 @@ internal static class Program
         var darkThemePath = Path.Combine(themeDirectory, "Dark.theme");
         var lightThemePath = Path.Combine(themeDirectory, "Light.theme");
         using var editor = new EditorView(graphics, font, document, darkThemePath);
+        var tooling = new ToolingPaths(
+            Path.Combine(AppContext.BaseDirectory, "Tooling", "Language", "Fluxion.Code.Tooling.Host.dll"),
+            Path.Combine(AppContext.BaseDirectory, "Tooling", "Build", "Fluxion.Code.Tooling.BuildLogger.dll"));
         using var workbench = new WorkbenchShell(context, window, graphics, editor, workspaceRoot,
-            File.ReadAllText(darkThemePath), File.ReadAllText(lightThemePath));
+            File.ReadAllText(darkThemePath), File.ReadAllText(lightThemePath), tooling: tooling, workspaceProject: workspaceProject);
         workbench.Run();
         return 0;
     }
 
-    private static (string DocumentPath, string WorkspaceRoot) ResolveStartup(string[] args)
+    private static (string DocumentPath, string WorkspaceRoot, string? WorkspaceProject) ResolveStartup(string[] args)
     {
         if (args.Length == 0)
         {
             var welcome = GetWelcomeDocumentPath();
-            return (welcome, Path.GetDirectoryName(welcome)!);
+            return (welcome, Path.GetDirectoryName(welcome)!, null);
         }
 
         var target = Path.GetFullPath(args[0]);
         if (Directory.Exists(target))
         {
             var firstSource = FindSourceFile(target);
-            return (firstSource ?? GetWelcomeDocumentPath(), target);
+            return (firstSource ?? GetWelcomeDocumentPath(), target, null);
         }
 
         if (!File.Exists(target)) throw new FileNotFoundException("The requested file or workspace could not be found.", target);
         var root = Path.GetDirectoryName(target)!;
-        if (Path.GetExtension(target).Equals(".cs", StringComparison.OrdinalIgnoreCase) ||
-            Path.GetExtension(target).Equals(".csx", StringComparison.OrdinalIgnoreCase))
-            return (target, root);
-
-        return (FindSourceFile(root) ?? GetWelcomeDocumentPath(), root);
+        return ProjectTarget.IsSupported(target)
+            ? (FindSourceFile(root) ?? GetWelcomeDocumentPath(), root, target)
+            : (target, root, null);
     }
 
     private static string? FindSourceFile(string directory) => Directory

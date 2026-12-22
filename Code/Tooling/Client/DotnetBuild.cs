@@ -1,0 +1,110 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Fluxion.Code.Tooling.Contracts;
+
+namespace Fluxion.Code.Tooling.Client;
+
+public sealed record BuildRequest(BuildOperation Operation, string Target, string Configuration, string? Framework);
+
+public static class DotnetBuild
+{
+    private const string Logger = "Fluxion.Code.Tooling.BuildLogger.DiagnosticLogger";
+
+    public static async Task<int> RunAsync(DotnetToolchain toolchain, BuildRequest request, string loggerPath,
+        Action<string, bool> output, Action<CodeProblem> problem, CancellationToken token)
+    {
+        if (request.Operation is BuildOperation.Test or BuildOperation.Run)
+        {
+            var result = await ExecuteAsync(toolchain, request with { Operation = BuildOperation.Build }, loggerPath,
+                output, problem, token).ConfigureAwait(false);
+            if (result != 0) return result;
+        }
+        return await ExecuteAsync(toolchain, request, loggerPath, output, problem, token).ConfigureAwait(false);
+    }
+
+    private static async Task<int> ExecuteAsync(DotnetToolchain toolchain, BuildRequest request, string loggerPath,
+        Action<string, bool> output, Action<CodeProblem> problem, CancellationToken token)
+    {
+        var directory = Path.GetDirectoryName(request.Target)!;
+        var args = Arguments(request, loggerPath, toolchain.WorkspaceDirectory);
+        token.ThrowIfCancellationRequested();
+        var start = DotnetToolchain.CreateProcess(toolchain.Executable, toolchain.WorkspaceDirectory, args);
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        using var process = Process.Start(start)
+            ?? throw new IOException("Could not start dotnet.");
+        using var cancellation = token.Register(() => DotnetToolchain.Stop(process));
+        var stdout = DrainAsync(process.StandardOutput, false);
+        var stderr = DrainAsync(process.StandardError, true);
+        await Task.WhenAll(process.WaitForExitAsync(), stdout, stderr).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        return process.ExitCode;
+
+        async Task DrainAsync(StreamReader stream, bool isError)
+        {
+            while (await stream.ReadLineAsync().ConfigureAwait(false) is { } line)
+            {
+                if (!BuildDiagnosticWire.TryRead(line, out var item))
+                {
+                    output(line, isError);
+                    continue;
+                }
+
+                var location = item.Line <= 0 || item.File.Length == 0 ? null : new SourceLocation(
+                    Path.GetFullPath(item.File, item.Project.Length > 0 ? Path.GetDirectoryName(Path.GetFullPath(item.Project, directory))! : directory),
+                    item.Line, item.Column);
+                problem(new CodeProblem(item.Error ? ProblemSeverity.Error : ProblemSeverity.Warning,
+                    item.Code, item.Message, location, item.Project));
+            }
+        }
+    }
+
+    private static List<string> Arguments(BuildRequest request, string loggerPath, string workspace)
+    {
+        var operation = request.Operation;
+        if (operation == BuildOperation.Run)
+        {
+            var run = new List<string> { "run", "--project", request.Target, "--configuration", request.Configuration, "--no-build" };
+            if (request.Framework is { Length: > 0 } framework) run.AddRange(["--framework", framework]);
+            return run;
+        }
+        if (operation == BuildOperation.Test)
+        {
+            var test = new List<string> { "test" };
+            if (UsesTestingPlatform(workspace))
+                test.Add(Path.GetExtension(request.Target).Equals(".csproj", StringComparison.OrdinalIgnoreCase) ? "--project" : "--solution");
+            test.AddRange([request.Target, "--configuration", request.Configuration, "--no-build"]);
+            if (request.Framework is { Length: > 0 } framework) test.AddRange(["--framework", framework]);
+            return test;
+        }
+
+        var args = new List<string> { "msbuild", request.Target, "-nologo", "-verbosity:minimal", "-nodeReuse:false",
+            $"-property:Configuration={request.Configuration}", $"-logger:{Logger},{loggerPath}" };
+        if (request.Framework is { Length: > 0 } targetFramework) args.Add($"-property:TargetFramework={targetFramework}");
+        switch (operation)
+        {
+            case BuildOperation.Restore: args.Add("-target:Restore"); break;
+            case BuildOperation.Build: args.Add("-restore"); break;
+            case BuildOperation.Rebuild: args.AddRange(["-restore", "-target:Rebuild"]); break;
+            case BuildOperation.Clean: args.Add("-target:Clean"); break;
+            default: throw new ArgumentOutOfRangeException(nameof(request));
+        }
+        return args;
+    }
+
+    private static bool UsesTestingPlatform(string workspace)
+    {
+        for (var directory = new DirectoryInfo(workspace); directory is not null; directory = directory.Parent)
+        {
+            var path = Path.Combine(directory.FullName, "global.json");
+            if (!File.Exists(path)) continue;
+            using var json = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions
+            {
+                CommentHandling = JsonCommentHandling.Skip,
+                AllowTrailingCommas = true,
+            });
+            return json.RootElement.TryGetProperty("test", out var test) && test.TryGetProperty("runner", out var runner) &&
+                runner.ValueEquals("Microsoft.Testing.Platform");
+        }
+        return false;
+    }
+}

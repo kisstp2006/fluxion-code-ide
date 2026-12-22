@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Contracts/BuildDiagnosticWire.cs" Link="BuildDiagnosticWire.cs" />
+    <Reference Include="Microsoft.Build.Framework" HintPath="$(MSBuildToolsPath)/Microsoft.Build.Framework.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="GetToolingFiles" Returns="@(_ToolingFile)">
+    <ItemGroup>
+      <_ToolingFile Include="$(TargetPath)" ToolingPath="Build/$(TargetFileName)" />
+    </ItemGroup>
+  </Target>
+</Project>

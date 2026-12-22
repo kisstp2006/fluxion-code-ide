@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Contracts/Fluxion.Code.Tooling.Contracts.csproj" />
+  </ItemGroup>
+</Project>

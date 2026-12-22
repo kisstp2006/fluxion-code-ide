@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Fluxion.Code.EditorCore.Text;
 
@@ -5,15 +6,20 @@ namespace Fluxion.Code.EditorCore.Documents;
 
 public sealed class EditorDocument
 {
+    private static long _versionClock;
     private readonly TextLines _lines;
     private readonly Encoding _encoding;
     private readonly bool _hasByteOrderMark;
     private readonly string _lineEnding;
     private readonly EditorBuffer _buffer;
+    private readonly object _saveGate = new();
+    private string _savedText;
+    private byte[] _diskHash;
     private long _revision;
-    private long _savedRevision;
+    private long _saveSequence;
+    private long _committedSave;
 
-    private EditorDocument(string path, string text, Encoding encoding, bool hasByteOrderMark)
+    private EditorDocument(string path, string text, Encoding encoding, bool hasByteOrderMark, byte[] diskHash, bool readOnly = false)
     {
         Path = path;
         _lineEnding = DetectLineEnding(text);
@@ -22,14 +28,19 @@ public sealed class EditorDocument
         _encoding = encoding;
         _hasByteOrderMark = hasByteOrderMark;
         _lines = new TextLines(normalized);
-        _savedRevision = _revision;
+        _savedText = normalized;
+        _diskHash = diskHash;
+        IsReadOnly = readOnly;
+        UpdateRevision();
     }
 
     public string Path { get; private set; }
     public string Text => _buffer.Text;
     public EditorBuffer Buffer => _buffer;
+    public bool IsReadOnly { get; }
     public int LineCount => _lines.Count;
-    public bool IsModified => Interlocked.Read(ref _revision) != Interlocked.Read(ref _savedRevision);
+    public long Revision => Interlocked.Read(ref _revision);
+    public bool IsModified => !string.Equals(Text, Volatile.Read(ref _savedText), StringComparison.Ordinal);
 
     public static EditorDocument Open(string path)
     {
@@ -37,20 +48,56 @@ public sealed class EditorDocument
         var bytes = File.ReadAllBytes(fullPath);
         var (encoding, preambleLength) = DetectEncoding(bytes);
         var text = encoding.GetString(bytes, preambleLength, bytes.Length - preambleLength);
-        return new EditorDocument(fullPath, text, encoding, preambleLength != 0);
+        return new EditorDocument(fullPath, text, encoding, preambleLength != 0, SHA256.HashData(bytes));
     }
+
+    public static EditorDocument OpenGenerated(string path, string text) =>
+        new(path, text, Encoding.UTF8, false, [], readOnly: true);
 
     public bool ReplaceText(string text)
     {
+        if (IsReadOnly) return false;
         var normalized = NormalizeLineEndings(text);
         if (string.Equals(Text, normalized, StringComparison.Ordinal)) return false;
 
         var previous = Text;
         _lines.Update(previous, normalized);
         _buffer.SynchronizeText(normalized);
-        Interlocked.Increment(ref _revision);
+        UpdateRevision();
         return true;
     }
+
+    public bool ApplyViewEdit(string text, int anchor, int caret, bool typed)
+    {
+        if (IsReadOnly) return false;
+        var previous = Text;
+        var normalized = NormalizeLineEndings(text);
+        if (normalized.Length != text.Length)
+        {
+            anchor = NormalizeOffset(text, anchor);
+            caret = NormalizeOffset(text, caret);
+        }
+        return _buffer.ApplyViewEdit(normalized, anchor, caret, typed) && RecordChange(previous);
+    }
+
+    public bool Undo() => StepHistory(undo: true);
+
+    public bool Redo() => StepHistory(undo: false);
+
+    private bool StepHistory(bool undo)
+    {
+        var previous = Text;
+        return (undo ? _buffer.Undo() : _buffer.Redo()) && RecordChange(previous);
+    }
+
+    private bool RecordChange(string previous)
+    {
+        _lines.Update(previous, Text);
+        UpdateRevision();
+        return true;
+    }
+
+    private void UpdateRevision() => Interlocked.Exchange(ref _revision, Interlocked.Increment(ref _versionClock));
 
     public (int Line, int Column) PositionAt(int offset)
     {
@@ -65,57 +112,70 @@ public sealed class EditorDocument
         return (line + 1, column + 1);
     }
 
+    public int OffsetAt(int line, int column)
+    {
+        var index = Math.Clamp(line - 1, 0, _lines.Count - 1);
+        var start = _lines.StartOf(index);
+        var end = index + 1 < _lines.Count ? _lines.StartOf(index + 1) - 1 : Text.Length;
+        return start + Math.Clamp(column - 1, 0, end - start);
+    }
+
     public void Save()
     {
-        var snapshot = CaptureSaveSnapshot();
-        SaveSnapshot(snapshot, CancellationToken.None);
-        Interlocked.Exchange(ref _savedRevision, snapshot.Revision);
+        SaveSnapshot(Text, Interlocked.Increment(ref _saveSequence), CancellationToken.None);
     }
 
     public Task SaveAsync(CancellationToken cancellationToken = default)
     {
-        var snapshot = CaptureSaveSnapshot();
-        return Task.Run(() =>
-        {
-            SaveSnapshot(snapshot, cancellationToken);
-            Interlocked.Exchange(ref _savedRevision, snapshot.Revision);
-        }, cancellationToken);
+        var snapshot = Text;
+        var sequence = Interlocked.Increment(ref _saveSequence);
+        return Task.Run(() => SaveSnapshot(snapshot, sequence, cancellationToken), cancellationToken);
     }
 
-    private SaveSnapshotData CaptureSaveSnapshot() => new(Path, Text, _encoding, _hasByteOrderMark, _lineEnding,
-        Interlocked.Read(ref _revision));
-
-    private static void SaveSnapshot(SaveSnapshotData snapshot, CancellationToken cancellationToken)
+    private void SaveSnapshot(string snapshot, long sequence, CancellationToken cancellationToken)
     {
+        if (IsReadOnly) throw new InvalidOperationException("Generated source is read-only.");
         cancellationToken.ThrowIfCancellationRequested();
-        var directory = System.IO.Path.GetDirectoryName(snapshot.Path)!;
-        var fileName = System.IO.Path.GetFileName(snapshot.Path);
+        var directory = System.IO.Path.GetDirectoryName(Path)!;
+        var fileName = System.IO.Path.GetFileName(Path);
         var temporaryPath = System.IO.Path.Combine(directory, $".{fileName}.{Guid.NewGuid():N}.tmp");
-        var text = snapshot.LineEnding == "\n" ? snapshot.Text : snapshot.Text.Replace("\n", snapshot.LineEnding, StringComparison.Ordinal);
-        var contents = snapshot.Encoding.GetBytes(text);
+        var text = _lineEnding == "\n" ? snapshot : snapshot.Replace("\n", _lineEnding, StringComparison.Ordinal);
+        var contents = _encoding.GetBytes(text);
 
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                if (snapshot.HasByteOrderMark) stream.Write(snapshot.Encoding.GetPreamble());
+                if (_hasByteOrderMark) stream.Write(_encoding.GetPreamble());
                 stream.Write(contents);
                 stream.Flush(flushToDisk: true);
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporaryPath, snapshot.Path, overwrite: true);
+            lock (_saveGate)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (sequence <= _committedSave) return;
+                var newHash = HashFile(temporaryPath);
+                if (!HashFile(Path).AsSpan().SequenceEqual(_diskHash))
+                    throw new IOException("The file changed on disk. Save was stopped to preserve both versions.");
+                File.Move(temporaryPath, Path, overwrite: true);
+                _diskHash = newHash;
+                _committedSave = sequence;
+                Volatile.Write(ref _savedText, snapshot);
+            }
         }
-        catch
+        finally
         {
             if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
-            throw;
         }
     }
 
-    private readonly record struct SaveSnapshotData(string Path, string Text, Encoding Encoding, bool HasByteOrderMark,
-        string LineEnding, long Revision);
+    private static byte[] HashFile(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return SHA256.HashData(stream);
+    }
 
     private static (Encoding Encoding, int PreambleLength) DetectEncoding(ReadOnlySpan<byte> bytes)
     {
@@ -142,6 +202,15 @@ public sealed class EditorDocument
 
     private static string NormalizeLineEndings(string text) =>
         text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+
+    private static int NormalizeOffset(string text, int offset)
+    {
+        offset = Math.Clamp(offset, 0, text.Length);
+        var normalized = offset;
+        for (var index = 1; index < offset; index++)
+            if (text[index] == '\n' && text[index - 1] == '\r') normalized--;
+        return normalized;
+    }
 
     private sealed class TextLines
     {

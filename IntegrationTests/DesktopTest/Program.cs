@@ -28,6 +28,10 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.Check(File.ReadAllText(desktop.FirstPath) == DesktopFixture.InitialText,
             "Startup changed the source file on disk.");
     }),
+    ("source classifications change rendered glyph colors", desktop =>
+    {
+        desktop.Check(desktop.ClassificationChangesPixels(), "The source classification did not change the rendered frame.");
+    }),
     ("typing, Tab and Ctrl+S in one event batch", desktop =>
     {
         desktop.Key(Key.A, Mods.Control);
@@ -55,6 +59,27 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.Click(closeId);
         desktop.WaitFor(() => !desktop.HasBox(closeId), "The inactive tab survived one click.");
         desktop.Check(desktop.Path == desktop.SecondPath, "Closing an inactive tab changed the active file.");
+    }),
+    ("Undo stays with the document across tab switches", desktop =>
+    {
+        desktop.Key(Key.A, Mods.Control);
+        desktop.Type('x');
+        desktop.Draw();
+        desktop.Key(Key.P, Mods.Control);
+        desktop.Draw();
+        desktop.Type('B');
+        desktop.WaitFor(() => desktop.HasBox($"quick-open-result:{desktop.SecondPath}"), "Quick Open did not show B.");
+        desktop.Key(Key.Enter);
+        desktop.WaitFor(() => desktop.Path == desktop.SecondPath, "B did not open.");
+        desktop.Key(Key.Z, Mods.Control);
+        desktop.Draw();
+        desktop.Check(desktop.Text == "class B { }", "Undo restored the edit from a different tab.");
+        desktop.Key(Key.Tab, Mods.Control);
+        desktop.Draw();
+        desktop.Key(Key.Z, Mods.Control);
+        desktop.Draw();
+        desktop.Check(desktop.Path == desktop.FirstPath && desktop.Text == DesktopFixture.InitialText,
+            "The original tab lost its undo history.");
     }),
     ("project tree expands and collapses with following rows", desktop =>
     {
@@ -102,7 +127,36 @@ foreach (var (name, run) in tests)
     }
 }
 
-Console.WriteLine($"{tests.Length - failed}/{tests.Length} desktop integration checks passed.");
+var testCount = tests.Length;
+if (args.Length == 2)
+{
+    testCount++;
+    try
+    {
+        DesktopFixture.Run(desktop =>
+        {
+            desktop.WaitFor(() => desktop.HasBox("explorer-view"), "The evaluated C# project did not appear.");
+            desktop.GoTo(1, "class A { ".Length + 1);
+            desktop.Key(Key.F12);
+            desktop.WaitFor(() => desktop.Path == desktop.SecondPath, "F12 did not open the definition in B.cs.");
+            desktop.Key(Key.A, Mods.Control);
+            foreach (var character in "class Renamed { }") desktop.Type(character);
+            desktop.Key(Key.F6);
+            desktop.WaitFor(() => !desktop.IsModified, "Build did not save the changed source file.");
+            desktop.Click("toolbar-problems");
+            desktop.WaitFor(() => desktop.HasBox("problem:0"), "The build diagnostic did not appear in Problems.");
+            desktop.Click("problem:0");
+            desktop.WaitFor(() => desktop.Path == desktop.FirstPath, "The build diagnostic did not navigate to A.cs.");
+        }, new ToolingPaths(Path.GetFullPath(args[0]), Path.GetFullPath(args[1])));
+        Console.WriteLine("PASS project loading, definition, build and diagnostic navigation through the workbench");
+    }
+    catch (Exception error)
+    {
+        failed++;
+        Console.Error.WriteLine($"FAIL workbench tooling: {error}");
+    }
+}
+Console.WriteLine($"{testCount - failed}/{testCount} desktop integration checks passed.");
 return failed == 0 ? 0 : 1;
 
 file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorView editor, Workbench workbench,
@@ -112,10 +166,10 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
     private const uint WindowWidth = 1440;
     private const uint WindowHeight = 900;
     private const int RgbaBytesPerPixel = 4;
-    private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(10);
 
-    public static void Run(Action<DesktopFixture> test)
+    public static void Run(Action<DesktopFixture> test, ToolingPaths? tooling = null)
     {
         var workspace = Directory.CreateTempSubdirectory("fluxion-code-test-");
         var firstPath = System.IO.Path.Combine(workspace.FullName, "A.cs");
@@ -124,10 +178,16 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         var childPath = System.IO.Path.Combine(folderPath, "Nested.cs");
         try
         {
-            File.WriteAllText(firstPath, InitialText);
+            File.WriteAllText(firstPath, tooling is null ? InitialText : "class A { B Value = new B(); }");
             File.WriteAllText(secondPath, "class B { }");
             Directory.CreateDirectory(folderPath);
             File.WriteAllText(childPath, "class Nested { }");
+            if (tooling is not null)
+                File.WriteAllText(System.IO.Path.Combine(workspace.FullName, "Example.csproj"), """
+                    <Project Sdk="Microsoft.NET.Sdk">
+                      <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+                    </Project>
+                    """);
             using var context = Context.Create();
             var window = context.CreateWindow(new WindowOptions
             {
@@ -145,7 +205,7 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
             var light = System.IO.Path.Combine(themes, "Light.theme");
             using var editor = new EditorView(graphics, font, EditorDocument.Open(firstPath), dark);
             using var workbench = new Workbench(context, window, graphics, editor, workspace.FullName,
-                File.ReadAllText(dark), File.ReadAllText(light));
+                File.ReadAllText(dark), File.ReadAllText(light), tooling: tooling);
             var desktop = new DesktopFixture(window, graphics, editor, workbench, firstPath, secondPath, folderPath, childPath);
             desktop.Draw();
             desktop.Draw();
@@ -153,14 +213,10 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         }
         finally
         {
-            File.Delete(firstPath);
-            File.Delete(secondPath);
-            if (Directory.Exists(folderPath))
-            {
-                File.Delete(childPath);
-                Directory.Delete(folderPath);
-            }
-            workspace.Delete();
+            var temp = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(System.IO.Path.GetTempPath()));
+            if (string.Equals(workspace.Parent?.FullName, temp, StringComparison.OrdinalIgnoreCase) &&
+                workspace.Name.StartsWith("fluxion-code-test-", StringComparison.Ordinal))
+                workspace.Delete(recursive: true);
         }
     }
 
@@ -173,6 +229,24 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
     public bool IsModified => editor.Document.IsModified;
 
     public void Draw() => workbench.DrawPendingFrame();
+
+    public void GoTo(int line, int column) => editor.GoTo(line, column);
+
+    public bool ClassificationChangesPixels()
+    {
+        editor.Interface.ClearFocus();
+        Refresh();
+        var plain = graphics.ReadPixels();
+        editor.SetClassifications([new SourceClassification(0, "class".Length, "keyword")]);
+        Refresh();
+        return !plain.AsSpan().SequenceEqual(graphics.ReadPixels());
+
+        void Refresh()
+        {
+            workbench.Handle(new Event { Kind = EventKind.Refresh, Window = window.Id });
+            Draw();
+        }
+    }
 
     public void Type(char character) => workbench.Handle(new Event
     {

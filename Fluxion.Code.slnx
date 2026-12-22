@@ -5,12 +5,19 @@
     <Project Path="Code/Workbench/Fluxion.Code.Workbench.csproj" />
     <Project Path="Code/Applications/Desktop/Fluxion.Code.Desktop.csproj" />
   </Folder>
+  <Folder Name="/Code/Tooling/">
+    <Project Path="Code/Tooling/Contracts/Fluxion.Code.Tooling.Contracts.csproj" />
+    <Project Path="Code/Tooling/Client/Fluxion.Code.Tooling.Client.csproj" />
+    <Project Path="Code/Tooling/Host/Fluxion.Code.Tooling.Host.csproj" />
+    <Project Path="Code/Tooling/BuildLogger/Fluxion.Code.Tooling.BuildLogger.csproj" />
+  </Folder>
   <Folder Name="/UnitTests/">
     <Project Path="UnitTests/EditorCoreTest/Fluxion.Code.EditorCore.Tests.csproj" />
     <Project Path="UnitTests/WorkbenchTest/Fluxion.Code.Workbench.Tests.csproj" />
   </Folder>
   <Folder Name="/IntegrationTests/">
     <Project Path="IntegrationTests/DesktopTest/Fluxion.Code.Desktop.Tests.csproj" />
+    <Project Path="IntegrationTests/ToolingTest/Fluxion.Code.Tooling.Tests.csproj" />
   </Folder>
   <Folder Name="/Tools/">
     <Project Path="Tools/Bench/Fluxion.Code.EditorCore.Bench.csproj" />

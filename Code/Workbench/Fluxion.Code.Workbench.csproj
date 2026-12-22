@@ -6,6 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="../EditorCore/Fluxion.Code.EditorCore.csproj" />
     <ProjectReference Include="../RendererCore/Fluxion.Code.RendererCore.csproj" />
+    <ProjectReference Include="../Tooling/Client/Fluxion.Code.Tooling.Client.csproj" />
     <ProjectReference Include="$(FluxionDeps)fluxion-platform/Code/Foundation/Platform/Managed/Fluxion.Platform/Fluxion.Platform.csproj" />
   </ItemGroup>
   <ItemGroup>
