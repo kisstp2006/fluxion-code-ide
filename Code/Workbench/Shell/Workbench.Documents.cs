@@ -88,7 +88,7 @@ public sealed partial class Workbench
         ApplyEditingRules();
         _outline = [];
         _outlineRevision = null;
-        UpdateMarks();
+        _problemsAreOld = true;
         UpdateFound();
         CompleteNavigation();
         UpdateTitle();
@@ -227,7 +227,7 @@ public sealed partial class Workbench
             else
             {
                 allSaved = false;
-                if (tab.Document.HasChangedOnDisk()) tab.HasChangedOnDisk = true;
+                InBackground(tab.Document.HasChangedOnDisk, changed => tab.HasChangedOnDisk |= changed);
                 Notify(Tones.Bad, "note.saveFailed", tab.Name, error.Message);
             }
 
@@ -239,22 +239,30 @@ public sealed partial class Workbench
 
     private void Reload(DocumentTab tab)
     {
-        try
+        var revision = tab.Document.Revision;
+        InBackground(() => EditorDocument.Open(tab.Document.Path), fresh =>
         {
-            tab.Document.Reload();
+            // What was typed while the file was read is not thrown away unasked.
+            if (tab.Document.Revision != revision)
+            {
+                tab.HasChangedOnDisk = true;
+                return;
+            }
+
+            tab.Document.TakeOver(fresh);
             tab.HasChangedOnDisk = false;
             Log("note.reloaded", tab.Document.Path);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or DecoderFallbackException)
-        {
-            Notify(Tones.Bad, "note.openFailed", tab.Name, error.Message);
-        }
+        }, error => Notify(Tones.Bad, "note.openFailed", tab.Name, error.Message));
     }
 
     private void KeepMine(DocumentTab tab)
     {
-        tab.Document.KeepOverDisk();
         tab.HasChangedOnDisk = false;
+        InBackground(() =>
+        {
+            tab.Document.KeepOverDisk();
+            return tab;
+        }, static _ => { });
     }
 
     // ---- The workspace
@@ -331,6 +339,7 @@ public sealed partial class Workbench
     private void DiskChanged(WorkspaceChanges changes)
     {
         if (_tree is not { } tree) return;
+        TellService(changes);
         if (changes.Everything) RefreshWorkspace();
         if (changes.Folders.Count > 0) _filesAreFresh = false;
         foreach (var folder in changes.Folders)
@@ -443,8 +452,8 @@ public sealed partial class Workbench
 
         _filesAreFresh = false;
         if (_tree?.Find(Path.GetDirectoryName(path)!) is { IsLoaded: true } folder) LoadFolder(folder);
-        // The project's list of files is another one now.
-        if (Path.GetExtension(path).Equals(CSharpExtension, StringComparison.OrdinalIgnoreCase)) ReloadLanguage();
+        // The project's list of files is another one now. The watcher tells of it, where there is one.
+        if (_watcher is null && Path.GetExtension(path).Equals(CSharpExtension, StringComparison.OrdinalIgnoreCase)) RefreshProjects();
     }
 
     // ---- Places gone to

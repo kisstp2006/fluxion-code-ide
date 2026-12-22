@@ -4,6 +4,12 @@
     <RootNamespace>Fluxion.Code.Desktop</RootNamespace>
     <AssemblyName>FluxionCode</AssemblyName>
   </PropertyGroup>
+  <!-- A published program is compiled ahead, so that its first window does not wait for that. -->
+  <PropertyGroup Condition="'$(_IsPublishing)' == 'true'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Workbench/Fluxion.Code.Workbench.csproj" />
     <_ToolingProject Include="../../Tooling/Host/Fluxion.Code.Tooling.Host.csproj;../../Tooling/BuildLogger/Fluxion.Code.Tooling.BuildLogger.csproj" />

@@ -162,6 +162,24 @@ public sealed class EditorBuffer
         return Replace(start, length, text, false, anchor, caret);
     }
 
+    /// <summary>Replaces several ranges, none of which overlap, as one step to undo. What is put in where another starts goes before it. Their offsets are those of the text as it is.</summary>
+    public void ReplaceAll(IEnumerable<(int Start, int Length, string Text)> edits, int caret)
+    {
+        // From the end, so that no edit moves the ones still to come.
+        var ordered = edits.Where(edit => edit.Length > 0 || edit.Text.Length > 0).OrderByDescending(edit => edit.Start).ThenByDescending(edit => edit.Length).ToArray();
+        foreach (var (start, length, _) in ordered) ArgumentOutOfRangeException.ThrowIfGreaterThan(start, Length - length);
+        for (var index = 0; index < ordered.Length; index++)
+        {
+            var (start, length, text) = ordered[index];
+            var count = _undo.Count;
+            if (Replace(start, length, text, start, start) && index > 0 && _undo.Count > 0 && _undo.Count >= count) _undo[^1].JoinsPrevious = true;
+        }
+
+        if (ordered.Length == 0) return;
+        Select(caret, caret);
+        if (_undo.Count > 0) (_undo[^1].AfterAnchor, _undo[^1].AfterCaret) = (_anchor, _caret);
+    }
+
     /// <summary>The far side of the word, or the run of marks, next to an offset.</summary>
     public int WordBoundary(int offset, bool forward)
     {
@@ -215,6 +233,13 @@ public sealed class EditorBuffer
     public bool Undo()
     {
         if (_undo.Count == 0) return false;
+        while (UndoOne().JoinsPrevious && _undo.Count > 0) { }
+        BreakTypingGroup();
+        return true;
+    }
+
+    private Edit UndoOne()
+    {
         var index = _undo.Count - 1;
         var edit = _undo[index];
         _undo.RemoveAt(index);
@@ -223,21 +248,26 @@ public sealed class EditorBuffer
         _anchor = edit.BeforeAnchor;
         _caret = edit.BeforeCaret;
         _redo.Push(edit);
-        BreakTypingGroup();
-        return true;
+        return edit;
     }
 
     public bool Redo()
     {
         if (_redo.Count == 0) return false;
+        do RedoOne();
+        while (_redo.TryPeek(out var next) && next.JoinsPrevious);
+        BreakTypingGroup();
+        return true;
+    }
+
+    private void RedoOne()
+    {
         var edit = _redo.Pop();
         _state = edit.State;
         ReplaceRange(edit.Start, edit.Removed.Length, edit.Inserted.ToString());
         _anchor = edit.AfterAnchor;
         _caret = edit.AfterCaret;
         _undo.Add(edit);
-        BreakTypingGroup();
-        return true;
     }
 
     public void MoveTo(int offset, bool extendSelection = false)
@@ -542,6 +572,8 @@ public sealed class EditorBuffer
     {
         public int Start { get; } = start;
         public long State { get; set; }
+        /// <summary>Whether it is undone and done again together with the one before it.</summary>
+        public bool JoinsPrevious { get; set; }
         public string Removed { get; } = removed;
         public System.Text.StringBuilder Inserted { get; } = new(inserted);
         public int BeforeAnchor { get; } = beforeAnchor;

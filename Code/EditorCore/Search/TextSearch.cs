@@ -14,13 +14,17 @@ public readonly record struct TextMatch(int Start, int Length)
 public sealed class TextSearch
 {
     private static readonly TimeSpan LongestSearch = TimeSpan.FromSeconds(1);
+
+    /// <summary>For a search somebody waits in front of.</summary>
+    public static readonly TimeSpan ShortSearch = TimeSpan.FromMilliseconds(50);
+
     private readonly Regex _pattern;
     private readonly bool _isPattern;
 
     private TextSearch(Regex pattern, bool isPattern) => (_pattern, _isPattern) = (pattern, isPattern);
 
     /// <summary>Null for nothing to look for, or a pattern that cannot be read, which <paramref name="problem"/> tells of.</summary>
-    public static TextSearch? Create(SearchQuery query, out string? problem)
+    public static TextSearch? Create(SearchQuery query, out string? problem, TimeSpan? longest = null)
     {
         problem = null;
         if (query.Text.Length == 0) return null;
@@ -29,7 +33,7 @@ public sealed class TextSearch
         var options = RegexOptions.CultureInvariant | RegexOptions.Multiline | (query.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase);
         try
         {
-            return new TextSearch(new Regex(pattern, options, LongestSearch), query.IsPattern);
+            return new TextSearch(new Regex(pattern, options, longest ?? LongestSearch), query.IsPattern);
         }
         catch (ArgumentException error)
         {

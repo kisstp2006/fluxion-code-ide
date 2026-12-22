@@ -118,6 +118,7 @@ public sealed partial class Workbench
         _sdkText.Forget();
         _searchSummary.Forget();
         _findCount.Forget();
+        _callCount.Forget();
     }
 
     /// <summary>A line of a list. Close it with <see cref="EndControl"/>.</summary>

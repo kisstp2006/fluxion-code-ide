@@ -5,13 +5,38 @@
     <IsAotCompatible>false</IsAotCompatible>
     <RoslynToolDirectory Condition="'$(RoslynToolDirectory)' == ''">$(MSBuildToolsPath)/DotnetTools/dotnet-format</RoslynToolDirectory>
     <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+    <!-- Counting for a later, better compilation slows the first minutes, which are the ones somebody waits in. -->
+    <TieredPGO>false</TieredPGO>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <PrecompileRoslyn Condition="'$(PrecompileRoslyn)' == '' and '$(Configuration)' == 'Release' and '$(NETCoreSdkRuntimeIdentifier)' == 'win-x64'">true</PrecompileRoslyn>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Contracts/Fluxion.Code.Tooling.Contracts.csproj" />
-    <Reference Include="$(RoslynToolDirectory)/*.dll" Exclude="$(RoslynToolDirectory)/dotnet-format.dll" />
-    <None Include="$(RoslynToolDirectory)/BuildHost-netcore/**/*" Link="BuildHost-netcore/%(RecursiveDir)%(Filename)%(Extension)"
-          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The SDK has these as portable code only, and the first completion would wait while they are compiled. -->
+    <_PortableRoslyn Include="$(RoslynToolDirectory)/Microsoft.CodeAnalysis.Workspaces.dll;$(RoslynToolDirectory)/Microsoft.CodeAnalysis.CSharp.Workspaces.dll" />
+    <_PortableRoslyn Include="$(RoslynToolDirectory)/Microsoft.CodeAnalysis.Features.dll;$(RoslynToolDirectory)/Microsoft.CodeAnalysis.CSharp.Features.dll" />
+    <_RoslynLibrary Include="$(RoslynToolDirectory)/*.dll" Exclude="$(RoslynToolDirectory)/dotnet-format.dll;$(RoslynToolDirectory)/*.VisualBasic*.dll;$(RoslynToolDirectory)/*.Workspaces.MSBuild*.dll" />
+    <Reference Include="@(_RoslynLibrary)" Exclude="@(_PortableRoslyn)" />
+    <Reference Include="@(_PortableRoslyn)" Condition="'$(PrecompileRoslyn)' != 'true'" />
+    <None Include="Projects/*.targets" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup Condition="'$(PrecompileRoslyn)' == 'true'">
+    <PackageDownload Include="Microsoft.NETCore.App.Crossgen2.win-x64" Version="[$(BundledNETCoreAppPackageVersion)]" />
+    <_PrecompiledRoslyn Include="@(_PortableRoslyn->'$(IntermediateOutputPath)precompiled/%(Filename)%(Extension)')" />
+  </ItemGroup>
+  <Target Name="PrecompileRoslynLibraries" Condition="'$(PrecompileRoslyn)' == 'true'" BeforeTargets="ResolveAssemblyReferences"
+          Inputs="@(_PortableRoslyn);$(MSBuildProjectFullPath)" Outputs="@(_PrecompiledRoslyn)">
+    <PropertyGroup>
+      <_Crossgen>$(NuGetPackageRoot)microsoft.netcore.app.crossgen2.win-x64/$(BundledNETCoreAppPackageVersion)/tools/crossgen2</_Crossgen>
+      <_Crossgen Condition="Exists('$(_Crossgen).dll')">"$(DOTNET_HOST_PATH)" "$(_Crossgen).dll"</_Crossgen>
+      <_Crossgen Condition="!$(_Crossgen.EndsWith('&quot;'))">"$(_Crossgen).exe"</_Crossgen>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)precompiled" />
+    <Exec Command="$(_Crossgen) &quot;%(_PortableRoslyn.FullPath)&quot; -o &quot;$(IntermediateOutputPath)precompiled/%(_PortableRoslyn.Filename).dll&quot; -r &quot;$(NetCoreTargetingPackRoot)/../shared/Microsoft.NETCore.App/$(BundledNETCoreAppPackageVersion)/*.dll&quot; -r &quot;$(RoslynToolDirectory)/*.dll&quot; --targetos windows --targetarch x64 -O" StandardOutputImportance="low" />
+  </Target>
+  <Target Name="UsePrecompiledRoslyn" Condition="'$(PrecompileRoslyn)' == 'true'" BeforeTargets="ResolveAssemblyReferences" AfterTargets="PrecompileRoslynLibraries">
+    <ItemGroup><Reference Include="@(_PrecompiledRoslyn)" /></ItemGroup>
+  </Target>
   <Target Name="GetToolingFiles" Returns="@(_ToolingFile)">
     <ItemGroup>
       <_LanguageOutput Include="$(TargetDir)**/*" />

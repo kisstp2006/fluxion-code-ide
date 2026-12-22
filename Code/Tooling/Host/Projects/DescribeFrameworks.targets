@@ -1,0 +1,7 @@
+<Project>
+  <!-- A project of several frameworks is described once for each. -->
+  <Target Name="FluxionCodeDescribe">
+    <ItemGroup><_FluxionCodeFramework Include="$(TargetFrameworks)" /></ItemGroup>
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="FluxionCodeDescribe" BuildInParallel="true" Properties="TargetFramework=%(_FluxionCodeFramework.Identity)" />
+  </Target>
+</Project>

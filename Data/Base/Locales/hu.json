@@ -71,11 +71,11 @@
   "dialog.openFile": "Fájl megnyitása", "dialog.openFolder": "Mappa megnyitása", "dialog.sourceFiles": "C#-munkaterület és forrás", "dialog.allFiles": "Minden fájl",
 
   "status.position": "{0}. sor, {1}. oszlop", "status.selected": "{0}. sor, {1}. oszlop ({2} kijelölve)", "status.spaces": "Szóközök: {0}", "status.problems": "{0} hiba, {1} figyelmeztetés",
-  "status.sdk": ".NET SDK {0}", "status.opening": "Megnyitás…", "status.saving": "Mentés…", "status.loading": "C#-munkaterület betöltése…", "status.plainText": "Egyszerű szöveg",
+  "status.sdk": ".NET SDK {0}", "status.opening": "Megnyitás…", "status.saving": "Mentés…", "status.loading": "C#-munkaterület betöltése…", "status.refreshing": "C#-projektek újraolvasása…", "status.plainText": "Egyszerű szöveg",
 
   "note.opened": "Megnyitva: {0}", "note.closed": "Bezárva: {0}", "note.saved": "Mentve: {0}", "note.workspace": "Munkaterület: {0}", "note.openFailed": "Nem nyitható meg: {0}: {1}",
   "note.saveFailed": "Nem menthető: {0}: {1}", "note.reloaded": "Újratöltve: {0}", "note.failed": "Nem sikerült: {0}",
-  "note.evaluated": "{0} C#-projekt, .NET SDK {1}", "note.noProjects": "Nem található C#-projekt", "note.languageFailed": "A C#-munkaterület nem tölthető be: {0}",
+  "note.evaluated": "{0} C#-projekt", "note.noProjects": "Nem található C#-projekt", "note.languageFailed": "A C#-munkaterület nem tölthető be: {0}",
   "note.timeout": "túl sokáig tartott", "note.noLanguage": "Ehhez nyiss meg egy C#-projektet vagy solutiont", "note.noResult": "A kurzornál nincs találat",
   "note.startup": "Indítandó projekt: {0}", "note.settingsBroken": "A(z) {0} nem olvasható, ezért érintetlen maradt: {1}", "note.copied": "Útvonal a vágólapon",
   "note.keymapUnknown": "Billentyűparancsok: ismeretlen: '{0}'",
@@ -98,6 +98,7 @@
   "settings.editing.keepIndentation": "Automatikus behúzás", "settings.editing.keepIndentation.about": "Az új sor olyan mélyen kezdődik, mint a felette lévő.",
   "settings.editing.closePairs": "Zárójelek és idézőjelek lezárása", "settings.editing.closePairs.about": "A pár első tagja után beírja a másodikat.",
   "settings.editing.completeWhileTyping": "Javaslatok gépelés közben", "settings.editing.completeWhileTyping.about": "A C#-kiegészítések maguktól megnyílnak.",
+  "settings.editing.parameterHints": "Paraméterek gépelés közben", "settings.editing.parameterHints.about": "A hívás paramétereit mutatja, amíg az argumentumai íródnak.", "code.overload": "{0} / {1}",
   "settings.files.restoreSession": "Legutóbbi munkamenet megnyitása", "settings.files.restoreSession.about": "A legutóbbi mappával és fájlokkal indul.",
   "settings.files.watch": "Lemezen történt változások követése", "settings.files.watch.about": "Újratölti a más program által módosított fájlokat.",
   "settings.files.excluded": "Rejtett mappák", "settings.files.excluded.about": "A fájlkezelőből és a keresésből kihagyott mappanevek, vesszővel elválasztva.",

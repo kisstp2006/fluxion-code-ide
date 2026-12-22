@@ -160,6 +160,13 @@ public sealed unsafe partial class CodeView
         return _document.Replace(start, length, text);
     }
 
+    public bool ReplaceAll(IEnumerable<(int Start, int Length, string Text)> edits, int caret)
+    {
+        _view.WantedX = null;
+        _view.Reveal = true;
+        return _document.ReplaceAll(edits, caret);
+    }
+
     public void Select(int anchor, int caret)
     {
         _document.Buffer.Select(anchor, caret);

@@ -96,6 +96,8 @@ public sealed partial class Workbench : IDisposable
 
     public void Run()
     {
+        // Work in the background may take every processor: the window still answers.
+        Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
         var (x, y) = _context.CursorPos;
         _editor.Interface.SetPointer((float)x, (float)y, _leftButtonDown = _context.MouseDown(MouseButton.Left));
         RestoreFiles();
@@ -128,6 +130,7 @@ public sealed partial class Workbench : IDisposable
     {
         while (_posted.TryDequeue(out var action)) action();
         DrainBuildEvents();
+        if (_problemsAreOld) UpdateProblems();
         if (_redrawRequested && _window.IsIconified) _redrawRequested = false;
         if (!_redrawRequested) return;
         _redrawRequested = false;

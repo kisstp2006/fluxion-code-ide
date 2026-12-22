@@ -71,11 +71,11 @@
   "dialog.openFile": "Open file", "dialog.openFolder": "Open folder", "dialog.sourceFiles": "C# workspace and source", "dialog.allFiles": "All files",
 
   "status.position": "Ln {0}, Col {1}", "status.selected": "Ln {0}, Col {1} ({2} selected)", "status.spaces": "Spaces: {0}", "status.problems": "{0} errors, {1} warnings",
-  "status.sdk": ".NET SDK {0}", "status.opening": "Opening…", "status.saving": "Saving…", "status.loading": "Loading C# workspace…", "status.plainText": "Plain text",
+  "status.sdk": ".NET SDK {0}", "status.opening": "Opening…", "status.saving": "Saving…", "status.loading": "Loading C# workspace…", "status.refreshing": "Looking at the C# projects again…", "status.plainText": "Plain text",
 
   "note.opened": "Opened {0}", "note.closed": "Closed {0}", "note.saved": "Saved {0}", "note.workspace": "Workspace: {0}", "note.openFailed": "Could not open {0}: {1}",
   "note.saveFailed": "Could not save {0}: {1}", "note.reloaded": "Reloaded {0}", "note.failed": "That did not work: {0}",
-  "note.evaluated": "{0} C# projects, .NET SDK {1}", "note.noProjects": "No C# projects were found", "note.languageFailed": "The C# workspace could not load: {0}",
+  "note.evaluated": "{0} C# projects", "note.noProjects": "No C# projects were found", "note.languageFailed": "The C# workspace could not load: {0}",
   "note.timeout": "it took too long", "note.noLanguage": "Open a C# project or solution to use this", "note.noResult": "Nothing was found at the caret",
   "note.startup": "Startup project: {0}", "note.settingsBroken": "{0} could not be read and was left alone: {1}", "note.copied": "Path copied",
   "note.keymapUnknown": "Keyboard shortcuts: '{0}' is not known",
@@ -98,6 +98,7 @@
   "settings.editing.keepIndentation": "Automatic indentation", "settings.editing.keepIndentation.about": "A new line starts as deep as the one above it.",
   "settings.editing.closePairs": "Close brackets and quotes", "settings.editing.closePairs.about": "Typing the first of a pair adds the second.",
   "settings.editing.completeWhileTyping": "Suggestions while typing", "settings.editing.completeWhileTyping.about": "Opens C# completions without a shortcut.",
+  "settings.editing.parameterHints": "Parameters while typing", "settings.editing.parameterHints.about": "Shows a call's parameters while its arguments are written.", "code.overload": "{0} of {1}",
   "settings.files.restoreSession": "Reopen the last session", "settings.files.restoreSession.about": "Starts with the folder and files you had open.",
   "settings.files.watch": "Follow changes on disk", "settings.files.watch.about": "Reloads files that another program changed.",
   "settings.files.excluded": "Hidden folders", "settings.files.excluded.about": "Folder names left out of the explorer and of searches, with commas between them.",

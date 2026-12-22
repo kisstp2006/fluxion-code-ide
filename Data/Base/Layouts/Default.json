@@ -5,7 +5,7 @@
     "breadcrumbHeight": 24, "rowHeight": 24, "panelRadius": 8, "tabRadius": 7,
     "sideWidth": 270, "sideMinimumWidth": 180, "sideMaximumWidth": 640, "editorMinimumWidth": 320,
     "panelHeight": 220, "panelMinimumHeight": 90, "editorMinimumHeight": 120,
-    "searchWidth": 380, "quickWidth": 620, "quickRows": 14, "quickRowHeight": 28, "popupWidth": 460, "popupRows": 10,
+    "searchWidth": 380, "quickWidth": 620, "quickRows": 14, "quickRowHeight": 28, "popupWidth": 460, "popupRows": 10, "callWidth": 640,
     "menuWidth": 310, "findWidth": 400, "dialogWidth": 420, "settingsWidth": 820,
     "settingsNavigationWidth": 190, "settingsControlWidth": 220, "welcomeWidth": 380, "foldWidth": 14, "accentLine": 2,
     "windowWidth": 1440, "windowHeight": 900, "windowMinimumWidth": 640, "windowMinimumHeight": 400,

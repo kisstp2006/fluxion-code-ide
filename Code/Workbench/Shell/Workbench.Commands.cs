@@ -114,7 +114,12 @@ public sealed partial class Workbench
     {
         _editor.Code.Perform(command, extend);
         if (command is EditorCommand.Backspace or EditorCommand.Delete) TextEdited();
-        else ClearLanguagePopup();
+        else
+        {
+            CloseCompletions();
+            CallMoved();
+        }
+
         _editor.WakeCaret();
         _redrawRequested = true;
     }
@@ -183,8 +188,8 @@ public sealed partial class Workbench
         }, hasLanguage);
         _commands.Add("go.definition", () => RequestLanguage(LanguageOperation.Definition), hasLanguage);
         _commands.Add("code.inspect", () => RequestLanguage(LanguageOperation.Inspect), hasLanguage);
-        _commands.Add("code.signature", () => RequestLanguage(LanguageOperation.Signature), hasLanguage);
-        _commands.Add("code.complete", () => RequestLanguage(LanguageOperation.Complete), hasLanguage);
+        _commands.Add("code.signature", () => RequestCall(quietly: false), hasLanguage);
+        _commands.Add("code.complete", () => RequestCompletions(quietly: false), hasLanguage);
     }
 
     private void AddBuildCommands()

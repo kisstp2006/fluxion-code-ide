@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-using System.Numerics;
-using System.Text;
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.EditorCore.Languages;
 using Fluxion.Code.RendererCore.EditorView;
 using Fluxion.Code.Tooling.Client;
 using Fluxion.Code.Tooling.Contracts;
+using Fluxion.Code.Workbench.Workspace;
 using Fluxion.RendererCore.UI;
 
 namespace Fluxion.Code.Workbench.Shell;
 
-public sealed record ToolingPaths(string LanguageHost, string BuildLogger);
+/// <param name="Memory">The folder the language service remembers projects in, or null for none.</param>
+public sealed record ToolingPaths(string LanguageHost, string BuildLogger, string? Memory = null);
 
 /// <summary>What the editor knows of code: its colours, its problems, and the C# service's answers.</summary>
 public sealed partial class Workbench
 {
-    private const string CSharpExtension = ".cs", CompletionList = "completion-list", ConfigurationSetting = "build.configuration";
+    private const string CSharpExtension = ".cs", ConfigurationSetting = "build.configuration";
     private static readonly TimeSpan LexDelay = TimeSpan.FromMilliseconds(120);
-    private static readonly TimeSpan AnalysisDelay = TimeSpan.FromMilliseconds(300);
-    private static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan AnalysisDelay = TimeSpan.FromMilliseconds(200);
+    /// <summary>The analyzers are heavy, and what they say can wait until the typist rests.</summary>
+    private static readonly TimeSpan LintDelay = TimeSpan.FromSeconds(1);
     /// <summary>A large solution is long to evaluate, and longer the first time.</summary>
     private static readonly TimeSpan LoadTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
@@ -35,9 +36,15 @@ public sealed partial class Workbench
     private string[] _frameworks = [];
     private ProjectInfo[] _projects = [];
     private ProjectRow[] _projectRows = [];
+    /// <summary>The files of all projects.</summary>
+    private HashSet<string> _sources = [];
+    /// <summary>Whether the projects changed while they were being evaluated.</summary>
+    private bool _refreshes, _refreshAgain;
     private (string Path, string Framework)? _startup;
     private (string Path, int Stamp)? _analyzed;
     private CodeProblem[] _liveProblems = [];
+    private (string? Path, CodeProblem[] Found) _lintProblems = (null, []);
+    private bool _problemsAreOld;
     private readonly List<CodeProblem> _buildProblems = [];
     private readonly HashSet<CodeProblem> _knownBuildProblems = [];
     private ProblemRow[] _problems = [];
@@ -45,18 +52,6 @@ public sealed partial class Workbench
     private string _errorText = "0", _warningText = "0";
     private CodeSymbol[] _outline = [];
     private (string Path, long Revision)? _outlineRevision;
-
-    private CodeCompletion[] _allCompletions = [];
-    private CodeCompletion[] _completions = [];
-    private int _completionIndex;
-    /// <summary>Where the caret was when completions were asked for.</summary>
-    private int _completionCaret;
-    private string? _detail;
-    private long _popupVersion;
-    private Timer? _hoverTimer;
-    private Vector2 _hoverPoint;
-    private bool _mouseHover;
-    private bool _detailIsHover;
 
     private sealed record HostSession(LanguageHost Host, CancellationToken Token);
     private sealed record ProjectRow(string Id, string Label, string Detail, int Depth, string? File);
@@ -69,19 +64,29 @@ public sealed partial class Workbench
     {
         get
         {
-            ProjectInfo? best = null;
-            var bestRank = -1;
-            foreach (var project in _projects)
-            {
-                if (!project.Runnable) continue;
-                var rank = _startup == (project.Path, project.Framework) ? 4 : 0;
-                if (_active is { } tab && project.Documents.Contains(tab.Document.Path)) rank += 2;
-                if (string.Equals(project.Framework, _framework, StringComparison.OrdinalIgnoreCase)) rank++;
-                if (rank > bestRank) (best, bestRank) = (project, rank);
-            }
-
-            return best;
+            var question = (_projects, _startup, _framework, _active);
+            if (_startupFound is not { } known || known.Question != question) _startupFound = known = (question, FindStartup());
+            return known.Project;
         }
+    }
+
+    /// <summary>Kept for the question it answers: frames ask it again and again, and the projects have thousands of files.</summary>
+    private ((ProjectInfo[], (string, string)?, string?, DocumentTab?) Question, ProjectInfo? Project)? _startupFound;
+
+    private ProjectInfo? FindStartup()
+    {
+        ProjectInfo? best = null;
+        var bestRank = -1;
+        foreach (var project in _projects)
+        {
+            if (!project.Runnable) continue;
+            var rank = _startup == (project.Path, project.Framework) ? 4 : 0;
+            if (_active is { } tab && project.Documents.Contains(tab.Document.Path)) rank += 2;
+            if (string.Equals(project.Framework, _framework, StringComparison.OrdinalIgnoreCase)) rank++;
+            if (rank > bestRank) (best, bestRank) = (project, rank);
+        }
+
+        return best;
     }
 
     /// <summary>Starts the C# service anew for the open project.</summary>
@@ -92,45 +97,87 @@ public sealed partial class Workbench
         _build?.Cancel();
         if (_host is { } previous) _ = previous.Host.DisposeAsync();
         _host = null;
-        _sdkVersion = null;
+        _refreshes = _refreshAgain = false;
         _projects = [];
         _projectRows = [];
+        _sources = [];
         if (_framework is null) _frameworks = [];
         _analyzed = null;
         _outline = [];
         _outlineRevision = null;
         _liveProblems = [];
+        _lintProblems = (null, []);
         _buildProblems.Clear();
         _knownBuildProblems.Clear();
         foreach (var tab in _tabs) tab.HasCompilerColors = false;
         UpdateProblems();
         ClearLanguagePopup();
-        if (_options.Tooling is not { } tooling || _workspaceProject is not { } target || _tree is not { Root.Path: var root }) return;
+        if (_options.Tooling is not { } tooling || _workspaceProject is null || _tree is not { Root.Path: var root }) return;
 
-        var activity = Word("status.loading");
-        BeginActivity(activity);
         var source = _hostStop = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         var stop = source.Token;
-        var (configuration, framework) = (_configuration, _framework);
+        ResolveSdk(root, stop);
+        var host = new LanguageHost(tooling.LanguageHost, root, line => Post(() => { if (!stop.IsCancellationRequested) _output.Add(line); }), tooling.Memory, stop);
+        LoadProjects(new HostSession(host, stop), LanguageOperation.Open);
+    }
+
+    /// <summary>The SDK's version is only told: nothing waits for it.</summary>
+    private void ResolveSdk(string root, CancellationToken stop)
+    {
+        _sdkVersion = null;
         _ = Task.Run(async () =>
         {
-            LanguageHost? host = null;
             try
             {
                 var sdk = await DotnetToolchain.ResolveAsync(root, stop).ConfigureAwait(false);
-                host = new LanguageHost(tooling.LanguageHost, root, sdk, line => Post(() => { if (!stop.IsCancellationRequested) _output.Add(line); }), stop);
+                Post(() => { if (!stop.IsCancellationRequested) _sdkVersion = sdk.Version; });
+            }
+            catch (Exception error) when (!stop.IsCancellationRequested)
+            {
+                Post(() => Notify(Tones.Bad, "note.languageFailed", error.Message));
+            }
+            catch (Exception)
+            {
+                // Another project was opened.
+            }
+        });
+    }
+
+    /// <summary>Evaluates the projects again beside the work on the ones that are known, as their files are others now.</summary>
+    private void RefreshProjects()
+    {
+        if (_refreshes) _refreshAgain = true;
+        else if (_host is { } host) LoadProjects(host, LanguageOperation.Refresh);
+    }
+
+    private void LoadProjects(HostSession session, LanguageOperation operation)
+    {
+        var activity = Word(operation == LanguageOperation.Open ? "status.loading" : "status.refreshing");
+        BeginActivity(activity);
+        _refreshes = true;
+        var stop = session.Token;
+        var excluded = _excluded;
+        var request = new LanguageRequest(ToolingProtocol.Version, 0, operation, _workspaceProject!, _configuration, _framework, null, 0, []);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
                 timeout.CancelAfter(LoadTimeout);
-                var opened = await host.RequestAsync(new LanguageRequest(ToolingProtocol.Version, 0, LanguageOperation.Open, target, configuration, framework,
-                    null, 0, []), timeout.Token).ConfigureAwait(false);
-                if (opened.Error is { } error) throw new InvalidOperationException(error);
-                var session = new HostSession(host, stop);
-                host = null;
+                var reply = await session.Host.RequestAsync(request, timeout.Token).ConfigureAwait(false);
+                if (reply.Error is { } error) throw new InvalidOperationException(error);
+                var rows = reply.Projects.SelectMany(project => RowsOf(project, excluded)).ToArray();
+                var sources = reply.Projects.SelectMany(project => project.Documents).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 Post(() =>
                 {
                     EndActivity(activity);
-                    if (stop.IsCancellationRequested) _ = session.Host.DisposeAsync();
-                    else TakeProjects(session, sdk.Version, opened);
+                    if (stop.IsCancellationRequested) return;
+                    if (!reply.IsUnchanged) TakeProjects(session, reply, rows, sources);
+                    _refreshes = false;
+                    // What was remembered is good to work with, and is looked at again meanwhile.
+                    if (!reply.IsRemembered && !_refreshAgain) return;
+                    _refreshAgain = false;
+                    RefreshProjects();
                 });
             }
             catch (Exception error)
@@ -139,37 +186,58 @@ public sealed partial class Workbench
                 Post(() =>
                 {
                     EndActivity(activity);
-                    if (!isCancelled) Notify(Tones.Bad, "note.languageFailed", error is OperationCanceledException ? Word("note.timeout") : error.Message);
+                    if (isCancelled) return;
+                    _refreshes = false;
+                    Notify(Tones.Bad, "note.languageFailed", error is OperationCanceledException ? Word("note.timeout") : error.Message);
                 });
-            }
-            finally
-            {
-                if (host is not null) await host.DisposeAsync().ConfigureAwait(false);
+                if (operation == LanguageOperation.Open) await session.Host.DisposeAsync().ConfigureAwait(false);
             }
         });
     }
 
-    private void TakeProjects(HostSession session, string sdkVersion, LanguageReply opened)
+    private void TakeProjects(HostSession session, LanguageReply reply, ProjectRow[] rows, HashSet<string> sources)
     {
         _host = session;
-        _sdkVersion = sdkVersion;
-        _projects = opened.Projects;
+        (_projects, _projectRows, _sources) = (reply.Projects, rows, sources);
         _frameworks = [.. _frameworks.Concat(_projects.Select(project => project.Framework)).Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
-        _projectRows = [.. _projects.SelectMany(RowsOf)];
         _analyzed = null;
+        _outlineRevision = null;
         if (_projects.Length == 0) Notify(Tones.Warning, "note.noProjects");
-        else Log("note.evaluated", _projects.Length, sdkVersion);
-        foreach (var message in opened.Messages) _output.Add(message);
+        else Log("note.evaluated", _projects.Length);
+        foreach (var message in reply.Messages) _output.Add(message);
     }
 
-    private IEnumerable<ProjectRow> RowsOf(ProjectInfo project)
+    private static IEnumerable<ProjectRow> RowsOf(ProjectInfo project, ExcludedFolders excluded)
     {
         var key = $"{project.Path}:{project.Framework}";
         var folder = Path.GetDirectoryName(project.Path)!;
         yield return new ProjectRow($"project:{key}", project.Name, project.Framework, 0, null);
         foreach (var path in project.References) yield return new ProjectRow($"reference:{key}:{path}", Path.GetFileNameWithoutExtension(path), string.Empty, 1, null);
-        foreach (var path in project.Documents.Where(path => !_excluded.Hold(folder, path)).Order(StringComparer.OrdinalIgnoreCase))
+        foreach (var path in project.Documents.Where(path => !excluded.Hold(folder, path)).Order(StringComparer.OrdinalIgnoreCase))
             yield return new ProjectRow($"project-file:{key}:{path}", Path.GetRelativePath(folder, path), string.Empty, 1, path);
+    }
+
+    /// <summary>Files changed outside the editor: the service reads them again, and the projects too where they have other files now.</summary>
+    private void TellService(WorkspaceChanges changes)
+    {
+        if (_host is not { } host)
+        {
+            _refreshAgain = _refreshes;
+            return;
+        }
+
+        var sources = _sources;
+        InBackground(() => changes.Everything || changes.Projects || changes.Entries.Any(HasOtherSources), hasOthers =>
+        {
+            if (hasOthers) RefreshProjects();
+        });
+        string[] files = [.. changes.Files.Where(path => _sources.Contains(path) && TabOf(path) is null)];
+        if (files.Length == 0) return;
+        _ = AskHost(host, CaptureRequest(LanguageOperation.Reread, files[0]) with { Files = files }, _ => _analyzed = null, host.Token);
+
+        // A folder that is gone took its files with it.
+        bool HasOtherSources(string path) => Path.GetExtension(path).Equals(CSharpExtension, StringComparison.OrdinalIgnoreCase)
+            ? File.Exists(path) != sources.Contains(path) : !Path.Exists(path) && sources.Any(source => IsWithin(source, path));
     }
 
     private bool IsCSharp(EditorDocument document) => Path.GetExtension(document.Path.AsSpan()).Equals(CSharpExtension, StringComparison.OrdinalIgnoreCase);
@@ -221,40 +289,31 @@ public sealed partial class Workbench
         var stamp = (path, hash.ToHashCode());
         if (_analyzed == stamp) return;
         _analyzed = stamp;
-        _analysisStop?.Cancel();
-        var source = _analysisStop = CancellationTokenSource.CreateLinkedTokenSource(host.Token);
-        var stop = source.Token;
+        var stop = Renew(ref _analysisStop, host.Token);
         _ = Task.Run(async () =>
         {
             try
             {
                 await Task.Delay(AnalysisDelay, stop).ConfigureAwait(false);
-                // The text is taken after the wait, so a quick typist does not have it copied for every key.
-                var captured = new TaskCompletionSource<(LanguageRequest, string)>(TaskCreationOptions.RunContinuationsAsynchronously);
-                Post(() =>
-                {
-                    if (stop.IsCancellationRequested || _analyzed != stamp) captured.TrySetCanceled(stop);
-                    else captured.TrySetResult((CaptureRequest(LanguageOperation.Analyze, path), tab.Document.Text));
-                });
-                var (request, text) = await captured.Task.ConfigureAwait(false);
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(host.Token);
-                timeout.CancelAfter(RequestTimeout);
-                var reply = await host.Host.RequestAsync(request, timeout.Token).ConfigureAwait(false);
+                var (request, text) = await Capture(LanguageOperation.Analyze).ConfigureAwait(false);
+                var reply = await Ask(request).ConfigureAwait(false);
                 var colors = ColorsOf(tab, text, reply);
-                Post(() =>
+                TakeIfNew(() =>
                 {
-                    if (stop.IsCancellationRequested || _analyzed != stamp) return;
-                    if (reply.Error is { } error)
-                    {
-                        _output.Add(error);
-                        return;
-                    }
-
                     tab.HasCompilerColors = true;
                     _editor.Code.SetClassifications(tab.Document, colors);
                     _liveProblems = reply.Problems;
-                    UpdateProblems();
+                    _problemsAreOld = true;
                     if (_sideBarShown && _sideView == OutlineView) RequestOutline();
+                });
+
+                await Task.Delay(LintDelay, stop).ConfigureAwait(false);
+                var (lint, _) = await Capture(LanguageOperation.Lint).ConfigureAwait(false);
+                var found = await Ask(lint).ConfigureAwait(false);
+                TakeIfNew(() =>
+                {
+                    _lintProblems = (path, found.Problems);
+                    _problemsAreOld = true;
                 });
             }
             catch (OperationCanceledException)
@@ -265,7 +324,30 @@ public sealed partial class Workbench
             {
                 Post(() => _output.Add(error.Message));
             }
-        });
+        }, CancellationToken.None);
+
+        // The text is taken after the wait, so a quick typist does not have it copied for every key.
+        async Task<(LanguageRequest Request, string Text)> Capture(LanguageOperation operation)
+        {
+            var captured = new TaskCompletionSource<(LanguageRequest, string)>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Post(() =>
+            {
+                if (stop.IsCancellationRequested || _active != tab) captured.TrySetCanceled(stop);
+                else captured.TrySetResult((CaptureRequest(operation, path), tab.Document.Text));
+            });
+            return await captured.Task.WaitAsync(stop).ConfigureAwait(false);
+        }
+
+        async Task<LanguageReply> Ask(LanguageRequest request)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            // The first one waits until everything is compiled.
+            timeout.CancelAfter(LoadTimeout);
+            var reply = await host.Host.RequestAsync(request, timeout.Token).ConfigureAwait(false);
+            return reply.Error is { } error ? throw new InvalidOperationException(error) : reply;
+        }
+
+        void TakeIfNew(Action take) => Post(() => { if (!stop.IsCancellationRequested) take(); });
     }
 
     /// <summary>The compiler's colours. It reads only the part of a long file around the caret; the rest keeps the lexer's.</summary>
@@ -288,7 +370,8 @@ public sealed partial class Workbench
 
     private void UpdateProblems()
     {
-        _problems = [.. _liveProblems.Concat(_buildProblems).Distinct().OrderByDescending(problem => problem.Severity)
+        _problemsAreOld = false;
+        _problems = [.. _liveProblems.Concat(_lintProblems.Path == _active?.Document.Path ? _lintProblems.Found : []).Concat(_buildProblems).Distinct().OrderByDescending(problem => problem.Severity)
             .Select(problem => new ProblemRow(problem, problem.Location is { } at ? $"{Path.GetFileName(at.Path)}:{at.Line}" : string.Empty))];
         _errorCount = _problems.Count(row => row.Problem.Severity == ProblemSeverity.Error);
         _warningCount = _problems.Count(row => row.Problem.Severity == ProblemSeverity.Warning);
@@ -330,29 +413,34 @@ public sealed partial class Workbench
         }
 
         ClearLanguagePopup();
-        var version = _popupVersion;
+        var stop = Renew(ref _questionStop, host.Token);
         var request = CaptureRequest(operation, tab.Document.Path);
         if (offset is { } at) request = request with { Position = at };
         _ = AskHost(host, request, reply =>
         {
-            if (version != _popupVersion || _active != tab) return;
+            if (stop.IsCancellationRequested || _active != tab) return;
             if (offset is not null && (!_mouseHover || _editor.Code.OffsetAtPoint(_hoverPoint.X, _hoverPoint.Y) != offset)) return;
-            ShowReply(reply, request.Position, quietly, isHover: offset is not null);
-        });
+            ShowReply(reply, quietly, isHover: offset is not null);
+        }, stop);
     }
 
-    private async Task AskHost(HostSession host, LanguageRequest request, Action<LanguageReply> answered)
+    private async Task AskHost(HostSession host, LanguageRequest request, Action<LanguageReply> answered, CancellationToken stop)
     {
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(host.Token);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
             timeout.CancelAfter(RequestTimeout);
             var reply = await host.Host.RequestAsync(request, timeout.Token).ConfigureAwait(false);
-            Post(() => { if (_host == host) answered(reply); });
+            Post(() =>
+            {
+                if (_host != host) return;
+                if (reply.Error is { } error) Notify(Tones.Bad, "note.failed", error);
+                else answered(reply);
+            });
         }
-        catch (OperationCanceledException) when (host.Token.IsCancellationRequested)
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
-            // Another project was opened.
+            // Something newer is asked, or another project was opened.
         }
         catch (Exception error)
         {
@@ -371,22 +459,15 @@ public sealed partial class Workbench
             if (_active != tab) return;
             _outline = reply.Symbols;
             RefreshQuickItems();
-        });
+        }, host.Token);
     }
 
-    private void ShowReply(LanguageReply reply, int askedAt, bool quietly, bool isHover)
+    private void ShowReply(LanguageReply reply, bool quietly, bool isHover)
     {
-        if (reply.Error is { } error) Notify(Tones.Bad, "note.failed", error);
-        else if (reply.Definition is { } definition)
+        if (reply.Definition is { } definition)
         {
             if (reply.GeneratedSource is { } generated) OpenGenerated(generated, definition);
             else NavigateTo(definition);
-        }
-        else if (reply.Completions.Length > 0)
-        {
-            _allCompletions = reply.Completions;
-            _completionCaret = askedAt;
-            FilterCompletions();
         }
         else if (!string.IsNullOrWhiteSpace(reply.Detail)) (_detail, _detailIsHover) = (reply.Detail, isHover);
         else if (!quietly) Notify(Tones.Plain, "note.noResult");
@@ -400,140 +481,4 @@ public sealed partial class Workbench
         else AddTab(EditorDocument.OpenGenerated(generated.Path, generated.Text));
         _editor.GoTo(definition.Line, definition.Column);
     }
-
-    // ---- Completion while typing
-
-    private void CharacterTyped(Rune rune)
-    {
-        _editor.WakeCaret();
-        TextEdited();
-        if (_completions.Length > 0 || _host is null || _active is not { } tab || !IsCSharp(tab.Document) || !_settings.IsOn("editing.completeWhileTyping")) return;
-        var buffer = _editor.Document.Buffer;
-        var before = buffer.Caret > 1 ? buffer[buffer.Caret - 2] : ' ';
-        var startsWord = (Rune.IsLetter(rune) || rune.Value == '_') && !IsWordLetter(before);
-        if (startsWord || rune.Value == '.') RequestLanguage(LanguageOperation.Complete, quietly: true);
-    }
-
-    private static bool IsWordLetter(char character) => char.IsLetterOrDigit(character) || character == '_';
-
-    /// <summary>The text changed at the caret: the list narrows with the word, or closes with its end.</summary>
-    private void TextEdited()
-    {
-        _redrawRequested = true;
-        if (_allCompletions.Length > 0) FilterCompletions();
-        else if (_detail is not null) ClearLanguagePopup();
-    }
-
-    private void FilterCompletions()
-    {
-        var buffer = _editor.Document.Buffer;
-        var start = _allCompletions[0].Start;
-        var word = buffer.Caret >= start ? buffer.TextIn(start, buffer.Caret - start) : null;
-        if (word is null || !word.All(IsWordLetter))
-        {
-            ClearLanguagePopup();
-            return;
-        }
-
-        _completions = [.. _allCompletions.Where(item => Fits(item.Label, word)).OrderBy(item => RankOf(item.Label, word))];
-        _completionIndex = 0;
-        // The word is there already: nothing is left to complete.
-        if (_completions.Length == 0 || _completions.Length == 1 && _completions[0].Text == word) ClearLanguagePopup();
-        _redrawRequested = true;
-    }
-
-    private void MoveCompletionSelection(int by)
-    {
-        if (_completions.Length == 0) return;
-        _completionIndex = Math.Abs(by) == 1 ? (_completionIndex + by + _completions.Length) % _completions.Length
-            : Math.Clamp(_completionIndex + by, 0, _completions.Length - 1);
-        KeepInView(CompletionList, _completionIndex, _metrics.RowHeight, _metrics.PopupRows);
-    }
-
-    private void AcceptCompletion(int index)
-    {
-        if (index >= _completions.Length) return;
-        var item = _completions[index];
-        // What stood after the caret when it was asked for goes too; what was typed since is part of the word.
-        var after = Math.Max(0, item.Start + item.Length - _completionCaret);
-        var length = Math.Min(_editor.Document.Buffer.Caret + after, _editor.Document.Buffer.Length) - item.Start;
-        ClearLanguagePopup();
-        _editor.Code.Replace(item.Start, length, item.Text);
-        _editor.WakeCaret();
-        FocusEditor();
-    }
-
-    private bool HasLanguagePopup => _completions.Length > 0 || _detail is not null;
-
-    private void ClearLanguagePopup()
-    {
-        _popupVersion++;
-        _allCompletions = _completions = [];
-        _completionIndex = 0;
-        _detail = null;
-    }
-
-    private void UpdateHover(float x, float y)
-    {
-        if (_detail is not null && _detailIsHover) ClearLanguagePopup();
-        _hoverPoint = new Vector2(x, y);
-        _mouseHover = !_leftButtonDown && _host is not null && _quick is null && _menu is null && _contextMenu is null && _dialog is null &&
-            !HasLanguagePopup && _active is { } tab && IsCSharp(tab.Document) && _editor.IsPointerOverSource;
-        if (!_mouseHover)
-        {
-            _hoverTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-            return;
-        }
-
-        _hoverTimer ??= new Timer(_ => Post(() =>
-        {
-            if (!_mouseHover || HasLanguagePopup || _editor.Code.OffsetAtPoint(_hoverPoint.X, _hoverPoint.Y) is not { } offset) return;
-            if (ProblemAt(offset) is { } problem) (_detail, _detailIsHover) = (problem, true);
-            else RequestLanguage(LanguageOperation.Inspect, offset, quietly: true);
-        }));
-        _hoverTimer.Change(HoverDelay, Timeout.InfiniteTimeSpan);
-    }
-
-    private string? ProblemAt(int offset)
-    {
-        var document = _editor.Document;
-        var word = document.Buffer.WordAt(offset);
-        foreach (var (problem, _) in _problems)
-            if (problem.Location is { } at && at.Path.Equals(document.Path, StringComparison.OrdinalIgnoreCase) &&
-                document.OffsetAt(at.Line, at.Column) is var start && start >= word.Start && start <= offset) return $"{problem.Code}: {problem.Message}";
-        return null;
-    }
-
-    private void DrawLanguagePopup(Ui ui)
-    {
-        if (!HasLanguagePopup || !IsEditorShown) return;
-        var caret = _editor.Code.CaretBox;
-        var at = _detail is not null && _detailIsHover ? _hoverPoint + new Vector2(0, ui.Sizes.Section * _scale) : new Vector2(caret.X, caret.Y + caret.Height);
-        // Above the line where there is no room below it.
-        var rows = Math.Min(_completions.Length, _metrics.PopupRows);
-        var height = rows * _metrics.RowHeight + ui.Sizes.Normal * 2;
-        if (rows > 0 && at.Y / _scale + height > _height) at.Y = caret.Y - height * _scale;
-        var floating = new Floating { Attach = Attach.Root, Offset = at / _scale, KeepOnScreen = true, ZIndex = Layer.Popup };
-        BeginFloating(ui, _text["language-popup"], ref floating, Math.Min(_metrics.PopupWidth, _width));
-        if (_detail is { } detail) SayWrapped(ui, detail, Inks.Text, InterfaceFonts.CodeSlot);
-        else
-        {
-            ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(rows * _metrics.RowHeight), Direction = Direction.TopToBottom });
-            ui.VirtualList(_text[CompletionList], (uint)_completions.Length, _metrics.RowHeight, out var first, out var end);
-            for (var index = (int)first; index < end; index++)
-            {
-                var id = _text.Row("completion", index);
-                BeginRow(ui, id, index == _completionIndex);
-                Say(ui, _completions[index].Label, font: InterfaceFonts.CodeSlot);
-                if (EndControl(ui, id)) LaterComplete(index);
-            }
-
-            ui.VirtualListEnd();
-            ui.Close();
-        }
-
-        ui.Close();
-    }
-
-    private void LaterComplete(int index) => Later(() => AcceptCompletion(index));
 }

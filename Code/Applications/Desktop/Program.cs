@@ -14,23 +14,27 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
-        var data = WorkbenchData.Load(userDirectory: UserDirectory());
+        // The platform wants this thread, and the rest is loaded beside it.
+        var loading = Task.Run(() => WorkbenchData.Load(userDirectory: UserDirectory()));
+        using var context = Context.Create();
+        var data = loading.GetAwaiter().GetResult();
         var session = Session.Load(data);
         var (file, root, project) = ResolveStartup(args, session, new Settings(data.Settings, data.UserFile(Settings.FileName)));
 
+        var fontLoading = Task.Run(() => InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Icons, data.Fonts.Code));
+        var opening = Task.Run(() => file is null ? null : EditorDocument.Open(file));
         var metrics = data.Layout.Metrics;
-        using var context = Context.Create();
         var window = context.CreateWindow(new WindowOptions { Title = nameof(Fluxion), Width = metrics.WindowWidth, Height = metrics.WindowHeight, Visible = false });
         window.SetSizeLimits(metrics.WindowMinimumWidth, metrics.WindowMinimumHeight);
         var (width, height) = window.FramebufferSize;
         using var graphics = GraphicsDevice.ForWindow((nint)window.NativeHandle, width, height);
-        using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Icons, data.Fonts.Code);
-        using var editor = new EditorView(graphics, fonts, file is null ? null : EditorDocument.Open(file));
+        using var fonts = fontLoading.GetAwaiter().GetResult();
+        using var editor = new EditorView(graphics, fonts, opening.GetAwaiter().GetResult());
         using var workbench = new WorkbenchShell(context, window, graphics, editor, data, new WorkbenchOptions
         {
             WorkspaceRoot = root, WorkspaceProject = project, Session = session, Tooling = new ToolingPaths(
                 Path.Combine(AppContext.BaseDirectory, "Tooling", "Language", "Fluxion.Code.Tooling.Host.dll"),
-                Path.Combine(AppContext.BaseDirectory, "Tooling", "Build", "Fluxion.Code.Tooling.BuildLogger.dll")),
+                Path.Combine(AppContext.BaseDirectory, "Tooling", "Build", "Fluxion.Code.Tooling.BuildLogger.dll"), data.UserFile("Projects")),
         });
         workbench.Run();
         return 0;

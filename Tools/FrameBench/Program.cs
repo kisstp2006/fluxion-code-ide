@@ -8,6 +8,12 @@ using Fluxion.Core.Graphics;
 using Fluxion.Platform;
 using Event = Fluxion.Platform.Event;
 
+if (args is [var host, var solution, var file, ..])
+{
+    Loading.Measure(Path.GetFullPath(host), Path.GetFullPath(solution), Path.GetFullPath(file), args.ElementAtOrDefault(3));
+    return;
+}
+
 const int WarmUpFrames = 200;
 const int SampleCount = 600;
 const int Rounds = 3;

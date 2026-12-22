@@ -37,6 +37,7 @@ public sealed record LayoutMetrics
     public float QuickRowHeight { get; init; }
     public float PopupWidth { get; init; }
     public int PopupRows { get; init; }
+    public float CallWidth { get; init; }
     public float MenuWidth { get; init; }
     public float FindWidth { get; init; }
     public float DialogWidth { get; init; }

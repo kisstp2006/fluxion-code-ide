@@ -5,10 +5,12 @@ namespace Fluxion.Code.Tooling.Client;
 
 public sealed record DotnetToolchain(string Executable, string Version, string SdkDirectory, string WorkspaceDirectory)
 {
+    /// <summary>The program that runs .NET's own.</summary>
+    public static string HostExecutable => Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } path ? path : "dotnet";
+
     public static async Task<DotnetToolchain> ResolveAsync(string workingDirectory, CancellationToken token)
     {
-        var executable = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH");
-        if (string.IsNullOrEmpty(executable)) executable = "dotnet";
+        var executable = HostExecutable;
         var start = CreateProcess(executable, workingDirectory, ["--info"]);
         start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en-US";
         using var process = Process.Start(start) ?? throw new IOException("Could not start dotnet.");

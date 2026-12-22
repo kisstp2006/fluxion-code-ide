@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Numerics;
+using System.Text;
+using Fluxion.Code.RendererCore.EditorView;
+using Fluxion.Code.Tooling.Contracts;
+using Fluxion.RendererCore.UI;
+
+namespace Fluxion.Code.Workbench.Shell;
+
+/// <summary>What helps while typing: the entries that fit, the parameters of the call, and what is under the pointer.</summary>
+public sealed partial class Workbench
+{
+    private const string CompletionList = "completion-list";
+    private static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>The list as the service gave it, and the reply it came with.</summary>
+    private (CodeCompletionList List, long Reply)? _offered;
+    private CodeCompletion[] _completions = [];
+    private int _completionIndex;
+    /// <summary>Where the caret was when completions were asked for.</summary>
+    private int _completionCaret;
+    private CancellationTokenSource? _completionStop;
+    private CodeCall? _call;
+    private readonly Label<(int, int)> _callCount = new();
+    private CancellationTokenSource? _callStop;
+    private string? _detail;
+    private bool _detailIsHover;
+    private CancellationTokenSource? _questionStop;
+    private Timer? _hoverTimer;
+    private Vector2 _hoverPoint;
+    private bool _mouseHover;
+
+    private bool HasLanguagePopup => _completions.Length > 0 || _detail is not null || _call is not null;
+
+    /// <summary>Closes all of it, and gives up what is still being asked.</summary>
+    private void ClearLanguagePopup()
+    {
+        CloseCompletions();
+        CloseCall();
+    }
+
+    private void CloseCompletions()
+    {
+        _completionStop?.Cancel();
+        _completionStop = null;
+        _questionStop?.Cancel();
+        _questionStop = null;
+        _offered = null;
+        _completions = [];
+        _completionIndex = 0;
+        _detail = null;
+    }
+
+    private void CloseCall()
+    {
+        _callStop?.Cancel();
+        _callStop = null;
+        _call = null;
+    }
+
+    /// <summary>Gives the last question of a kind up for a new one.</summary>
+    private static CancellationToken Renew(ref CancellationTokenSource? source, CancellationToken session)
+    {
+        source?.Cancel();
+        source = CancellationTokenSource.CreateLinkedTokenSource(session);
+        return source.Token;
+    }
+
+    // ---- Typing
+
+    private void CharacterTyped(Rune rune)
+    {
+        _editor.WakeCaret();
+        TextEdited();
+        if (_host is null || _active is not { } tab || !IsCSharp(tab.Document)) return;
+        if (_call is null && rune.Value is '(' or ',' or '[' && _settings.IsOn("editing.parameterHints")) RequestCall(quietly: true);
+        if (_offered is not null || !_settings.IsOn("editing.completeWhileTyping")) return;
+        var buffer = _editor.Document.Buffer;
+        var before = buffer.Caret > 1 ? buffer[buffer.Caret - 2] : ' ';
+        var startsWord = (Rune.IsLetter(rune) || rune.Value == '_') && !IsWordLetter(before);
+        if (startsWord || rune.Value == '.') RequestCompletions(quietly: true);
+    }
+
+    private static bool IsWordLetter(char character) => char.IsLetterOrDigit(character) || character == '_';
+
+    /// <summary>The text changed at the caret: the list narrows with the word, or closes with its end.</summary>
+    private void TextEdited()
+    {
+        _redrawRequested = true;
+        if (_offered is not null) FilterCompletions();
+        else if (_detail is not null) CloseCompletions();
+        CallMoved();
+    }
+
+    // ---- Completions
+
+    private void RequestCompletions(bool quietly)
+    {
+        if (_host is not { } host || _active is not { } tab) return;
+        var stop = Renew(ref _completionStop, host.Token);
+        _detail = null;
+        var request = CaptureRequest(LanguageOperation.Complete, tab.Document.Path);
+        _ = AskHost(host, request, reply =>
+        {
+            if (stop.IsCancellationRequested || _active != tab) return;
+            if (reply.Completion is not { } list)
+            {
+                // An older, longer list may still be shown: nothing of it fits any more.
+                CloseCompletions();
+                if (!quietly) Notify(Tones.Plain, "note.noResult");
+                return;
+            }
+
+            _offered = (list, reply.Id);
+            _completionCaret = request.Position;
+            FilterCompletions();
+        }, stop);
+    }
+
+    private void FilterCompletions()
+    {
+        if (_offered is not var (list, _)) return;
+        var buffer = _editor.Document.Buffer;
+        var word = buffer.Caret >= list.Start ? buffer.TextIn(list.Start, buffer.Caret - list.Start) : null;
+        if (word is null || !word.All(IsWordLetter))
+        {
+            CloseCompletions();
+            return;
+        }
+
+        _completions = [.. list.Items.Select(item => (Item: item, Rank: CompletionRank(item.Label, word))).Where(entry => entry.Rank != NoRank)
+            // What needs an import comes after what is at hand.
+            .OrderBy(entry => entry.Item.Origin is null ? 0 : 1).ThenBy(entry => entry.Rank).Select(entry => entry.Item)];
+        _completionIndex = 0;
+        _redrawRequested = true;
+        // There was more than was sent: the longer word may have others. What there is stays until they come.
+        if (list.IsPartial && buffer.Caret != _completionCaret) RequestCompletions(quietly: true);
+        // The word is there already: nothing is left to complete.
+        else if (_completions.Length == 0 || _completions is [{ Origin: null, Text: { } only }] && only == word) CloseCompletions();
+    }
+
+    private const int NoRank = int.MaxValue;
+
+    private static int CompletionRank(string label, string word) =>
+        label.StartsWith(word, StringComparison.Ordinal) ? 0 : label.StartsWith(word, StringComparison.OrdinalIgnoreCase) ? 1
+        : label.Contains(word, StringComparison.OrdinalIgnoreCase) ? 2 : Fits(label, word) ? 3 : NoRank;
+
+    private void MoveCompletionSelection(int by)
+    {
+        if (_completions.Length == 0) return;
+        _completionIndex = Math.Abs(by) == 1 ? (_completionIndex + by + _completions.Length) % _completions.Length
+            : Math.Clamp(_completionIndex + by, 0, _completions.Length - 1);
+        KeepInView(CompletionList, _completionIndex, _metrics.RowHeight, _metrics.PopupRows);
+    }
+
+    private void AcceptCompletion(int index)
+    {
+        if (index >= _completions.Length || _offered is not var (list, reply)) return;
+        var item = _completions[index];
+        var asked = _completionCaret;
+        CloseCompletions();
+        if (item.Text is not { } text) AcceptByService(reply, item.Item);
+        else
+        {
+            // What stood after the caret when it was asked for goes too; what was typed since is part of the word.
+            var after = Math.Max(0, list.Start + list.Length - asked);
+            var length = Math.Min(_editor.Document.Buffer.Caret + after, _editor.Document.Buffer.Length) - list.Start;
+            _editor.Code.Replace(list.Start, length, text);
+        }
+
+        _editor.WakeCaret();
+        CallMoved();
+        FocusEditor();
+    }
+
+    /// <summary>Some entries change more than the word, as one that brings its namespace along: the service knows what.</summary>
+    private void AcceptByService(long reply, int item)
+    {
+        if (_host is not { } host || _active is not { } tab) return;
+        var revision = tab.Document.Revision;
+        var request = CaptureRequest(LanguageOperation.Accept, tab.Document.Path) with { Subject = reply, Item = item };
+        _ = AskHost(host, request, answer =>
+        {
+            // Edits of another text would land in the wrong places.
+            if (_active != tab || tab.Document.Revision != revision || answer.Edits.Length == 0) return;
+            _editor.Code.ReplaceAll(answer.Edits.Select(edit => (edit.Start, edit.Length, edit.Text)), answer.Caret ?? CaretAfter(answer.Edits, request.Position));
+            _editor.WakeCaret();
+        }, host.Token);
+    }
+
+    /// <summary>The end of the edit the caret is in, once all of them are made.</summary>
+    private static int CaretAfter(CodeEdit[] edits, int caret)
+    {
+        var own = edits.Where(edit => edit.Start <= caret).MaxBy(edit => (edit.Start, edit.Length));
+        if (own is null) return caret;
+        return own.Start + own.Text.Length + edits.Where(edit => edit != own && edit.Start <= own.Start).Sum(edit => edit.Text.Length - edit.Length);
+    }
+
+    // ---- The call's parameters
+
+    /// <summary>The caret moved or the text changed: the parameters shown are those of the call it is in now.</summary>
+    private void CallMoved()
+    {
+        if (_call is not { } call) return;
+        if (_editor.Document.Buffer.Caret <= call.Start) CloseCall();
+        else RequestCall(quietly: true);
+    }
+
+    private void RequestCall(bool quietly)
+    {
+        if (_host is not { } host || _active is not { } tab) return;
+        var stop = Renew(ref _callStop, host.Token);
+        _ = AskHost(host, CaptureRequest(LanguageOperation.Signature, tab.Document.Path), reply =>
+        {
+            if (stop.IsCancellationRequested || _active != tab) return;
+            _call = reply.Call;
+            if (_call is null && !quietly) Notify(Tones.Plain, "note.noResult");
+        }, stop);
+    }
+
+    // ---- The pointer
+
+    private void UpdateHover(float x, float y)
+    {
+        if (_detail is not null && _detailIsHover) CloseCompletions();
+        _hoverPoint = new Vector2(x, y);
+        _mouseHover = !_leftButtonDown && _host is not null && _quick is null && _menu is null && _contextMenu is null && _dialog is null &&
+            !HasLanguagePopup && _active is { } tab && IsCSharp(tab.Document) && _editor.IsPointerOverSource;
+        if (!_mouseHover)
+        {
+            _hoverTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            return;
+        }
+
+        _hoverTimer ??= new Timer(_ => Post(() =>
+        {
+            if (!_mouseHover || HasLanguagePopup || _editor.Code.OffsetAtPoint(_hoverPoint.X, _hoverPoint.Y) is not { } offset) return;
+            if (ProblemAt(offset) is { } problem) (_detail, _detailIsHover) = (problem, true);
+            else RequestLanguage(LanguageOperation.Inspect, offset, quietly: true);
+        }));
+        _hoverTimer.Change(HoverDelay, Timeout.InfiniteTimeSpan);
+    }
+
+    private string? ProblemAt(int offset)
+    {
+        var document = _editor.Document;
+        var word = document.Buffer.WordAt(offset);
+        foreach (var (problem, _) in _problems)
+            if (problem.Location is { } at && at.Path.Equals(document.Path, StringComparison.OrdinalIgnoreCase) &&
+                document.OffsetAt(at.Line, at.Column) is var start && start >= word.Start && start <= offset) return $"{problem.Code}: {problem.Message}";
+        return null;
+    }
+
+    // ---- Drawing
+
+    private void DrawLanguagePopup(Ui ui)
+    {
+        if (!HasLanguagePopup || !IsEditorShown) return;
+        var caret = _editor.Code.CaretBox;
+        if (_call is { } call) DrawCall(ui, call, caret);
+        if (_completions.Length == 0 && _detail is null) return;
+        var at = _detail is not null && _detailIsHover ? _hoverPoint + new Vector2(0, ui.Sizes.Section * _scale) : new Vector2(caret.X, caret.Y + caret.Height);
+        // Above the line where there is no room below it.
+        var rows = Math.Min(_completions.Length, _metrics.PopupRows);
+        var height = rows * _metrics.RowHeight + ui.Sizes.Normal * 2;
+        if (rows > 0 && at.Y / _scale + height > _height) at.Y = caret.Y - height * _scale;
+        var floating = new Floating { Attach = Attach.Root, Offset = at / _scale, KeepOnScreen = true, ZIndex = Layer.Popup };
+        BeginFloating(ui, _text["language-popup"], ref floating, Math.Min(_metrics.PopupWidth, _width));
+        if (_detail is { } detail) SayWrapped(ui, detail, Inks.Text, InterfaceFonts.CodeSlot);
+        else
+        {
+            ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(rows * _metrics.RowHeight), Direction = Direction.TopToBottom });
+            ui.VirtualList(_text[CompletionList], (uint)_completions.Length, _metrics.RowHeight, out var first, out var end);
+            for (var index = (int)first; index < end; index++)
+            {
+                var item = _completions[index];
+                var id = _text.Row("completion", index);
+                BeginRow(ui, id, index == _completionIndex);
+                DrawIcon(ui, "dot", _metrics.ToolIcon, SymbolColor(item.Kind));
+                SayFitting(ui, item.Label, ui.Ink(Inks.Text), InterfaceFonts.CodeSlot);
+                if (item.Origin is { } origin) Say(ui, origin, Inks.DimText, size: ui.Sizes.SmallerSize);
+                if (EndControl(ui, id)) LaterComplete(index);
+            }
+
+            ui.VirtualListEnd();
+            ui.Close();
+        }
+
+        ui.Close();
+    }
+
+    /// <summary>The call's parameters above its line, so that the completions have the room below it.</summary>
+    private void DrawCall(Ui ui, CodeCall call, Box caret)
+    {
+        var height = _metrics.RowHeight + ui.Sizes.Normal * 2;
+        var y = caret.Y / _scale - height;
+        if (y < 0) y = (caret.Y + caret.Height) / _scale + (_completions.Length > 0 ? Math.Min(_completions.Length, _metrics.PopupRows) * _metrics.RowHeight + ui.Sizes.Normal * 2 : 0);
+        var floating = new Floating { Attach = Attach.Root, Offset = new Vector2(caret.X / _scale, y), KeepOnScreen = true, ZIndex = Layer.Popup };
+        BeginFloating(ui, _text["call-popup"], ref floating, Math.Min(_metrics.CallWidth, _width));
+        ui.Open(new Declaration
+        {
+            Width = Sizing.Grow(), Height = Sizing.Fixed(_metrics.RowHeight), AlignY = AlignY.CenterY,
+            Clip = new Clip { Horizontal = true, NoDragScroll = true },
+        });
+        var signature = call.Signatures[call.Signature];
+        if (call.Signatures.Length > 1)
+        {
+            Say(ui, _callCount.Of((call.Signature + 1, call.Signatures.Length), _locale, static (locale, count) => locale.Format("code.overload", count.Item1, count.Item2)), Inks.DimText, size: ui.Sizes.SmallerSize);
+            Space(ui, ui.Sizes.Normal);
+        }
+
+        Say(ui, signature.Before, font: InterfaceFonts.CodeSlot);
+        for (var index = 0; index < signature.Parameters.Length; index++)
+        {
+            if (index > 0) Say(ui, ", ", Inks.DimText, font: InterfaceFonts.CodeSlot);
+            Say(ui, signature.Parameters[index], index == call.Parameter ? Inks.Accent : Inks.DimText, font: InterfaceFonts.CodeSlot);
+        }
+
+        Say(ui, signature.After, font: InterfaceFonts.CodeSlot);
+        ui.Close();
+        ui.Close();
+    }
+
+    private void LaterComplete(int index) => Later(() => AcceptCompletion(index));
+}

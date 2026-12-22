@@ -1,0 +1,22 @@
+<Project>
+  <!-- Asked of every project of a target: writes how its compiler would be called, and compiles nothing. -->
+  <Target Name="FluxionCodeDescribe" DependsOnTargets="Compile;CoreCompile"
+          Condition="'$(MSBuildProjectExtension)' == '.csproj'">
+    <ItemGroup>
+      <_FluxionCodeLine Include="path=$(MSBuildProjectFullPath)" />
+      <_FluxionCodeLine Include="name=$(MSBuildProjectName)" />
+      <_FluxionCodeLine Include="framework=$(TargetFramework)" />
+      <_FluxionCodeLine Include="kind=$(OutputType)" />
+      <_FluxionCodeLine Include="output=$(TargetPath)" />
+      <_FluxionCodeLine Include="output=$(TargetRefPath)" />
+      <_FluxionCodeLine Include="@(IntermediateAssembly->'output=%(FullPath)')" />
+      <_FluxionCodeLine Include="@(_ResolvedProjectReferencePaths->'reference=%(FullPath)')" />
+      <_FluxionCodeLine Include="@(CscCommandLineArgs->'argument=%(Identity)')" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(FluxionCodeAnswers)/$([System.Guid]::NewGuid()).txt" Lines="@(_FluxionCodeLine)" Overwrite="true" />
+    <MSBuild Projects="@(_MSBuildProjectReferenceExistent)" Targets="FluxionCodeDescribe" BuildInParallel="true" SkipNonexistentTargets="true"
+             Condition="'%(_MSBuildProjectReferenceExistent.ReferenceOutputAssembly)' != 'false'"
+             Properties="%(_MSBuildProjectReferenceExistent.SetConfiguration); %(_MSBuildProjectReferenceExistent.SetPlatform); %(_MSBuildProjectReferenceExistent.SetTargetFramework)"
+             RemoveProperties="%(_MSBuildProjectReferenceExistent.GlobalPropertiesToRemove);%(_MSBuildProjectReferenceExistent.UndefineProperties)" />
+  </Target>
+</Project>

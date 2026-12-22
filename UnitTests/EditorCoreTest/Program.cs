@@ -10,6 +10,7 @@ var checks = new List<(string Name, Action Run)>
 {
     ("typing groups by identifier and undo/redo restores text", TypingUndoRedo),
     ("selection replacement and cursor restoration", SelectionUndo),
+    ("several edits are one step to undo and to do again", EditsTogether),
     ("backspace and delete respect Unicode text elements", UnicodeDelete),
     ("external view synchronization preserves the current content", ViewSynchronization),
     ("undo memory and entry limits are enforced", BoundedHistory),
@@ -206,6 +207,28 @@ static void TypingUndoRedo()
     Equal("hello ", buffer.Text);
     True(buffer.Redo());
     Equal("hello world", buffer.Text);
+}
+
+static void EditsTogether()
+{
+    var buffer = new EditorBuffer("\nvar list = Lis;");
+    buffer.MoveTo(15);
+    buffer.ReplaceAll([(12, 3, "List"), (0, 0, "using System;\n")], 30);
+    Equal("using System;\n\nvar list = List;", buffer.Text);
+    Equal(30, buffer.Caret);
+    True(buffer.Undo());
+    Equal("\nvar list = Lis;", buffer.Text);
+    Equal(15, buffer.Caret);
+    True(!buffer.CanUndo);
+    True(buffer.Redo());
+    Equal("using System;\n\nvar list = List;", buffer.Text);
+    Equal(30, buffer.Caret);
+    True(!buffer.CanRedo);
+
+    var top = new EditorBuffer("Lis");
+    top.ReplaceAll([(0, 0, "using System;\n"), (0, 3, "List")], 18);
+    Equal("using System;\nList", top.Text);
+    Equal(18, top.Caret);
 }
 
 static void SelectionUndo()

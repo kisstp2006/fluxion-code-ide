@@ -89,9 +89,11 @@ public sealed class EditorDocument
     }
 
     /// <summary>Takes the text on disk as an edit that can be undone.</summary>
-    public void Reload()
+    public void Reload() => TakeOver(Open(Path));
+
+    /// <summary>Takes the text of the same file, read again elsewhere, as an edit that can be undone.</summary>
+    public void TakeOver(EditorDocument fresh)
     {
-        var fresh = Open(Path);
         var text = fresh.Text;
         if (!string.Equals(text, Text, StringComparison.Ordinal))
             _buffer.Replace(0, _buffer.Length, text, Math.Min(_buffer.Anchor, text.Length), Math.Min(_buffer.Caret, text.Length));
@@ -111,6 +113,14 @@ public sealed class EditorDocument
         if (IsReadOnly || start < 0 || length < 0 || start > _buffer.Length - length) return false;
         var normalized = NormalizeLineEndings(text);
         return _buffer.Replace(start, length, normalized, start + normalized.Length, start + normalized.Length);
+    }
+
+    /// <summary>Replaces several ranges as one step to undo.</summary>
+    public bool ReplaceAll(IEnumerable<(int Start, int Length, string Text)> edits, int caret)
+    {
+        if (IsReadOnly) return false;
+        _buffer.ReplaceAll(edits, caret);
+        return true;
     }
 
     /// <summary>Does what needs no view. Moving by rows is the view's.</summary>

@@ -9,5 +9,8 @@
   "method name": "method", "extension method name": "method", "property name": "property", "event name": "property",
   "constant name": "constant", "enum member name": "constant", "field name": "field", "parameter name": "parameter",
   // The kinds of an outline.
-  "Method": "method", "Property": "property", "Event": "property", "Field": "field", "Type": "type"
+  "Method": "method", "Property": "property", "Event": "property", "Field": "field", "Type": "type",
+  // The kinds of a completion.
+  "Class": "type", "Structure": "type", "Struct": "type", "Interface": "type", "Enum": "type", "Delegate": "type", "TypeParameter": "type",
+  "ExtensionMethod": "method", "Constant": "constant", "EnumMember": "constant", "Parameter": "parameter", "Keyword": "keyword"
 }

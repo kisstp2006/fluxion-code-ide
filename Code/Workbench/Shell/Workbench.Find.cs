@@ -59,7 +59,7 @@ public sealed partial class Workbench
     private void SetFind(SearchQuery query)
     {
         _find = query;
-        _finder = TextSearch.Create(query, out _findProblem);
+        _finder = TextSearch.Create(query, out _findProblem, TextSearch.ShortSearch);
         _redrawRequested = true;
     }
 

@@ -13,6 +13,7 @@
   { "id": "editing.keepIndentation", "group": "editing", "kind": "toggle", "default": true },
   { "id": "editing.closePairs", "group": "editing", "kind": "toggle", "default": true },
   { "id": "editing.completeWhileTyping", "group": "editing", "kind": "toggle", "default": true },
+  { "id": "editing.parameterHints", "group": "editing", "kind": "toggle", "default": true },
   { "id": "files.restoreSession", "group": "files", "kind": "toggle", "default": true },
   { "id": "files.watch", "group": "files", "kind": "toggle", "default": true },
   { "id": "files.excluded", "group": "files", "kind": "text", "default": ".git, .vs, .idea, bin, obj, node_modules, .zig-cache, zig-out" },

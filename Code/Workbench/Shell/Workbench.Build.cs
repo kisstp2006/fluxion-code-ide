@@ -131,6 +131,7 @@ public sealed partial class Workbench
         Post(() =>
         {
             DrainBuildEvents();
+            UpdateProblems();
             EndBuild(build, activity);
             Notify(result.Tone, result.Word, result.Values);
             if (_errorCount > 0 && result.Tone == Tones.Bad) ShowPanel(ProblemsPanel, toggles: false);
@@ -166,7 +167,7 @@ public sealed partial class Workbench
         var known = _buildProblems.Count;
         while (events.Problems.TryDequeue(out var problem))
             if (_knownBuildProblems.Add(problem)) _buildProblems.Add(problem);
-        if (_buildProblems.Count != known) UpdateProblems();
+        if (_buildProblems.Count != known) _problemsAreOld = true;
     }
 
     private void DisposeTooling()

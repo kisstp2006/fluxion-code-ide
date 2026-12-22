@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Code.Tooling.Client;
+
 namespace Fluxion.Code.Workbench.Workspace;
 
 /// <summary>What changed below the root: files with new contents, and folders with other entries.</summary>
@@ -6,6 +8,10 @@ public sealed record WorkspaceChanges(HashSet<string> Files, HashSet<string> Fol
 {
     /// <summary>More happened than the system could tell: everything has to be read again.</summary>
     public bool Everything { get; set; }
+    /// <summary>The files and folders that came, went or have another name.</summary>
+    public HashSet<string> Entries { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Whether what the projects are made of was written: their own files, or what they share.</summary>
+    public bool Projects { get; set; }
 }
 
 /// <summary>Tells of changes below a folder, a little after the last of a burst.</summary>
@@ -58,7 +64,13 @@ public sealed class WorkspaceWatcher : IDisposable
         lock (_gate)
         {
             if (file is not null) _changes.Files.Add(file);
-            if (entry is not null) _changes.Folders.Add(Path.GetDirectoryName(entry)!);
+            if (entry is not null)
+            {
+                _changes.Entries.Add(entry);
+                _changes.Folders.Add(Path.GetDirectoryName(entry)!);
+            }
+
+            _changes.Projects |= ProjectTarget.IsPartOfOne(file ?? entry!);
         }
 
         _timer.Change(Quiet, Timeout.InfiniteTimeSpan);
