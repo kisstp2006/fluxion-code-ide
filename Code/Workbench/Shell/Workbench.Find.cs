@@ -10,7 +10,8 @@ namespace Fluxion.Code.Workbench.Shell;
 /// <summary>Finding: in the open file, and in all of them.</summary>
 public sealed partial class Workbench
 {
-    private const string FindField = "find-text", ReplaceField = "replace-text", SearchField = "search-text";
+    private const string FindField = "find-text", ReplaceField = "replace-text", SearchField = "search-text", SearchReplaceField = "search-replace";
+    private string _searchReplacement = string.Empty;
     private const int MostMatches = 10_000;
     private static readonly TimeSpan SearchDelay = TimeSpan.FromMilliseconds(250);
     private readonly Label<(int Current, int Count)> _findCount = new();
@@ -247,6 +248,38 @@ public sealed partial class Workbench
         _redrawRequested = true;
     }
 
+    /// <summary>Counts what would be replaced, in the texts as they are now, and asks before any of it is.</summary>
+    private void ReplaceInFiles()
+    {
+        if (TextSearch.Create(_search, out _searchProblem) is not { } search) return;
+        var (files, replacement, stop) = (_files.Paths, _searchReplacement, _workspaceStop.Token);
+        var open = _tabs.Where(tab => tab.Document is { IsUntitled: false }).ToDictionary(tab => tab.Document.Path, tab => tab.Document.IsReadOnly ? null : tab.Document.Text, StringComparer.OrdinalIgnoreCase);
+        var activity = Word("search.running");
+        BeginActivity(activity);
+        InBackground(() => WorkspaceTextSearch.Replace(files, search, replacement, open, _options.SearchLimits, stop), found =>
+        {
+            EndActivity(activity);
+            var (changes, unread) = found;
+            foreach (var path in unread) Notify(Tones.Warning, "changes.kept", Path.GetFileName(path));
+            if (changes.Length == 0)
+            {
+                Notify(Tones.Plain, "changes.none");
+                return;
+            }
+
+            Ask(new Question(_locale.Format("search.replaceTitle", changes.Sum(static change => change.Edits.Length), changes.Length), _locale.Format("search.replaceHint", _search.Text, replacement),
+                [new Answer("find.replaceAll", () => ApplyChanges(changes, (_, _) =>
+                {
+                    Notify(Tones.Good, "find.replaced", changes.Sum(static change => change.Edits.Length));
+                    StartTextSearch();
+                }), IsPrimary: true)]));
+        }, error =>
+        {
+            EndActivity(activity);
+            Notify(Tones.Bad, "changes.failed", error.Message);
+        });
+    }
+
     private static string FolderIn(string root, string path) => Path.GetRelativePath(root, Path.GetDirectoryName(path)!) is var folder && folder == "." ? string.Empty : folder;
 
     private void DrawSearchView(Ui ui)
@@ -261,6 +294,10 @@ public sealed partial class Workbench
         ui.Open(new Declaration { Width = Sizing.Grow(), Gap = ui.Sizes.Hair, AlignY = AlignY.CenterY });
         ui.TextField(_text[SearchField], new TextFieldOptions { Placeholder = _text.Of(Word("search.placeholder")), Bad = _searchProblem is not null });
         if (DrawQueryOptions(ui, "search", _search) is { } changed) LaterSearch(changed);
+        ui.Close();
+        ui.Open(new Declaration { Width = Sizing.Grow(), Gap = ui.Sizes.Hair, AlignY = AlignY.CenterY });
+        ui.TextField(_text[SearchReplaceField], new TextFieldOptions { Placeholder = _text.Of(Word("find.replacePlaceholder")) });
+        CommandButton(ui, "search", "find.replaceInFiles");
         ui.Close();
         var summary = _searchProblem is not null ? Word("find.badPattern") : _searchStop is not null || _searchWaits ? Word("search.running")
             : _searchResult is { Count: > 0 } result ? _searchSummary.Of((result.Count, result.Files.Length), _locale,

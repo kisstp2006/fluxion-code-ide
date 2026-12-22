@@ -87,21 +87,30 @@ public abstract unsafe class TextSurface
         var bytes = _bytes.AsSpan(_byteCount);
         var length = Encoding.UTF8.GetBytes(run, bytes);
         var width = Face.Measure(FontScale, bytes[..length]);
-        if (x + width > Area.X)
-        {
-            // The array is pinned for its life, so its address outlives this statement.
-            byte* text;
-            fixed (byte* start = bytes) text = start;
-            var command = At(CommandKind.Text, new Box { X = x, Y = y + _textTop, Width = width, Height = LineHeight });
-            command.As.Text = new TextCommand
-            {
-                Text = text, Len = (uint)length, Color = color, FontSize = FontPixels, Font = InterfaceFonts.CodeSlot,
-            };
-            _output.Add(command);
-            _byteCount += length;
-        }
-
+        if (x + width > Area.X) Put(bytes, length, new Box { X = x, Y = y + _textTop, Width = width, Height = LineHeight }, color, FontPixels, InterfaceFonts.CodeSlot);
         x += width;
+    }
+
+    /// <summary>A letter of the icon font, small and in the middle of its room.</summary>
+    protected void Icon(string letter, float x, float y, float width, Color color)
+    {
+        var bytes = _bytes.AsSpan(_byteCount);
+        var length = Encoding.UTF8.GetBytes(letter, bytes);
+        if (length == 0) return;
+        var size = (ushort)Math.Max(1, FontPixels * 2 / 3);
+        // An icon is as wide as it is high.
+        Put(bytes, length, new Box { X = MathF.Round(x + (width - size) / 2), Y = MathF.Round(y + (LineHeight - size) / 2), Width = size, Height = size }, color, size, InterfaceFonts.IconSlot);
+    }
+
+    private void Put(Span<byte> bytes, int length, Box box, Color color, ushort size, ushort font)
+    {
+        // The array is pinned for its life, so its address outlives this statement.
+        byte* text;
+        fixed (byte* start = bytes) text = start;
+        var command = At(CommandKind.Text, box);
+        command.As.Text = new TextCommand { Text = text, Len = (uint)length, Color = color, FontSize = size, Font = font };
+        _output.Add(command);
+        _byteCount += length;
     }
 
     /// <summary>A scrollbar's thumb is thinner than the room it is taken by.</summary>

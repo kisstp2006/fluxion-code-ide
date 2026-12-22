@@ -27,6 +27,13 @@ public sealed class EditorBuffer
     private long _baseState;
     private long _lastState;
     private int _longestLine = -1;
+    private readonly List<CaretRange> _others = [];
+    /// <summary>The carets that are done, while something is done at each: what is done above them moves them.</summary>
+    private List<CaretRange>? _finished;
+    /// <summary>And those whose turn is still to come: a word that is deleted may reach over them.</summary>
+    private ArraySegment<CaretRange> _waiting;
+    private bool _joinsNext;
+    private (long State, int Carets, DateTimeOffset At) _typedAtEach;
 
     public EditorBuffer(string text = "", EditorBufferOptions? options = null)
     {
@@ -63,7 +70,17 @@ public sealed class EditorBuffer
     public int LineEnd(int line) => line + 1 < _lines.Count ? _lines.StartOf(line + 1) - 1 : Length;
     public void CopyTo(int start, Span<char> destination) => CopyRange(start, destination);
     public string TextIn(int start, int length) => GetRange(start, length);
-    public string SelectedText => GetRange(Math.Min(_anchor, _caret), Math.Abs(_caret - _anchor));
+    /// <summary>What is selected. Several selections are a line each.</summary>
+    public string SelectedText => _others.Count == 0 ? TextOf(MainCaret)
+        : string.Join('\n', _others.Append(MainCaret).Where(static caret => !caret.IsEmpty).OrderBy(static caret => caret.Start).Select(TextOf));
+
+    public CaretRange MainCaret => new(_anchor, _caret);
+
+    /// <summary>The carets beside the main one, in order. Whatever is not done at each of them leaves only the main one.</summary>
+    public IReadOnlyList<CaretRange> OtherCarets => _others;
+    public bool HasSeveralCarets => _others.Count > 0;
+
+    private string TextOf(CaretRange caret) => GetRange(caret.Start, caret.End - caret.Start);
 
     public void SetText(string text)
     {
@@ -77,6 +94,7 @@ public sealed class EditorBuffer
         _longestLine = -1;
         _snapshot = text;
         _anchor = _caret = text.Length;
+        _others.Clear();
         ClearHistory();
         Changed?.Invoke(new TextChange(0, previousLength, text.Length));
     }
@@ -95,12 +113,103 @@ public sealed class EditorBuffer
         ReplaceRange(prefix, removedLength, inserted);
         _snapshot = text;
         _anchor = _caret = Math.Clamp(_caret, 0, Length);
+        _others.Clear();
         ClearHistory();
         return true;
     }
 
+    /// <summary>Puts carets, and makes one of those that touch each other.</summary>
+    public void SetCarets(CaretRange main, IEnumerable<CaretRange> others)
+    {
+        PlaceCarets(main, others);
+        BreakTypingGroup();
+    }
+
+    private void PlaceCarets(CaretRange main, IEnumerable<CaretRange> others)
+    {
+        main = Clamped(main);
+        var ordered = others.Select(Clamped).Where(caret => caret != main).Append(main).OrderBy(static caret => caret.Start).ThenBy(static caret => caret.End).ToArray();
+        _others.Clear();
+        var merged = ordered[0];
+        var isMain = merged == main;
+        foreach (var caret in ordered.AsSpan(1))
+        {
+            // An empty one at the edge of another is that one's.
+            if (caret.Start < merged.End || caret.Start == merged.End && (caret.IsEmpty || merged.IsEmpty))
+            {
+                var isBackward = merged.IsEmpty ? caret.Caret < caret.Anchor : merged.Caret < merged.Anchor;
+                var end = Math.Max(merged.End, caret.End);
+                merged = isBackward ? new CaretRange(end, merged.Start) : new CaretRange(merged.Start, end);
+                isMain |= caret == main;
+                continue;
+            }
+
+            Put();
+            (merged, isMain) = (caret, caret == main);
+        }
+
+        Put();
+
+        void Put()
+        {
+            if (isMain) (_anchor, _caret) = (merged.Anchor, merged.Caret);
+            else _others.Add(merged);
+        }
+
+        CaretRange Clamped(CaretRange caret) => new(ClampTextElementBoundary(caret.Anchor), ClampTextElementBoundary(caret.Caret));
+    }
+
+    public void KeepMainCaret() => _others.Clear();
+
+    /// <summary>Does something at each caret, as if it were the only one, from the last to the first. All of it is one step to undo.</summary>
+    /// <param name="wholeLines">Whether it is done to lines: then once for carets that share one.</param>
+    /// <param name="typed">Whether it goes on a word being typed, which is undone as one.</param>
+    public bool AtEachCaret(Func<int, bool> step, bool wholeLines = false, bool typed = false)
+    {
+        if (_others.Count == 0) return step(0);
+        var main = MainCaret;
+        var others = _others.ToArray();
+        var carets = others.Append(main).OrderByDescending(static caret => caret.Start).ToArray();
+        var mainIndex = Array.IndexOf(carets, main);
+        var finished = _finished = new List<CaretRange>(carets.Length);
+        var skipped = new bool[carets.Length];
+        for (var index = 1; wholeLines && index < carets.Length; index++) skipped[index] = LineAt(carets[index].End) >= LineAt(carets[index - 1].Start);
+
+        var stateBefore = _state;
+        var goesOn = typed && _typedAtEach.State == _state && _typedAtEach.Carets == carets.Length && DateTimeOffset.UtcNow - _typedAtEach.At <= _options.TypingCoalesceInterval;
+        var made = false;
+        _others.Clear();
+        BreakTypingGroup();
+        for (var index = 0; index < carets.Length; index++)
+        {
+            (_anchor, _caret) = (carets[index].Anchor, carets[index].Caret);
+            _waiting = new ArraySegment<CaretRange>(carets, index + 1, carets.Length - index - 1);
+            _joinsNext = goesOn || _state != stateBefore;
+            // Those that share its lines go where its change takes them.
+            var next = index + 1;
+            while (next < carets.Length && skipped[next]) finished.Add(carets[next++]);
+            var count = _undo.Count;
+            var state = _state;
+            made |= step(index);
+            if (_state != state && state == stateBefore && count < _undo.Count) _undo[count].CaretsBefore = (main, others);
+            finished.Insert(index, MainCaret);
+            index = next - 1;
+        }
+
+        _joinsNext = false;
+        _finished = null;
+        _waiting = default;
+        var done = finished[mainIndex];
+        finished.RemoveAt(mainIndex);
+        PlaceCarets(done, finished);
+        if (_state != stateBefore && _undo.Count > 0) _undo[^1].CaretsAfter = (MainCaret, _others.ToArray());
+        _typedAtEach = typed ? (_state, carets.Length, DateTimeOffset.UtcNow) : default;
+        return made;
+    }
+
     public void Select(int anchor, int caret)
     {
+        _others.Clear();
         _anchor = ClampTextElementBoundary(anchor);
         _caret = ClampTextElementBoundary(caret);
         BreakTypingGroup();
@@ -108,6 +217,7 @@ public sealed class EditorBuffer
 
     public void SelectAll()
     {
+        _others.Clear();
         _anchor = 0;
         _caret = Length;
         BreakTypingGroup();
@@ -245,8 +355,7 @@ public sealed class EditorBuffer
         _undo.RemoveAt(index);
         _state = index > 0 ? _undo[index - 1].State : _baseState;
         ReplaceRange(edit.Start, edit.Inserted.Length, edit.Removed);
-        _anchor = edit.BeforeAnchor;
-        _caret = edit.BeforeCaret;
+        ShowCarets(edit.CaretsBefore, edit.BeforeAnchor, edit.BeforeCaret);
         _redo.Push(edit);
         return edit;
     }
@@ -265,13 +374,20 @@ public sealed class EditorBuffer
         var edit = _redo.Pop();
         _state = edit.State;
         ReplaceRange(edit.Start, edit.Removed.Length, edit.Inserted.ToString());
-        _anchor = edit.AfterAnchor;
-        _caret = edit.AfterCaret;
+        ShowCarets(edit.CaretsAfter, edit.AfterAnchor, edit.AfterCaret);
         _undo.Add(edit);
+    }
+
+    private void ShowCarets((CaretRange Main, CaretRange[] Others)? all, int anchor, int caret)
+    {
+        _others.Clear();
+        if (all is { } carets) _others.AddRange(carets.Others);
+        (_anchor, _caret) = all is { } known ? (known.Main.Anchor, known.Main.Caret) : (anchor, caret);
     }
 
     public void MoveTo(int offset, bool extendSelection = false)
     {
+        _others.Clear();
         _caret = ClampTextElementBoundary(offset);
         if (!extendSelection) _anchor = _caret;
         BreakTypingGroup();
@@ -366,7 +482,10 @@ public sealed class EditorBuffer
         _snapshot = null;
         _lines.Replace(start, removeLength, inserted);
         _longestLine = -1;
-        Changed?.Invoke(new TextChange(start, removeLength, inserted.Length));
+        var change = new TextChange(start, removeLength, inserted.Length);
+        for (var index = 0; index < _finished?.Count; index++) _finished[index] = _finished[index].After(change);
+        for (var index = 0; index < _waiting.Count; index++) _waiting[index] = _waiting[index].After(change, staysBefore: true);
+        Changed?.Invoke(change);
     }
 
     private bool Replace(int start, int removeLength, string inserted, bool typed) =>
@@ -471,8 +590,9 @@ public sealed class EditorBuffer
     {
         var now = DateTimeOffset.UtcNow;
         ClearRedo();
+        _others.Clear();
         _state = ++_lastState;
-        var canCoalesce = typed && removed.Length == 0 && inserted.Length == 1 && IsIdentifierPart(inserted[0]) &&
+        var canCoalesce = typed && _finished is null && removed.Length == 0 && inserted.Length == 1 && IsIdentifierPart(inserted[0]) &&
             _undo.Count > 0 && _undo[^1].Removed.Length == 0 && _undo[^1].Start + _undo[^1].Inserted.Length == start &&
             _undo[^1].Inserted.Length > 0 && IsIdentifierPart(_undo[^1].Inserted[^1]) &&
             now - _lastTypingAt <= _options.TypingCoalesceInterval;
@@ -491,7 +611,8 @@ public sealed class EditorBuffer
             return;
         }
 
-        var edit = new Edit(start, removed, inserted, beforeAnchor, beforeCaret, _anchor, _caret) { State = _state };
+        var edit = new Edit(start, removed, inserted, beforeAnchor, beforeCaret, _anchor, _caret) { State = _state, JoinsPrevious = _joinsNext };
+        _joinsNext |= _finished is not null;
         AddToUndo(edit);
         _lastTypingAt = now;
     }
@@ -574,6 +695,9 @@ public sealed class EditorBuffer
         public long State { get; set; }
         /// <summary>Whether it is undone and done again together with the one before it.</summary>
         public bool JoinsPrevious { get; set; }
+        /// <summary>All carets around it, where there were several.</summary>
+        public (CaretRange Main, CaretRange[] Others)? CaretsBefore { get; set; }
+        public (CaretRange Main, CaretRange[] Others)? CaretsAfter { get; set; }
         public string Removed { get; } = removed;
         public System.Text.StringBuilder Inserted { get; } = new(inserted);
         public int BeforeAnchor { get; } = beforeAnchor;

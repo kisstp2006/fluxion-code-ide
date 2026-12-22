@@ -91,6 +91,19 @@ public sealed partial class Workbench
         ]));
     }
 
+    /// <summary>Asks for a whole path. One that is there already is asked about once more.</summary>
+    private void AskForPath(string title, string initial, string accept, Action<string> chosen) => Ask(
+        new Question(title, Word("dialog.pathHint"), [new Answer(accept, () =>
+        {
+            var path = Path.GetFullPath(_dialogName.Trim());
+            if (!File.Exists(path)) chosen(path);
+            else Ask(new Question(_locale.Format("dialog.replaceTitle", Path.GetFileName(path)), Word("dialog.replaceHint"), [new Answer("dialog.replace", () => chosen(path), IsDanger: true)]));
+        }, IsPrimary: true)], static text => CheckPath(text.Trim())), initial);
+
+    private static string? CheckPath(string path) =>
+        path.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || !Path.IsPathFullyQualified(path) || Path.GetFileName(path) is var name && (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.EndsWith('.'))
+            || Directory.Exists(path) ? "dialog.badName" : Directory.Exists(Path.GetDirectoryName(path)) ? null : "dialog.noFolder";
+
     private void AskForName(string title, string folder, string initial, string accept, Action<string> named) => Ask(
         new Question(title, _locale.Format("dialog.nameHint", folder), [new Answer(accept, () => named(Path.Combine(folder, _dialogName.Trim())), IsPrimary: true)],
             name => CheckName(folder, name.Trim(), initial)), initial);

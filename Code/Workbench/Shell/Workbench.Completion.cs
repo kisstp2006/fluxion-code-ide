@@ -75,7 +75,7 @@ public sealed partial class Workbench
         TextEdited();
         if (_host is null || _active is not { } tab || !IsCSharp(tab.Document)) return;
         if (_call is null && rune.Value is '(' or ',' or '[' && _settings.IsOn("editing.parameterHints")) RequestCall(quietly: true);
-        if (_offered is not null || !_settings.IsOn("editing.completeWhileTyping")) return;
+        if (_offered is not null || _editor.Document.Buffer.HasSeveralCarets || !_settings.IsOn("editing.completeWhileTyping")) return;
         var buffer = _editor.Document.Buffer;
         var before = buffer.Caret > 1 ? buffer[buffer.Caret - 2] : ' ';
         var startsWord = (Rune.IsLetter(rune) || rune.Value == '_') && !IsWordLetter(before);
@@ -97,7 +97,8 @@ public sealed partial class Workbench
 
     private void RequestCompletions(bool quietly)
     {
-        if (_host is not { } host || _active is not { } tab) return;
+        // What is accepted goes to one place.
+        if (_host is not { } host || _active is not { } tab || _editor.Document.Buffer.HasSeveralCarets) return;
         var stop = Renew(ref _completionStop, host.Token);
         _detail = null;
         var request = CaptureRequest(LanguageOperation.Complete, tab.Document.Path);

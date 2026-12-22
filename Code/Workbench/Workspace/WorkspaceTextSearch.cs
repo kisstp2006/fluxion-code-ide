@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Collections.Concurrent;
 using System.Security;
+using System.Text;
+using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.EditorCore.Search;
+using Fluxion.Code.Tooling.Contracts;
 
 namespace Fluxion.Code.Workbench.Workspace;
 
@@ -37,6 +41,38 @@ public static class WorkspaceTextSearch
 
         var ordered = found.OfType<FileMatches>().OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase).ToArray();
         return new TextSearchResult(ordered, count, count >= limits.MaximumMatches);
+    }
+
+    /// <summary>The edits that replace every match, and the files that have matches but are not text that could be written back as it was.</summary>
+    /// <param name="open">Texts of open documents, or null for those that cannot be edited.</param>
+    public static (FileChange[] Changes, string[] Unread) Replace(IReadOnlyList<string> files, TextSearch search, string replacement, IReadOnlyDictionary<string, string?> open,
+        TextSearchLimits limits, CancellationToken stop)
+    {
+        var changes = new FileChange?[files.Count];
+        var unread = new ConcurrentBag<string>();
+        var nothing = new Dictionary<string, string>();
+        Parallel.For(0, files.Count, new ParallelOptions { CancellationToken = stop, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, index =>
+        {
+            var path = files[index];
+            var isOpen = open.TryGetValue(path, out var text);
+            if (!isOpen) text = ReadText(path, nothing, limits);
+            if (text is null || search.FindAll(text, 1).Count == 0) return;
+            if (!isOpen)
+            {
+                // Found quickly, and read again as the editor would: only then are the offsets the ones the edits are made at.
+                try { text = EditorDocument.ReadText(File.ReadAllBytes(path)); }
+                catch (Exception failed) when (failed is IOException or UnauthorizedAccessException or DecoderFallbackException)
+                {
+                    unread.Add(path);
+                    return;
+                }
+            }
+
+            var edits = search.FindAll(text, int.MaxValue).Select(match => new CodeEdit(match.Start, match.Length, search.Replacement(text, match, replacement)))
+                .Where(edit => !text.AsSpan(edit.Start, edit.Length).SequenceEqual(edit.Text)).ToArray();
+            if (edits.Length > 0) changes[index] = new FileChange(path, FileChange.Fingerprint(text), edits);
+        });
+        return ([.. changes.OfType<FileChange>()], [.. unread]);
     }
 
     private static string? ReadText(string path, IReadOnlyDictionary<string, string> unsaved, TextSearchLimits limits)

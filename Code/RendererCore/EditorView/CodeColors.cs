@@ -11,7 +11,7 @@ internal sealed class CodeColors
     private Color[] _syntax = [];
     private IReadOnlyDictionary<string, Color> _theme = new Dictionary<string, Color>();
 
-    public Color Selection, CurrentLine, LineNumber, CurrentLineNumber, IndentGuide, Match, CurrentMatch, Bracket, Added, Changed, Deleted;
+    public Color Selection, CurrentLine, LineNumber, CurrentLineNumber, IndentGuide, Match, CurrentMatch, Bracket, Added, Changed, Deleted, OldLine, NewLine, MissingLine;
 
     /// <summary>A classification's colour, by its slot. Slot nought is the text's own.</summary>
     public Color this[byte slot] => _syntax[slot - 1];
@@ -40,6 +40,9 @@ internal sealed class CodeColors
         Added = colors["change.added"];
         Changed = colors["change.changed"];
         Deleted = colors["change.deleted"];
+        OldLine = colors["compare.old"];
+        NewLine = colors["compare.new"];
+        MissingLine = colors["compare.missing"];
         Resolve();
     }
 

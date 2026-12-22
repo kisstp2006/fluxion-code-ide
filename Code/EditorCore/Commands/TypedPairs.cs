@@ -13,6 +13,8 @@ public static class TypedPairs
 
     public static char CloserOf(char opener) => Openers.IndexOf(opener) is >= 0 and var index ? Closers[index] : '\0';
 
+    internal static bool IsOne(char typed) => Openers.Contains(typed) || Closers.Contains(typed);
+
     /// <summary>Types a bracket or a quote with its other half, or steps over the half already there.</summary>
     internal static bool Type(EditorBuffer buffer, char typed)
     {

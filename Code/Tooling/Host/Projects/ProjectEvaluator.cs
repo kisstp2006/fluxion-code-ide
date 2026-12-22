@@ -10,10 +10,14 @@ internal static class ProjectEvaluator
 {
     private const string Target = "FluxionCodeDescribe";
     private const int MostMessages = 100;
+    private const string AnswersPrefix = "fluxion-code-projects-";
+    /// <summary>No evaluation takes so long that its folder is still in use then.</summary>
+    private static readonly TimeSpan LongestUse = TimeSpan.FromDays(1);
 
     public static async Task<Evaluation> EvaluateAsync(string target, string configuration, bool isAwaited, CancellationToken stop)
     {
-        var answers = Directory.CreateTempSubdirectory("fluxion-code-projects-");
+        DeleteLeftBehind();
+        var answers = Directory.CreateTempSubdirectory(AnswersPrefix);
         try
         {
             var messages = await RunAsync(target, configuration, answers.FullName, isAwaited, stop).ConfigureAwait(false);
@@ -28,6 +32,20 @@ internal static class ProjectEvaluator
         finally
         {
             answers.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>A host that is stopped in the middle leaves its answers.</summary>
+    private static void DeleteLeftBehind()
+    {
+        foreach (var folder in new DirectoryInfo(Path.GetTempPath()).EnumerateDirectories(AnswersPrefix + "*"))
+        {
+            if (DateTime.UtcNow - folder.LastWriteTimeUtc < LongestUse) continue;
+            try { folder.Delete(recursive: true); }
+            catch (Exception failed) when (failed is IOException or UnauthorizedAccessException)
+            {
+                // Another host may be at it. The next evaluation tries again.
+            }
         }
     }
 

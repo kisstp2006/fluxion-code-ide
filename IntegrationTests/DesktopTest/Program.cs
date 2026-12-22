@@ -228,8 +228,7 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.Check(desktop.Position == (250, 1), $"Go to line went to {desktop.Position}.");
         desktop.Key(Key.P, Mods.Control | Mods.Shift);
         foreach (var letter in "duplicate line") desktop.Type(letter);
-        desktop.Draw();
-        desktop.Check(desktop.HasBox("command:text.duplicateLines"), "The palette did not find the command.");
+        desktop.WaitFor(() => desktop.HasBox("command:text.duplicateLines") && !desktop.HasBox("command:text.caretAbove"), "The palette did not find the command.");
         desktop.Key(Key.Enter);
         desktop.Draw();
         desktop.Check(desktop.Text.Contains("line 250\nline 250\nline 251"), "The palette did not run the command.");
@@ -400,6 +399,147 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.WaitFor(() => desktop.Git("log", "-1", "--format=%s") == "Másodík", "The commit was not made.");
         desktop.WaitFor(() => !desktop.HasBox("change:0"), "The committed file is still among the changes.");
         desktop.WaitFor(() => desktop.ChangePixels() == 0, "The committed line is still marked.");
+    }),
+    ("several carets are put with the keyboard and the pointer, and type together", desktop =>
+    {
+        desktop.Insert("aa\nbb\ncc\n");
+        desktop.GoTo(1, 1);
+        desktop.Key(Key.Down, Mods.Control | Mods.Alt);
+        desktop.ClickText(3, 1, Mods.Alt);
+        desktop.Type('x');
+        desktop.Check(desktop.Text.StartsWith("xaa\nxbb\nxcc\n", StringComparison.Ordinal), $"Not every caret typed: {desktop.Text}");
+        desktop.Draw();
+        desktop.Key(Key.Escape);
+        desktop.Type('y');
+        desktop.Check(desktop.Text.Count(letter => letter == 'y') == 1, "Escape did not leave one caret.");
+        desktop.Key(Key.Z, Mods.Control);
+        desktop.Key(Key.Z, Mods.Control);
+        desktop.Check(desktop.Text.StartsWith("aa\nbb\ncc\n", StringComparison.Ordinal), "The carets' typing is not one step.");
+        desktop.DragText((1, 1), (3, 2), Mods.Alt | Mods.Shift);
+        desktop.Check(desktop.Selected == "a\nb\nc", $"The box selected \"{desktop.Selected}\".");
+    }),
+    ("code folds, is passed over, and opens where it is gone to", desktop =>
+    {
+        desktop.Insert("class C\n{\n    void D()\n    {\n    }\n}\nlast\n");
+        desktop.GoTo(3, 5);
+        desktop.Draw();
+        var before = desktop.PointOf(7, 1).Y;
+        desktop.Run("code.foldAll");
+        desktop.Draw();
+        desktop.Check(desktop.Position.Line == 1, "The caret stayed in the fold.");
+        desktop.Check(desktop.PointOf(7, 1).Y < before, "The lines below did not move up.");
+        desktop.Key(Key.Down);
+        desktop.Check(desktop.Position.Line == 7, $"Down went to line {desktop.Position.Line}.");
+        desktop.GoTo(4, 1);
+        desktop.Draw();
+        desktop.Check(desktop.PointOf(7, 1).Y == before, "The fold did not open.");
+        desktop.PressBeside(3);
+        desktop.Draw();
+        desktop.Check(desktop.PointOf(7, 1).Y < before, "The arrow did not fold.");
+        desktop.GoTo(7, 1);
+        desktop.Insert("more\n");
+        desktop.GoTo(1, 1);
+        desktop.Insert("top\n");
+        desktop.Draw();
+        desktop.Check(desktop.PointOf(6, 1).Y == desktop.PointOf(4, 1).Y, "The fold did not follow its lines.");
+    }),
+    ("one file is edited in two sides, each with its own caret", desktop =>
+    {
+        desktop.GoTo(1, 3);
+        desktop.Run("view.split");
+        desktop.Draw();
+        desktop.Draw();
+        desktop.Check(desktop.HasBox("source") && desktop.HasBox("source-2"), "There are no two sides.");
+        desktop.GoTo(1, 1);
+        desktop.Type('x');
+        desktop.Check(desktop.Text == "x" + DesktopFixture.InitialText, "The second side does not type.");
+        desktop.Run("view.otherSide");
+        desktop.Draw();
+        desktop.Check(desktop.Position == (1, 4), $"The first side's caret is at {desktop.Position}.");
+        desktop.Click(desktop.SecondPath);
+        desktop.WaitFor(() => desktop.Path == desktop.SecondPath, "B did not open in the first side.");
+        desktop.Click("source-2");
+        desktop.Draw();
+        desktop.Check(desktop.Path == desktop.FirstPath, "A click did not go to the other side.");
+        desktop.Run("file.close");
+        desktop.Draw();
+        desktop.Draw();
+        desktop.Click("dialog.discard");
+        desktop.WaitFor(() => desktop.Path == desktop.SecondPath && desktop.HasBox("source") != desktop.HasBox("source-2"), "The split did not end with its file.");
+    }),
+    ("an untitled text is saved as a file", desktop =>
+    {
+        desktop.Key(Key.N, Mods.Control | Mods.Shift);
+        desktop.Draw();
+        foreach (var letter in "hello") desktop.Type(letter);
+        desktop.Key(Key.S, Mods.Control);
+        desktop.Draw();
+        desktop.Draw();
+        desktop.Key(Key.A, Mods.Control);
+        foreach (var letter in desktop.SecondPath) desktop.Type(letter);
+        desktop.Draw();
+        desktop.Key(Key.Enter);
+        desktop.WaitFor(() => desktop.HasBox("dialog.replace"), "It was not asked about the file that is there.");
+        desktop.Check(File.ReadAllText(desktop.SecondPath) == "class B { }", "The file was written over unasked.");
+        desktop.Click("dialog.replace");
+        desktop.WaitFor(() => desktop.Path == desktop.SecondPath && !desktop.IsModified && desktop.HasBox($"document:{desktop.SecondPath}"), "The text did not become the file's.");
+        desktop.Check(File.ReadAllText(desktop.SecondPath) == "hello", "The file has another text.");
+    }),
+    ("the open text is compared with the saved one, and a change is taken back", desktop =>
+    {
+        desktop.Insert("one\ntwo\n");
+        desktop.Draw();
+        desktop.Run("compare.saved");
+        desktop.WaitFor(() => desktop.HasBox("compared") && desktop.RowsBeside > 0, "The comparison did not show.");
+        desktop.GoTo(1, 1);
+        desktop.WaitFor(() => desktop.CanRun("git.revertChange"), "There is no change to take back.");
+        desktop.Run("git.revertChange");
+        desktop.Check(desktop.Text == DesktopFixture.InitialText, "The change was not taken back.");
+        desktop.WaitFor(() => desktop.RowsBeside == 0, "The empty rows stayed.");
+        desktop.Run("compare.close");
+        desktop.WaitFor(() => !desktop.HasBox("compared"), "The comparison did not end.");
+    }),
+    ("both sides of a comparison are scrolled to the same lines", desktop =>
+    {
+        desktop.Insert(string.Concat(Enumerable.Range(1, 200).Select(line => $"line {line}\n")));
+        desktop.Key(Key.S, Mods.Control);
+        desktop.WaitFor(() => !desktop.IsModified, "The file was not saved.");
+        desktop.GoTo(50, 1);
+        desktop.Insert("new\nnew\nnew\n");
+        desktop.GoTo(150, 1);
+        desktop.Draw();
+        desktop.Run("compare.saved");
+        desktop.WaitFor(() => desktop.RowsBeside == 3 && desktop.IsAligned(153, 150), "The sides do not start at the same lines.");
+        desktop.Scroll(10);
+        desktop.WaitFor(() => desktop.IsAligned(120, 117), "The sides are not scrolled together.");
+        desktop.GoTo(10, 1);
+        desktop.WaitFor(() => desktop.IsAligned(10, 10), "The other side did not follow the caret.");
+    }),
+    ("a text is replaced in all files, and undone in all", desktop =>
+    {
+        desktop.Key(Key.F, Mods.Control | Mods.Shift);
+        desktop.Draw();
+        desktop.Draw();
+        foreach (var letter in "class") desktop.Type(letter);
+        desktop.Draw();
+        desktop.WaitFor(() => desktop.CanRun("find.replaceInFiles"), "Nothing was found.");
+        desktop.Click("search-replace");
+        desktop.Draw();
+        foreach (var letter in "struct") desktop.Type(letter);
+        desktop.Draw();
+        desktop.Run("find.replaceInFiles");
+        desktop.WaitFor(() => desktop.HasBox("find.replaceAll"), "It was not asked first.");
+        desktop.Check(desktop.Text == DesktopFixture.InitialText, "It was replaced unasked.");
+        desktop.Click("find.replaceAll");
+        desktop.WaitFor(() => desktop.Text == "struct A { }" && ReadClosed() == "struct Nested { }", "Not every file was changed.");
+        desktop.Run("changes.undo");
+        desktop.WaitFor(() => desktop.Text == DesktopFixture.InitialText && ReadClosed() == "class Nested { }", "Not every file was undone.");
+
+        string ReadClosed()
+        {
+            try { return File.ReadAllText(desktop.ChildPath); }
+            catch (IOException) { return string.Empty; }
+        }
     }),
     ("the session remembers what was open", desktop =>
     {
@@ -684,13 +824,39 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         workbench.Handle(new Event { Kind = EventKind.Scroll, Window = window.Id, Scroll = new ScrollData { Y = notches } });
     }
 
-    public void ClickText(int line, int column) => DragText((line, column), (line, column));
+    public void ClickText(int line, int column, Mods mods = default) => DragText((line, column), (line, column), mods);
 
-    public void DragText((int Line, int Column) from, (int Line, int Column) to)
+    public bool Run(string command)
+    {
+        var isDone = workbench.Run(command);
+        Refresh();
+        return isDone;
+    }
+
+    public bool CanRun(string command) => workbench.CanRun(command);
+    public (float X, float Y) PointOf(int line, int column) => TextPoint(line, column);
+
+    /// <summary>How much further down the text of a comparison goes than its own lines.</summary>
+    public int RowsBeside => editor.Compared.RowCount - editor.Compared.Document.LineCount;
+
+    /// <summary>Whether a line and the one it is compared with are at one height.</summary>
+    public bool IsAligned(int line, int comparedLine) =>
+        Math.Abs(editor.Code.PointAt(editor.Document.OffsetAt(line, 1)).Y - editor.Compared.PointAt(editor.Compared.Document.OffsetAt(comparedLine, 1)).Y) < 1;
+
+    /// <summary>Presses the arrow beside a line.</summary>
+    public void PressBeside(int line)
+    {
+        var (x, y) = TextPoint(line, 1);
+        SendMouseButton(KeyAction.Press, x - 9, y + 4);
+        SendMouseButton(KeyAction.Release, x - 9, y + 4);
+    }
+
+    public void DragText((int Line, int Column) from, (int Line, int Column) to, Mods mods = default)
     {
         var start = TextPoint(from.Line, from.Column);
         var end = TextPoint(to.Line, to.Column);
-        SendMouseButton(KeyAction.Press, start.X, start.Y);
+        if (mods.HasFlag(Mods.Shift)) editor.GoTo(from.Line, from.Column);
+        SendMouseButton(KeyAction.Press, start.X, start.Y, mods: mods);
         Draw();
         if (start != end) MovePointer(end);
         SendMouseButton(KeyAction.Release, end.X, end.Y);
@@ -826,11 +992,11 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         });
     }
 
-    private void SendMouseButton(KeyAction action, float x, float y, MouseButton button = MouseButton.Left) => workbench.Handle(new Event
+    private void SendMouseButton(KeyAction action, float x, float y, MouseButton button = MouseButton.Left, Mods mods = default) => workbench.Handle(new Event
     {
         Kind = EventKind.MouseButton,
         Window = window.Id,
-        Button = new ButtonData { Button = button, Action = action, X = x, Y = y },
+        Button = new ButtonData { Button = button, Action = action, X = x, Y = y, Mods = mods },
     });
 
     public void WaitFor(Func<bool> ready, string error)

@@ -23,6 +23,7 @@ public sealed partial class Workbench
         AddBuildCommands();
         AddTerminalCommands();
         AddGitCommands();
+        AddSideCommands();
         AddListCommands();
         AddFieldCommands();
     }
@@ -32,11 +33,17 @@ public sealed partial class Workbench
         var hasWorkspace = () => _tree is not null;
         var hasTarget = () => TargetPath is not null;
         _commands.Add("file.new", CreateFile, hasWorkspace);
-        _commands.Add("file.open", () => RequestDialog(folder: false));
-        _commands.Add("file.openFolder", () => RequestDialog(folder: true));
-        _commands.Add("file.save", () => Save([ActiveTab!]), () => ActiveTab is not null);
+        _commands.Add("file.open", () => RequestDialog(DialogPurpose.File));
+        _commands.Add("file.openFolder", () => RequestDialog(DialogPurpose.Folder));
+        _commands.Add("file.untitled", CreateUntitled);
+        _commands.Add("file.save", () =>
+        {
+            if (ActiveTab!.Document.IsUntitled) SaveAs(ActiveTab);
+            else Save([ActiveTab]);
+        }, () => ActiveTab is not null);
+        _commands.Add("file.saveAs", () => SaveAs(ActiveTab!), () => ActiveTab is { Document.IsReadOnly: false });
         _commands.Add("file.saveAll", () => Save([.. _tabs]), () => _tabs.Exists(static tab => tab.Document.IsModified));
-        _commands.Add("file.reload", () => Reload(ActiveTab!), () => ActiveTab is { Document.IsReadOnly: false });
+        _commands.Add("file.reload", () => Reload(ActiveTab!), () => ActiveTab is { Document: { IsReadOnly: false, IsUntitled: false } });
         _commands.Add("file.close", () =>
         {
             if (_settingsShown && _contextMenu is null) _settingsOpen = _settingsShown = false;
@@ -104,6 +111,7 @@ public sealed partial class Workbench
         _commands.Add("text.escape", () =>
         {
             if (HasLanguagePopup) ClearLanguagePopup();
+            else if (_editor.Document.Buffer.HasSeveralCarets) _editor.Document.Buffer.KeepMainCaret();
             else if (_findShown) CloseFind();
             else _editor.Code.Select(_editor.Document.Buffer.Caret, _editor.Document.Buffer.Caret);
         });
@@ -130,7 +138,7 @@ public sealed partial class Workbench
     private void CopyText(bool cut)
     {
         var buffer = _editor.Document.Buffer;
-        if (buffer.HasSelection)
+        if (buffer.HasSelection || buffer.HasSeveralCarets && buffer.SelectedText.Length > 0)
         {
             _context.ClipboardText = buffer.SelectedText;
             if (cut) _editor.Code.Insert(string.Empty);
@@ -153,6 +161,8 @@ public sealed partial class Workbench
         _commands.Add("find.previous", () => StepFound(-1), () => IsEditorShown);
         _commands.Add("find.close", CloseFind);
         _commands.Add("find.inFiles", SearchInFiles, () => _tree is not null);
+        _commands.Add("find.replaceInFiles", ReplaceInFiles, () => _tree is not null && _searchResult is { Count: > 0 });
+        _commands.Add("changes.undo", () => StepChanges(_changeSets[^1], undo: true), () => _changeSets is [.., { IsUndone: false }]);
     }
 
     private void AddViewCommands()

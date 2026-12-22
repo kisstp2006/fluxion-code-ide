@@ -7,11 +7,15 @@
   "toolbar.menu": "Menu", "toolbar.search": "Search files, or type > for commands", "toolbar.target": "Startup project", "toolbar.noTarget": "No startup project",
 
   "file.new": "New file…", "file.open": "Open file…", "file.openFolder": "Open folder…", "file.save": "Save", "file.saveAll": "Save all",
+  "file.untitled": "New untitled file", "file.saveAs": "Save as…", "file.untitledName": "Untitled-{0}",
   "file.reload": "Reload from disk", "file.close": "Close tab", "file.closeAll": "Close all tabs", "file.closeOthers": "Close other tabs",
   "file.copyPath": "Copy path", "file.reveal": "Show in File Explorer",
   "app.settings": "Settings", "app.exit": "Exit", "app.keymapFile": "Edit keyboard shortcuts", "app.settingsFile": "Edit settings file",
 
   "text.undo": "Undo", "text.redo": "Redo", "text.cut": "Cut", "text.copy": "Copy", "text.paste": "Paste", "text.selectAll": "Select all",
+  "text.selectNextOccurrence": "Select next occurrence", "text.selectAllOccurrences": "Select all occurrences", "text.caretAbove": "Add caret above", "text.caretBelow": "Add caret below",
+  "code.fold": "Fold", "code.unfold": "Unfold", "code.foldAll": "Fold all", "code.unfoldAll": "Unfold all", "changes.undo": "Undo last change of several files",
+  "compare.commit": "Compare with last commit", "compare.saved": "Compare with saved file", "compare.file": "Compare with file…", "compare.close": "End comparison", "compare.committed": "Last commit", "compare.onDisk": "On disk",
   "text.toggleComment": "Toggle line comment", "text.duplicateLines": "Duplicate line", "text.moveLinesUp": "Move line up",
   "text.moveLinesDown": "Move line down", "text.deleteLines": "Delete line", "text.matchingBracket": "Go to matching bracket",
 
@@ -24,6 +28,7 @@
   "view.palette": "Command palette", "view.explorer": "Explorer", "view.search": "Search", "view.outline": "Outline", "view.problems": "Problems",
   "view.output": "Output", "view.changes": "Changes", "view.terminal": "Terminal", "view.references": "References", "view.sideBar": "Show or hide side bar", "view.panel": "Show or hide panel", "view.theme": "Color theme…",
   "view.language": "Display language…", "view.zoomIn": "Increase editor font size", "view.zoomOut": "Decrease editor font size",
+  "view.split": "Split editor", "view.otherSide": "Go to other side",
   "view.nextTab": "Next tab", "view.previousTab": "Previous tab",
 
   "go.back": "Back", "go.forward": "Forward", "go.file": "Go to file…", "go.line": "Go to line…", "go.symbol": "Go to symbol…",
@@ -44,6 +49,7 @@
   "explorer.closed": "No folder open",
   "explorer.empty": "This folder is empty", "explorer.emptyHint": "Create a file here or open another folder.", "explorer.unreadable": "Could not read {0}: {1}",
 
+  "find.replaceInFiles": "Replace in all files…", "search.replaceTitle": "Replace {0} results in {1} files?", "search.replaceHint": "“{0}” becomes “{1}”. It can be undone together.",
   "search.placeholder": "Search in files", "search.start": "Search the workspace", "search.startHint": "Results show up here while you type.",
   "search.none": "No results", "search.noneHint": "Check the spelling, or switch the options off.", "search.running": "Searching…",
   "search.summary": "{0} results in {1} files", "search.truncated": "Only the first {0} results are shown",
@@ -81,6 +87,8 @@
   "dialog.unsavedMany": "{0} files have unsaved changes. They are lost if you don't save them.",
   "dialog.deleteTitle": "Delete {0}?", "dialog.deleteHint": "You can restore it from the Recycle Bin.",
   "dialog.newFile": "New file", "dialog.newFolder": "New folder", "dialog.renameTitle": "Rename {0}", "dialog.nameHint": "In {0}", "dialog.renameHint": "Everywhere it is used in this workspace.", "dialog.sameName": "This is its name already",
+  "dialog.saveAsTitle": "Save {0} as", "dialog.pathHint": "The whole path of the file", "dialog.noFolder": "There is no such folder", "dialog.replace": "Replace",
+  "dialog.replaceTitle": "Replace {0}?", "dialog.replaceHint": "A file with this name is already here. Its contents are lost.", "note.isOpen": "{0} is open. Close it before saving over it.", "status.carets": "{0} carets",
   "dialog.badName": "This name cannot be used", "dialog.taken": "Something with this name is already here",
   "dialog.openFile": "Open file", "dialog.openFolder": "Open folder", "dialog.sourceFiles": "C# workspace and source", "dialog.allFiles": "All files",
 

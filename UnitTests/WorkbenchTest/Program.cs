@@ -110,6 +110,10 @@ static void TextInFiles() => WithWorkspace(root =>
     Equal(2, result.Files.Length);
     var match = result.Files.Single(file => file.Path == first).Lines[0];
     Equal((2, 3, 6), (match.Line, match.Column, match.Length));
+    var (changes, unread) = WorkspaceTextSearch.Replace([first, second, binary], search, "pin", new Dictionary<string, string?> { [second] = "a needle now" }, new TextSearchLimits(), CancellationToken.None);
+    Equal((2, 0), (changes.Length, unread.Length));
+    Equal("a pin now", ClosedFiles.Apply("a needle now", changes.Single(change => change.Path == second).Edits));
+    Equal(0, WorkspaceTextSearch.Replace([second], search, "pin", new Dictionary<string, string?> { [second] = null }, new TextSearchLimits(), CancellationToken.None).Changes.Length);
     True(WorkspaceTextSearch.Find([first], search, unsaved, new TextSearchLimits { MaximumMatches = 1 }, CancellationToken.None).IsTruncated);
 });
 

@@ -110,7 +110,9 @@ public sealed partial class Workbench
         {
             case MouseButton.Left when surface is not null && _menu is null && _contextMenu is null:
                 _pressed = surface;
-                surface.Press(x, y, (button.Mods & Mods.Shift) != 0);
+                ActivatePressed(surface);
+                if (surface is CodeView code) code.Press(x, y, (button.Mods & Mods.Shift) != 0, addsCaret: (button.Mods & Mods.Alt) != 0);
+                else surface.Press(x, y, (button.Mods & Mods.Shift) != 0);
                 _editor.WakeCaret();
                 if (surface == _editor.Code && (button.Mods & Mods.Control) != 0) _commands.TryRun("go.definition");
                 break;
@@ -129,6 +131,11 @@ public sealed partial class Workbench
         }
     }
 
+    private void ActivatePressed(TextSurface surface)
+    {
+        if (surface is CodeView side && _editor.Sides.Contains(side)) ActivateSide(side);
+    }
+
     /// <summary>The surface that has the pointer until its button goes up.</summary>
     private TextSurface? _pressed;
 
@@ -138,8 +145,9 @@ public sealed partial class Workbench
     {
         CloseMenus();
         if (surface == _editor.Terminal) OpenContextMenu(TerminalMenu, null);
-        else if (surface is not null)
+        else if (surface is not null && surface != _editor.Compared)
         {
+            ActivatePressed(surface);
             var buffer = _editor.Document.Buffer;
             var offset = _editor.Code.OffsetAtPoint(x, y);
             // A click in the selection keeps it: it is what the menu is for.
@@ -288,6 +296,7 @@ public sealed partial class Workbench
         }
 
         if (Changed(SearchField, _search.Text, out var search)) SetSearch(_search with { Text = search });
+        if (Changed(SearchReplaceField, _searchReplacement, out var searchReplacement)) _searchReplacement = searchReplacement;
         if (Changed(MessageField, _commitMessage, out var message)) _commitMessage = message;
         if (_dialog?.Check is not null && Changed(NameField, _dialogName, out var name))
         {

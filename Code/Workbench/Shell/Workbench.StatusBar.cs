@@ -5,7 +5,7 @@ namespace Fluxion.Code.Workbench.Shell;
 
 public sealed partial class Workbench
 {
-    private readonly Label<(int Line, int Column, int Selected)> _positionLabel = new();
+    private readonly Label<(int Line, int Column, int Selected, int Carets)> _positionLabel = new();
     private readonly Label<int> _indentationLabel = new();
     private readonly Label<string> _sdkText = new();
     /// <summary>What is being done now, the last begun first.</summary>
@@ -42,7 +42,8 @@ public sealed partial class Workbench
             case "position" when tab is not null:
                 var buffer = tab.Document.Buffer;
                 var (line, column) = tab.Document.PositionAt(buffer.Caret);
-                DrawStatusItem(ui, item, null, _positionLabel.Of((line, column, Math.Abs(buffer.Anchor - buffer.Caret)), _locale, static (locale, at) => at.Selected == 0
+                DrawStatusItem(ui, item, null, _positionLabel.Of((line, column, Math.Abs(buffer.Anchor - buffer.Caret), buffer.OtherCarets.Count + 1), _locale, static (locale, at) => at.Carets > 1
+                    ? locale.Format("status.carets", at.Carets) : at.Selected == 0
                     ? locale.Format("status.position", at.Line, at.Column) : locale.Format("status.selected", at.Line, at.Column, at.Selected)), "go.line");
                 break;
             case "indentation" when tab is not null:

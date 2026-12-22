@@ -142,6 +142,7 @@ public sealed partial class Workbench
         });
     }
 
+    internal bool Run(string command) => _commands.TryRun(command);
     internal bool CanRun(string command) => _commands.Find(command) is { IsEnabled: true };
 
     internal bool IsBuilding => _build is not null;

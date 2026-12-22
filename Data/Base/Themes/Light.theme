@@ -91,3 +91,6 @@ code.terminal.whiteBright = #4A5260
 code.change.added = #58A55C
 code.change.changed = #5B8DEF
 code.change.deleted = #D6404C
+code.compare.old = #FBE3E5
+code.compare.new = #DDF3E1
+code.compare.missing = #ECEEF2

@@ -11,8 +11,9 @@ internal static class LineEditing
     {
         var (first, last) = SelectedLines(buffer);
         var (start, end) = (buffer.LineStart(first), buffer.LineEnd(last));
-        var copy = "\n" + buffer.TextIn(start, end - start);
-        return buffer.Replace(end, 0, copy, buffer.Anchor + copy.Length, buffer.Caret + copy.Length);
+        // Put in above, the copy takes every caret of the lines down with them.
+        var copy = buffer.TextIn(start, end - start) + "\n";
+        return buffer.Replace(start, 0, copy, buffer.Anchor + copy.Length, buffer.Caret + copy.Length);
     }
 
     public static bool Delete(EditorBuffer buffer)

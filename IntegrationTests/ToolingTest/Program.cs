@@ -9,6 +9,13 @@ if (args is ["refactoring", var refactoringHost])
     return 0;
 }
 
+if (args is ["workspace", var workspaceHost, var workspaceLogger, var workspaceTarget])
+{
+    using var workspaceLimit = new CancellationTokenSource(TimeSpan.FromMinutes(9));
+    await CheckWorkspace(workspaceHost, workspaceLogger, workspaceTarget, workspaceLimit.Token);
+    return 0;
+}
+
 if (args.Length is < 2 or > 3)
 {
     Console.Error.WriteLine("Pass the language host and build logger assembly paths, and optionally a workspace to evaluate.");
@@ -54,8 +61,12 @@ try
     Check(status == 0, "Build failed. " + string.Join(Environment.NewLine, output));
     Console.WriteLine($"PASS build with SDK {sdk.Version}");
 
+    var leftBehind = Directory.CreateTempSubdirectory("fluxion-code-projects-");
+    File.WriteAllText(Path.Combine(leftBehind.FullName, "answer.txt"), string.Empty);
+    leftBehind.LastWriteTimeUtc = DateTime.UtcNow.AddDays(-2);
     await using var host = new LanguageHost(Path.GetFullPath(args[0]), root.FullName, Console.Error.WriteLine);
     var opened = await Request(LanguageOperation.Open, null, 0, []);
+    Check(!Directory.Exists(leftBehind.FullName), "The answers that an earlier host left were not deleted.");
     Check(opened.Projects.Length == 2 && opened.Projects.Any(project => project.References.Contains(libraryProject)), "The solution reference was not evaluated.");
     Console.WriteLine("PASS evaluated .slnx project model and reference");
 
@@ -230,53 +241,7 @@ try
     Console.WriteLine("PASS evaluated .csproj with net10.0 and net11.0 contexts");
 
     await refactoring;
-    if (args.Length == 3)
-    {
-        var target = Path.GetFullPath(args[2]);
-        var workspace = Path.GetDirectoryName(target)!;
-        await using var targetHost = new LanguageHost(Path.GetFullPath(args[0]), workspace, Console.Error.WriteLine);
-        var model = await targetHost.RequestAsync(new LanguageRequest(ToolingProtocol.Version, 0,
-            LanguageOperation.Open, target, "Debug", null, null, 0, []), limit.Token);
-        Check(model.Error is null && model.Projects.Length > 0, model.Error ?? "No C# projects were evaluated.");
-        Console.WriteLine($"PASS evaluated {model.Projects.Length} projects in {Path.GetFileName(target)} ({model.Messages.Length} workspace messages)");
-        foreach (var message in model.Messages.Take(3)) Console.WriteLine(message);
-
-        var fluxion = root.CreateSubdirectory("FluxionGame");
-        var fluxionProject = Path.Combine(fluxion.FullName, "FluxionGame.csproj");
-        var source = Path.Combine(fluxion.FullName, "Catalog.cs");
-        var import = System.Security.SecurityElement.Escape(Path.Combine(workspace, "Fluxion.props"));
-        File.WriteAllText(fluxionProject, $"""
-            <Project Sdk="Microsoft.NET.Sdk">
-              <Import Project="{import}" />
-              <PropertyGroup><RootNamespace>Demo</RootNamespace><NuGetAudit>false</NuGetAudit></PropertyGroup>
-              <ItemGroup><AdditionalFiles Include="Tile.txt.uid" /></ItemGroup>
-            </Project>
-            """);
-        const string GameSource = "namespace Demo; public static class Catalog { public static Fluxion.Core.Assets.AssetId Selected => GameAssets.Tile; }";
-        File.WriteAllText(source, GameSource);
-        File.WriteAllText(Path.Combine(fluxion.FullName, "Tile.txt.uid"), "uid://874a5b7228554d28a16e51ca48cf2d7a");
-        output.Clear();
-        problems.Clear();
-        var previousAuditSetting = Environment.GetEnvironmentVariable("NuGetAudit");
-        try
-        {
-            Environment.SetEnvironmentVariable("NuGetAudit", "false");
-            status = await DotnetBuild.RunAsync(sdk, new BuildRequest(BuildOperation.Build, fluxionProject, "Debug", null),
-                Path.GetFullPath(args[1]), (line, _) => output.Enqueue(line), problems.Enqueue, limit.Token);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("NuGetAudit", previousAuditSetting);
-        }
-        Check(status == 0, "The project with Fluxion.props did not build. " + string.Join(Environment.NewLine, output));
-        await using var fluxionHost = new LanguageHost(Path.GetFullPath(args[0]), fluxion.FullName, Console.Error.WriteLine);
-        var generated = await fluxionHost.RequestAsync(new LanguageRequest(ToolingProtocol.Version, 0,
-            LanguageOperation.Definition, fluxionProject, "Debug", null, source,
-            GameSource.LastIndexOf("Tile", StringComparison.Ordinal), []), limit.Token);
-        Check(generated.GeneratedSource?.Text.Contains("GameAssets", StringComparison.Ordinal) == true,
-            generated.Error ?? "The definition could not open the Fluxion-generated asset source.");
-        Console.WriteLine("PASS Fluxion.props build and navigation into generated GameAssets source");
-    }
+    if (args.Length == 3) await CheckWorkspace(args[0], args[1], args[2], limit.Token);
 
     LanguageRequest Asked(LanguageOperation operation, string? path, int position, DocumentSnapshot[] documents) =>
         new(ToolingProtocol.Version, 0, operation, solution, "Debug", null, path, position, documents);
@@ -299,6 +264,62 @@ static async Task CheckRefactoring(string host, CancellationToken stop)
     var folder = Directory.CreateTempSubdirectory("fluxion-refactoring-test-");
     try { await Refactoring.CheckAsync(Path.GetFullPath(host), folder, stop); }
     finally { folder.Delete(recursive: true); }
+}
+
+static async Task CheckWorkspace(string host, string logger, string target, CancellationToken stop)
+{
+    target = Path.GetFullPath(target);
+    var workspace = Path.GetDirectoryName(target)!;
+    await using var targetHost = new LanguageHost(Path.GetFullPath(host), workspace, Console.Error.WriteLine);
+    var model = await targetHost.RequestAsync(new LanguageRequest(ToolingProtocol.Version, 0,
+        LanguageOperation.Open, target, "Debug", null, null, 0, []), stop);
+    Check(model.Error is null && model.Projects.Length > 0, model.Error ?? "No C# projects were evaluated.");
+    Console.WriteLine($"PASS evaluated {model.Projects.Length} projects in {Path.GetFileName(target)} ({model.Messages.Length} workspace messages)");
+    foreach (var message in model.Messages.Take(3)) Console.WriteLine(message);
+
+    var fluxion = Directory.CreateTempSubdirectory("fluxion-game-test-");
+    try
+    {
+        var fluxionProject = Path.Combine(fluxion.FullName, "FluxionGame.csproj");
+        var source = Path.Combine(fluxion.FullName, "Catalog.cs");
+        var import = System.Security.SecurityElement.Escape(Path.Combine(workspace, "Fluxion.props"));
+        File.WriteAllText(fluxionProject, $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <Import Project="{import}" />
+              <PropertyGroup><RootNamespace>Demo</RootNamespace><NuGetAudit>false</NuGetAudit></PropertyGroup>
+              <ItemGroup><AdditionalFiles Include="Tile.txt.uid" /></ItemGroup>
+            </Project>
+            """);
+        const string GameSource = "namespace Demo; public static class Catalog { public static Fluxion.Core.Assets.AssetId Selected => GameAssets.Tile; }";
+        File.WriteAllText(source, GameSource);
+        File.WriteAllText(Path.Combine(fluxion.FullName, "Tile.txt.uid"), "uid://874a5b7228554d28a16e51ca48cf2d7a");
+        var output = new ConcurrentQueue<string>();
+        var sdk = await DotnetToolchain.ResolveAsync(fluxion.FullName, stop);
+        int status;
+        var previousAuditSetting = Environment.GetEnvironmentVariable("NuGetAudit");
+        try
+        {
+            Environment.SetEnvironmentVariable("NuGetAudit", "false");
+            status = await DotnetBuild.RunAsync(sdk, new BuildRequest(BuildOperation.Build, fluxionProject, "Debug", null),
+                Path.GetFullPath(logger), (line, _) => output.Enqueue(line), static _ => { }, stop);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("NuGetAudit", previousAuditSetting);
+        }
+        Check(status == 0, "The project with Fluxion.props did not build. " + string.Join(Environment.NewLine, output));
+        await using var fluxionHost = new LanguageHost(Path.GetFullPath(host), fluxion.FullName, Console.Error.WriteLine);
+        var generated = await fluxionHost.RequestAsync(new LanguageRequest(ToolingProtocol.Version, 0,
+            LanguageOperation.Definition, fluxionProject, "Debug", null, source,
+            GameSource.LastIndexOf("Tile", StringComparison.Ordinal), []), stop);
+        Check(generated.GeneratedSource?.Text.Contains("GameAssets", StringComparison.Ordinal) == true,
+            generated.Error ?? "The definition could not open the Fluxion-generated asset source.");
+        Console.WriteLine("PASS Fluxion.props build and navigation into generated GameAssets source");
+    }
+    finally
+    {
+        fluxion.Delete(recursive: true);
+    }
 }
 
 static void Check(bool condition, string message)

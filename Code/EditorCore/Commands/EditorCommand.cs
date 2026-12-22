@@ -5,6 +5,7 @@ namespace Fluxion.Code.EditorCore.Commands;
 public enum EditorCommand
 {
     Left, Right, WordLeft, WordRight, Up, Down, PageUp, PageDown, LineStart, LineEnd, TextStart, TextEnd, SelectAll,
+    SelectNextOccurrence, SelectAllOccurrences, CaretAbove, CaretBelow,
     Backspace, Delete, DeleteWordLeft, DeleteWordRight, NewLine, Indent, Unindent, Undo, Redo,
     DuplicateLines, DeleteLines, MoveLinesUp, MoveLinesDown, ToggleComment, MatchingBracket,
 }

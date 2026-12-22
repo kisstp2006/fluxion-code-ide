@@ -37,7 +37,7 @@ public sealed partial class Workbench
         _commands.Add("git.previousChange", () => StepChange(forward: false), HasLineChanges);
         _commands.Add("git.revertChange", RevertChange, () => CanEdit && ChangeAtCaret is not null);
 
-        bool HasLineChanges() => IsEditorShown && ActiveTab!.Changes.Count > 0;
+        bool HasLineChanges() => IsEditorShown && ActiveTab!.ShownLines?.Changes.Count > 0;
         bool HasFiles(bool staged) => Array.Exists(_changeRows, row => row.IsStaged == staged);
         GitFile[] FilesOf(bool staged) => [.. _changeRows.Where(row => row.IsStaged == staged && row.File is not null).Select(static row => row.File!)];
     }
@@ -174,45 +174,46 @@ public sealed partial class Workbench
     /// <summary>Reads the open file as it was committed. It may be in another repository than the folder.</summary>
     private void ReadCommitted()
     {
-        if (_active is not { Document.IsReadOnly: false } tab) return;
+        if (_active is not { Document: { IsReadOnly: false, IsUntitled: false } } tab) return;
         var path = tab.Document.Path;
         InBackground(() => GitRepository.Find(Path.GetDirectoryName(path)!)?.ReadCommitted(path, _stop.Token) is { } contents ? EditorDocument.ReadText(contents) : null, text =>
         {
-            if (text == tab.CommittedText) return;
-            tab.CommittedText = text;
-            tab.ComparedRevision = -1;
-            if (text is null) ShowChanges(tab, []);
+            if (text != tab.Committed?.Old)
+            {
+                tab.Committed = text is null ? null : new LineComparison(text);
+                if (text is null) _editor.Code.SetChanges(tab.Document, []);
+            }
+
+            if (_compareWhenOpen != path || _active != tab) return;
+            _compareWhenOpen = null;
+            _commands.TryRun("compare.commit");
         }, static _ => { });
     }
 
     /// <summary>Compares the text with the commit a little after it changed, one comparison at a time.</summary>
-    private void QueueComparison(DocumentTab tab)
+    private void QueueComparison(DocumentTab tab, LineComparison? lines, Action<DocumentTab, LineComparison> found)
     {
-        if (tab.CommittedText is null || tab.IsComparing || tab.ComparedRevision == tab.Document.Revision) return;
-        tab.IsComparing = true;
-        _ = Task.Delay(tab.ComparedRevision < 0 ? TimeSpan.Zero : ComparePause).ContinueWith(_ => Post(() =>
+        if (lines is null || lines.IsRunning || lines.Revision == tab.Document.Revision) return;
+        lines.IsRunning = true;
+        _ = Task.Delay(lines.Revision < 0 ? TimeSpan.Zero : ComparePause).ContinueWith(_ => Post(() =>
         {
-            var (revision, committed, text) = (tab.Document.Revision, tab.CommittedText, tab.Document.Text);
-            if (committed is null)
+            var (revision, text) = (tab.Document.Revision, tab.Document.Text);
+            InBackground(() => LineDiff.Compare(lines.Old, text), changes =>
             {
-                tab.IsComparing = false;
-                return;
-            }
-
-            InBackground(() => LineDiff.Compare(committed, text), changes =>
-            {
-                tab.IsComparing = false;
-                if (tab.CommittedText != committed) return;
-                tab.ComparedRevision = revision;
-                ShowChanges(tab, changes);
-            }, _ => tab.IsComparing = false);
+                (lines.IsRunning, lines.Revision, lines.Changes) = (false, revision, changes);
+                found(tab, lines);
+            }, _ => lines.IsRunning = false);
         }), TaskScheduler.Default);
     }
 
-    private void ShowChanges(DocumentTab tab, List<LineChange> changes)
+    private void CommitCompared(DocumentTab tab, LineComparison lines)
     {
-        tab.Changes = changes;
-        _editor.Code.SetChanges(tab.Document, changes);
+        if (tab.Committed == lines) _editor.Code.SetChanges(tab.Document, lines.Changes);
+    }
+
+    private void TextCompared(DocumentTab tab, LineComparison lines)
+    {
+        if (tab == _active && tab.Compared?.Lines == lines) ShowComparison(tab);
     }
 
     private LineChange? ChangeAtCaret
@@ -221,7 +222,7 @@ public sealed partial class Workbench
         {
             var buffer = _editor.Document.Buffer;
             var line = buffer.LineAt(buffer.Caret);
-            foreach (var change in ActiveTab!.Changes)
+            foreach (var change in ActiveTab!.ShownLines?.Changes ?? [])
                 if (line >= change.NewStart && line < Math.Max(change.NewEnd, change.NewStart + 1)) return change;
             return null;
         }
@@ -231,7 +232,7 @@ public sealed partial class Workbench
     {
         var buffer = _editor.Document.Buffer;
         var line = buffer.LineAt(buffer.Caret);
-        var changes = ActiveTab!.Changes;
+        var changes = ActiveTab!.ShownLines!.Changes;
         // Past the last it starts over.
         var to = forward ? changes.FirstOrDefault(change => change.NewStart > line, changes[0]) : changes.LastOrDefault(change => change.NewStart < line, changes[^1]);
         var start = buffer.LineStart(Math.Min(to.NewStart, buffer.LineCount - 1));
@@ -244,7 +245,7 @@ public sealed partial class Workbench
     {
         var tab = ActiveTab!;
         // The change was found in this text, or its lines are others by now.
-        if (tab.ComparedRevision != tab.Document.Revision || ChangeAtCaret is not { } change || tab.CommittedText is not { } committed) return;
+        if (tab.ShownLines is not { Old: var committed } lines || lines.Revision != tab.Document.Revision || ChangeAtCaret is not { } change) return;
         var (from, count) = LineDiff.RangeOf(committed, change.OldStart, change.OldCount);
         var (start, length) = LineDiff.RangeOf(tab.Document.Text, change.NewStart, change.NewCount);
         _editor.Code.Replace(start, length, committed.Substring(from, count));
@@ -345,6 +346,27 @@ public sealed partial class Workbench
 
     private void LaterOpenChange(ChangeRow row) => Later(() =>
     {
-        if (File.Exists(row.File!.Path)) RequestDocumentOpen(row.File.Path);
+        var path = row.File!.Path;
+        if (row.State == FileState.Deleted || !File.Exists(path)) OpenCommitted(path);
+        else
+        {
+            // Without a text in the last commit there is nothing to compare with.
+            _compareWhenOpen = row.State is FileState.Changed or FileState.Conflicted ? path : null;
+            RequestDocumentOpen(path);
+        }
     });
+
+    /// <summary>The file whose comparison with the commit was asked for, until both of its texts are read.</summary>
+    private string? _compareWhenOpen;
+
+    private void OpenCommitted(string path)
+    {
+        if (_repository is not { } repository) return;
+        InBackground(() => repository.ReadCommitted(path, _stop.Token), contents =>
+        {
+            if (contents is null) return;
+            if (TabOf(path) is { } open) Activate(open);
+            else AddTab(EditorDocument.OpenGenerated(path, EditorDocument.ReadText(contents)));
+        });
+    }
 }

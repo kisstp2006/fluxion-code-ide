@@ -120,19 +120,12 @@ public sealed partial class Workbench
 
     private void DrawEditor(Ui ui, DocumentTab tab)
     {
-        if (_settings.IsOn("appearance.breadcrumbs")) DrawBreadcrumbs(ui, tab);
         if (tab.Document.IsReadOnly) DrawBanner(ui, Word("banner.readOnly"), null);
         else if (tab.HasChangedOnDisk) DrawBanner(ui, _locale.Format("banner.changed", tab.Name), tab);
-        ui.Open(new Declaration
-        {
-            Id = Str.Of("code-area"u8), Width = Sizing.Grow(), Height = Sizing.Grow(), Padding = new Padding { Bottom = ui.Sizes.Tight, Right = ui.Sizes.Hair },
-        });
-        _editor.Draw(_editor.Code);
-        DrawFind(ui);
-        ui.Close();
+        DrawSides(ui, tab);
     }
 
-    private void DrawBreadcrumbs(Ui ui, DocumentTab tab)
+    private void DrawBreadcrumbs(Ui ui, DocumentTab tab, bool isActive)
     {
         ui.Open(new Declaration
         {
@@ -142,7 +135,7 @@ public sealed partial class Workbench
         for (var index = 0; index < tab.Crumbs.Length; index++)
         {
             if (index > 0) DrawIcon(ui, "chevronRight", ui.Sizes.SmallestSize - 2, ui.Ink(Inks.DisabledText));
-            Say(ui, tab.Crumbs[index], index == tab.Crumbs.Length - 1 ? Inks.Text : Inks.DimText, size: ui.Sizes.SmallerSize);
+            Say(ui, tab.Crumbs[index], isActive && index == tab.Crumbs.Length - 1 ? Inks.Text : Inks.DimText, size: ui.Sizes.SmallerSize);
         }
 
         ui.Close();

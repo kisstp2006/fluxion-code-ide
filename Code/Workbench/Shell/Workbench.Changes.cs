@@ -102,6 +102,12 @@ public sealed partial class Workbench
     private bool StepChanges(EditorDocument document, bool undo)
     {
         if (_changeSets.FindLast(set => set.IsNextIn(document, undo)) is not { } set) return false;
+        StepChanges(set, undo);
+        return true;
+    }
+
+    private void StepChanges(ChangeSet set, bool undo)
+    {
         set.IsUndone = undo;
         var closed = new List<ChangedFile>();
         var skipped = new List<string>();
@@ -122,7 +128,6 @@ public sealed partial class Workbench
                 ChangeDisk(file.Path, () => Places.Trash(file.Path));
             foreach (var path in skipped.Concat(left)) Notify(Tones.Warning, "changes.kept", Path.GetFileName(path));
         }, error => Notify(Tones.Bad, "changes.failed", error.Message));
-        return true;
 
         bool Step(ChangedFile file)
         {

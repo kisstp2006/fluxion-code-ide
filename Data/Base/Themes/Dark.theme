@@ -88,3 +88,6 @@ code.terminal.whiteBright = #F2F5FA
 code.change.added = #5FA86B
 code.change.changed = #5B8DEF
 code.change.deleted = #E5616B
+code.compare.old = #3A2529
+code.compare.new = #21352A
+code.compare.missing = #181B21

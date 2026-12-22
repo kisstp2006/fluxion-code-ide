@@ -31,7 +31,11 @@ public sealed unsafe class EditorView : IDisposable
     public EditorView(GraphicsDevice graphics, InterfaceFonts fonts, EditorDocument? document = null)
     {
         _graphics = graphics;
-        Code = Add(new CodeView(fonts.Code, "source", document ?? EditorDocument.OpenGenerated(string.Empty, string.Empty)));
+        var nothing = EditorDocument.OpenGenerated(string.Empty, string.Empty);
+        Code = Add(new CodeView(fonts.Code, "source", document ?? nothing));
+        Sides = [Code, Add(new CodeView(fonts.Code, "source-2", nothing) { IsActive = false })];
+        Compared = Add(new CodeView(fonts.Code, "compared", nothing));
+        CodeViews = [.. Sides, Compared];
         Terminal = Add(new TerminalView(fonts.Code, "terminal"));
         _renderer = new InterfaceRenderer(graphics, fonts.Faces[InterfaceFonts.TextSlot]);
         _renderer.Batcher.SetFaces(fonts.Faces);
@@ -45,7 +49,12 @@ public sealed unsafe class EditorView : IDisposable
     }
 
     public Ui Interface => _ui;
-    public CodeView Code { get; }
+    /// <summary>The editor that is typed in: one of the sides.</summary>
+    public CodeView Code { get; private set; }
+    public IReadOnlyList<CodeView> Sides { get; }
+    /// <summary>Shows what the text of <see cref="Code"/> is compared with.</summary>
+    public CodeView Compared { get; }
+    public IReadOnlyList<CodeView> CodeViews { get; }
     public TerminalView Terminal { get; }
     public EditorDocument Document => Code.Document;
     public bool SourceFocused => IsFocused(Code);
@@ -96,6 +105,14 @@ public sealed unsafe class EditorView : IDisposable
             Focus = &focus,
             Cursor = (byte)(surface.IsOverText(pointer.X, pointer.Y) ? Cursor.Ibeam : Cursor.Arrow),
         });
+    }
+
+    /// <summary>Goes on in another side.</summary>
+    public void Activate(CodeView side)
+    {
+        Code.IsActive = false;
+        Code = side;
+        side.IsActive = true;
     }
 
     public void Focus(TextSurface surface) => _ui.SetFocus(surface.Id);

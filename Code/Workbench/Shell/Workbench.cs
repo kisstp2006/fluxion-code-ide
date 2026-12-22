@@ -83,7 +83,7 @@ public sealed partial class Workbench : IDisposable
         _locale = data.Locales.Values.First();
         AddCommands();
         SetIcons();
-        _editor.Code.SetSyntax(data.Syntax);
+        foreach (var view in _editor.CodeViews) view.SetSyntax(data.Syntax);
         ApplySettings();
         _settings.Changed += _ => ApplySettings();
         TellProblems();
@@ -262,14 +262,17 @@ public sealed partial class Workbench : IDisposable
         _locale = _data.Locales.GetValueOrDefault(_settings.Text("appearance.language")) ?? _data.Locales.Values.First();
         ShowTheme(_theme);
         _editor.Interface.SetPace(_settings.IsOn("appearance.motion") ? 1 : 0);
-        _editor.Code.Options = _editor.Code.Options with
+        var options = _editor.Code.Options with
         {
+            OpenIcon = IconText("chevronDown"),
+            FoldedIcon = IconText("chevronRight"),
             FontSize = (ushort)_settings.Number("editor.fontSize"),
             ShowLineNumbers = _settings.IsOn("editor.lineNumbers"),
             ShowIndentGuides = _settings.IsOn("editor.indentGuides"),
             ShowCurrentLine = _settings.IsOn("editor.currentLine"),
             WheelLines = _settings.Number("editor.wheelLines"),
         };
+        foreach (var view in _editor.CodeViews) view.Options = options;
         _editor.Terminal.Options = _editor.Terminal.Options with { FontSize = (ushort)_settings.Number("terminal.fontSize"), WheelLines = _settings.Number("editor.wheelLines") };
         ApplyEditingRules();
         ApplyWorkspaceSettings();
@@ -281,12 +284,14 @@ public sealed partial class Workbench : IDisposable
     private void ShowTheme(Theme theme)
     {
         _editor.ApplyTheme($"{theme.InterfaceText}metrics.font_size = {_settings.Number("appearance.fontSize")}\n");
-        _editor.Code.SetColors(theme.CodeColors);
+        foreach (var view in _editor.CodeViews) view.SetColors(theme.CodeColors);
         _editor.Terminal.SetColors(theme.CodeColors);
         _redrawRequested = true;
     }
 
-    private void ApplyEditingRules() => _editor.Code.Rules = new EditingRules
+    private string IconText(string name) => char.ConvertFromUtf32(Convert.ToInt32(_data.Icons.Kit[name], 16));
+
+    private void ApplyEditingRules() => _editor.Code.Rules = _editor.Compared.Rules = new EditingRules
     {
         IndentationWidth = _settings.Number("editor.tabSize"),
         KeepIndentation = _settings.IsOn("editing.keepIndentation"),

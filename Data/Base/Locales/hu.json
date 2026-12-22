@@ -7,11 +7,15 @@
   "toolbar.menu": "Menü", "toolbar.search": "Fájl keresése, vagy > a parancsokhoz", "toolbar.target": "Indítandó projekt", "toolbar.noTarget": "Nincs indítandó projekt",
 
   "file.new": "Új fájl…", "file.open": "Fájl megnyitása…", "file.openFolder": "Mappa megnyitása…", "file.save": "Mentés", "file.saveAll": "Összes mentése",
+  "file.untitled": "Új névtelen fájl", "file.saveAs": "Mentés másként…", "file.untitledName": "Névtelen-{0}",
   "file.reload": "Újratöltés lemezről", "file.close": "Lap bezárása", "file.closeAll": "Összes lap bezárása", "file.closeOthers": "Többi lap bezárása",
   "file.copyPath": "Útvonal másolása", "file.reveal": "Megjelenítés a Fájlkezelőben",
   "app.settings": "Beállítások", "app.exit": "Kilépés", "app.keymapFile": "Billentyűparancsok szerkesztése", "app.settingsFile": "Beállításfájl szerkesztése",
 
   "text.undo": "Visszavonás", "text.redo": "Újra", "text.cut": "Kivágás", "text.copy": "Másolás", "text.paste": "Beillesztés", "text.selectAll": "Összes kijelölése",
+  "text.selectNextOccurrence": "Következő előfordulás kijelölése", "text.selectAllOccurrences": "Minden előfordulás kijelölése", "text.caretAbove": "Kurzor hozzáadása felül", "text.caretBelow": "Kurzor hozzáadása alul",
+  "code.fold": "Összecsukás", "code.unfold": "Kibontás", "code.foldAll": "Összes összecsukása", "code.unfoldAll": "Összes kibontása", "changes.undo": "Utolsó többfájlos változás visszavonása",
+  "compare.commit": "Összevetés az utolsó committal", "compare.saved": "Összevetés a mentett fájllal", "compare.file": "Összevetés fájllal…", "compare.close": "Összevetés befejezése", "compare.committed": "Utolsó commit", "compare.onDisk": "Lemezen",
   "text.toggleComment": "Sor megjegyzésbe / vissza", "text.duplicateLines": "Sor kettőzése", "text.moveLinesUp": "Sor mozgatása fel",
   "text.moveLinesDown": "Sor mozgatása le", "text.deleteLines": "Sor törlése", "text.matchingBracket": "Ugrás a zárójel párjára",
 
@@ -24,6 +28,7 @@
   "view.palette": "Parancspaletta", "view.explorer": "Fájlkezelő", "view.search": "Keresés", "view.outline": "Vázlat", "view.problems": "Problémák",
   "view.output": "Kimenet", "view.changes": "Változások", "view.terminal": "Terminál", "view.references": "Hivatkozások", "view.sideBar": "Oldalsáv be / ki", "view.panel": "Alsó panel be / ki", "view.theme": "Színtéma…",
   "view.language": "Megjelenítési nyelv…", "view.zoomIn": "Nagyobb betű a szerkesztőben", "view.zoomOut": "Kisebb betű a szerkesztőben",
+  "view.split": "Szerkesztő kettéosztása", "view.otherSide": "Ugrás a másik oldalra",
   "view.nextTab": "Következő lap", "view.previousTab": "Előző lap",
 
   "go.back": "Vissza", "go.forward": "Előre", "go.file": "Ugrás fájlhoz…", "go.line": "Ugrás sorhoz…", "go.symbol": "Ugrás szimbólumhoz…",
@@ -44,6 +49,7 @@
   "explorer.closed": "Nincs megnyitott mappa",
   "explorer.empty": "Ez a mappa üres", "explorer.emptyHint": "Hozz létre benne egy fájlt, vagy nyiss meg másik mappát.", "explorer.unreadable": "Nem olvasható: {0}: {1}",
 
+  "find.replaceInFiles": "Csere minden fájlban…", "search.replaceTitle": "Lecseréled a(z) {0} találatot {1} fájlban?", "search.replaceHint": "„{0}” helyett „{1}” lesz. Egyben visszavonható.",
   "search.placeholder": "Keresés a fájlokban", "search.start": "Keresés a munkaterületen", "search.startHint": "A találatok gépelés közben jelennek meg.",
   "search.none": "Nincs találat", "search.noneHint": "Nézd meg az írásmódot, vagy kapcsold ki a szűkítéseket.", "search.running": "Keresés folyamatban…",
   "search.summary": "{0} találat {1} fájlban", "search.truncated": "Csak az első {0} találat látszik",
@@ -81,6 +87,8 @@
   "dialog.unsavedMany": "{0} fájl módosításai nincsenek elmentve. Mentés nélkül elvesznek.",
   "dialog.deleteTitle": "Törlöd? {0}", "dialog.deleteHint": "A Lomtárból vissza tudod állítani.",
   "dialog.newFile": "Új fájl", "dialog.newFolder": "Új mappa", "dialog.renameTitle": "Átnevezés: {0}", "dialog.nameHint": "Itt: {0}", "dialog.renameHint": "Mindenhol, ahol ebben a munkaterületben használják.", "dialog.sameName": "Már most is ez a neve",
+  "dialog.saveAsTitle": "{0} mentése másként", "dialog.pathHint": "A fájl teljes elérési útja", "dialog.noFolder": "Nincs ilyen mappa", "dialog.replace": "Csere",
+  "dialog.replaceTitle": "Lecseréled: {0}?", "dialog.replaceHint": "Már van itt ilyen nevű fájl. A tartalma elveszik.", "note.isOpen": "{0} meg van nyitva. Zárd be, mielőtt felülírod.", "status.carets": "{0} kurzor",
   "dialog.badName": "Ez a név nem használható", "dialog.taken": "Ilyen nevű elem már van itt",
   "dialog.openFile": "Fájl megnyitása", "dialog.openFolder": "Mappa megnyitása", "dialog.sourceFiles": "C#-munkaterület és forrás", "dialog.allFiles": "Minden fájl",
 

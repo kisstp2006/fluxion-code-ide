@@ -27,7 +27,10 @@ public sealed partial class Workbench
     private ExcludedFolders _excluded = new([]);
     private string _excludedText = string.Empty;
     private CancellationTokenSource _workspaceStop = new();
-    private (uint Id, bool Folder)? _fileDialog;
+    private (uint Id, DialogPurpose Purpose)? _fileDialog;
+    private int _untitledCount;
+
+    private enum DialogPurpose { File, Folder, Compare }
 
     /// <summary>An open file with what the shell keeps of it.</summary>
     private sealed class DocumentTab
@@ -40,7 +43,7 @@ public sealed partial class Workbench
             Id = Pin($"document:{document.Path}");
             CloseId = Pin($"document:{document.Path}:close");
             EncodingName = document.EncodingName;
-            var shown = root is not null && IsWithin(document.Path, root) ? Path.GetRelativePath(root, document.Path) : document.Path;
+            var shown = root is not null && !document.IsUntitled && IsWithin(document.Path, root) ? Path.GetRelativePath(root, document.Path) : document.Path;
             Crumbs = shown.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
         }
 
@@ -56,11 +59,11 @@ public sealed partial class Workbench
         public long LexedRevision { get; set; } = -1;
         public bool HasCompilerColors { get; set; }
         /// <summary>The text of the last commit, or null where the file is not in one.</summary>
-        public string? CommittedText { get; set; }
-        /// <summary>The revision last compared with the commit, or -1.</summary>
-        public long ComparedRevision { get; set; } = -1;
-        public bool IsComparing { get; set; }
-        public IReadOnlyList<LineChange> Changes { get; set; } = [];
+        public LineComparison? Committed { get; set; }
+        /// <summary>What it is shown beside, if it is.</summary>
+        public Comparison? Compared { get; set; }
+        /// <summary>The changes that are shown, and are stepped through and reverted.</summary>
+        public LineComparison? ShownLines => Compared?.Lines ?? Committed;
 
         private static byte[] Pin(string text)
         {
@@ -91,6 +94,7 @@ public sealed partial class Workbench
         _active = tab;
         ClearLanguagePopup();
         if (tab is not null && !ReferenceEquals(_editor.Document, tab.Document)) _editor.SetDocument(tab.Document);
+        if (tab is not null) ShowComparison(tab);
         FocusEditor();
         ApplyEditingRules();
         _outline = [];
@@ -117,16 +121,17 @@ public sealed partial class Workbench
 
     // ---- Opening and closing
 
-    private void RequestDialog(bool folder)
+    private void RequestDialog(DialogPurpose purpose)
     {
         if (_fileDialog is not null) return;
+        var folder = purpose == DialogPurpose.Folder;
         try
         {
             _fileDialog = (_context.OpenDialog(new PlatformDialogOptions
             {
                 Window = _window, Title = Word(folder ? "dialog.openFolder" : "dialog.openFile"), Folder = folder, InitialFolder = _tree?.Root.Path,
                 Filters = folder ? [] : [.. _layout.OpenFilters.Select(filter => new FileFilter(Word(filter.Key), filter.Value))],
-            }), folder);
+            }), purpose);
         }
         catch (PlatformException failed)
         {
@@ -136,10 +141,11 @@ public sealed partial class Workbench
 
     private void FileDialogClosed(string? selected)
     {
-        var folder = _fileDialog!.Value.Folder;
+        var purpose = _fileDialog!.Value.Purpose;
         _fileDialog = null;
         if (selected is null) return;
-        if (folder) OpenWorkspace(selected);
+        if (purpose == DialogPurpose.Folder) OpenWorkspace(selected);
+        else if (purpose == DialogPurpose.Compare) CompareWithFile(selected);
         else RequestDocumentOpen(selected);
     }
 
@@ -190,7 +196,16 @@ public sealed partial class Workbench
         _tabs.RemoveAt(index);
         Log("note.closed", tab.Document.Path);
         _redrawRequested = true;
+        if (tab == _otherTab) _otherTab = null;
         if (tab != _active) return;
+        if (_otherTab is not null)
+        {
+            // Its side goes with it.
+            ActivateSide(OtherSide);
+            _otherTab = null;
+            return;
+        }
+
         if (_tabs.Count == 0) CloseFind();
         var isBehindSettings = _settingsShown;
         Activate(_tabs.Count == 0 ? null : _tabs[Math.Min(index, _tabs.Count - 1)]);
@@ -199,8 +214,70 @@ public sealed partial class Workbench
 
     // ---- Saving
 
+    private void CreateUntitled() => AddTab(EditorDocument.CreateUntitled(_locale.Format("file.untitledName", ++_untitledCount)));
+
+    private void SaveAs(DocumentTab tab, Action? then = null)
+    {
+        var document = tab.Document;
+        var initial = document.IsUntitled ? Path.Combine(_tree?.Root.Path ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), document.Path + ".txt") : document.Path;
+        AskForPath(_locale.Format("dialog.saveAsTitle", tab.Name), initial, "dialog.save", path =>
+        {
+            if (TabOf(path) is { } open && open != tab)
+            {
+                // Its text is what is written over: it may not stay open with another.
+                Notify(Tones.Bad, "note.isOpen", open.Name);
+                return;
+            }
+
+            if (!_savingPaths.Add(document.Path)) return;
+            var from = document.Path;
+            var activity = Word("status.saving");
+            BeginActivity(activity);
+            Task save;
+            try { save = document.SaveAsAsync(path, _stop.Token); }
+            catch (Exception error) { save = Task.FromException(error); }
+            _ = save.ContinueWith(task => Post(() =>
+            {
+                EndActivity(activity);
+                _savingPaths.Remove(from);
+                if (task.Exception?.GetBaseException() is { } error)
+                {
+                    Notify(Tones.Bad, "note.saveFailed", tab.Name, error.Message);
+                    return;
+                }
+
+                Log("note.saved", path);
+                Renamed(tab);
+                UserFileSaved(path);
+                then?.Invoke();
+            }), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        });
+    }
+
+    /// <summary>Gives a document that has another path now a tab with its name and its language.</summary>
+    private void Renamed(DocumentTab tab)
+    {
+        var index = _tabs.IndexOf(tab);
+        if (index < 0) return;
+        var renamed = new DocumentTab(tab.Document, _data.LanguageOf(Path.GetFileName(tab.Document.Path)), _tree?.Root.Path) { Compared = tab.Compared };
+        _tabs[index] = renamed;
+        _editor.Code.SetClassifications(tab.Document, []);
+        _editor.Code.SetChanges(tab.Document, []);
+        if (_otherTab == tab) _otherTab = renamed;
+        if (_active == tab) Activate(renamed);
+        _filesAreFresh = false;
+        if (_tree?.Find(Path.GetDirectoryName(tab.Document.Path)!) is { IsLoaded: true } folder) LoadFolder(folder);
+    }
+
     private void Save(DocumentTab[] tabs, Action? then = null)
     {
+        // Each without a file is asked about before the rest is saved.
+        if (Array.Find(tabs, static tab => tab.Document is { IsUntitled: true, IsModified: true }) is { } untitled)
+        {
+            SaveAs(untitled, () => Save([.. tabs.Where(tab => tab != untitled)], then));
+            return;
+        }
+
         var waiting = tabs.Where(tab => tab.Document.IsModified && !tab.Document.IsReadOnly && _savingPaths.Add(tab.Document.Path)).ToArray();
         var left = waiting.Length;
         var allSaved = true;
@@ -466,7 +543,7 @@ public sealed partial class Workbench
     {
         get
         {
-            if (_active is not { Document.IsReadOnly: false } tab) return null;
+            if (_active is not { Document: { IsReadOnly: false, IsUntitled: false } } tab) return null;
             var (line, column) = tab.Document.PositionAt(tab.Document.Buffer.Caret);
             return new SourceLocation(tab.Document.Path, line, column);
         }
@@ -563,7 +640,7 @@ public sealed partial class Workbench
         {
             Workspace = _tree?.Root.Path, Project = _workspaceProject, ActiveFile = _active?.Document.Path, SideView = _sideView, SideBarShown = _sideBarShown,
             PanelView = _panel, PanelShown = _panelShown, SideWidth = _sideWidth, PanelHeight = _panelHeight,
-            Files = [.. _tabs.Where(tab => !tab.Document.IsReadOnly).Select(tab =>
+            Files = [.. _tabs.Where(tab => !tab.Document.IsReadOnly && !tab.Document.IsUntitled).Select(tab =>
             {
                 var (line, column) = tab.Document.PositionAt(tab.Document.Buffer.Caret);
                 return new OpenFile(tab.Document.Path, line, column);

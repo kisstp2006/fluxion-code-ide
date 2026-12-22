@@ -40,6 +40,7 @@ public sealed class EditorDocument
     public string Text => _buffer.Text;
     public EditorBuffer Buffer => _buffer;
     public bool IsReadOnly { get; }
+    public bool IsUntitled { get; private set; }
     public int LineCount => _buffer.LineCount;
     public long Revision => Interlocked.Read(ref _revision);
     public bool IsModified => _buffer.State != Interlocked.Read(ref _savedState);
@@ -60,6 +61,9 @@ public sealed class EditorDocument
         return NormalizeLineEndings(encoding.GetString(contents, preambleLength, contents.Length - preambleLength));
     }
 
+    /// <summary>A new text without a file, until it is saved as one.</summary>
+    public static EditorDocument CreateUntitled(string name) => new(name, string.Empty, new UTF8Encoding(false, true), false, []) { IsUntitled = true };
+
     public static EditorDocument OpenGenerated(string path, string text) =>
         new(path, text, Encoding.UTF8, false, [], readOnly: true);
 
@@ -71,11 +75,19 @@ public sealed class EditorDocument
     }
 
     /// <summary>Puts text where the selection is, as typed or as one paste.</summary>
-    public bool Insert(string text, bool typed = false) => !IsReadOnly && _buffer.Insert(NormalizeLineEndings(text), typed);
+    public bool Insert(string text, bool typed = false)
+    {
+        if (IsReadOnly) return false;
+        text = NormalizeLineEndings(text);
+        // As many lines as there are carets go to one each.
+        if (_buffer.HasSeveralCarets && !typed && text.TrimEnd('\n').Split('\n') is var lines && lines.Length == _buffer.OtherCarets.Count + 1)
+            return _buffer.AtEachCaret(index => _buffer.Insert(lines[^(index + 1)]));
+        return _buffer.AtEachCaret(_ => _buffer.Insert(text, typed), typed: typed && text.Length == 1 && char.IsLetterOrDigit(text[0]));
+    }
 
     /// <summary>Types a character as a person does: a bracket brings its other half.</summary>
-    public bool Type(string text, EditingRules rules) =>
-        !IsReadOnly && (rules.ClosePairs && text.Length == 1 && TypedPairs.Type(_buffer, text[0]) || Insert(text, typed: true));
+    public bool Type(string text, EditingRules rules) => rules.ClosePairs && text.Length == 1 && TypedPairs.IsOne(text[0])
+        ? !IsReadOnly && _buffer.AtEachCaret(_ => TypedPairs.Type(_buffer, text[0]) || _buffer.Insert(text, typed: true)) : Insert(text, typed: true);
 
     public string EncodingName => _encoding.WebName.ToUpperInvariant() + (_hasByteOrderMark ? " BOM" : string.Empty);
     public string LineEndingName => _lineEnding == "\n" ? "LF" : "CRLF";
@@ -83,7 +95,7 @@ public sealed class EditorDocument
     /// <summary>Whether the file on disk is no longer the one last read or saved.</summary>
     public bool HasChangedOnDisk()
     {
-        if (IsReadOnly || !File.Exists(Path)) return false;
+        if (IsReadOnly || IsUntitled || !File.Exists(Path)) return false;
         try
         {
             lock (_saveGate) return !HashFile(Path).AsSpan().SequenceEqual(_diskHash);
@@ -130,8 +142,25 @@ public sealed class EditorDocument
         return true;
     }
 
-    /// <summary>Does what needs no view. Moving by rows is the view's.</summary>
+    /// <summary>Does what needs no view, at each caret. Moving by rows is the view's.</summary>
     public bool Perform(EditorCommand command, bool extendSelection, EditingRules rules)
+    {
+        switch (command)
+        {
+            case EditorCommand.SelectNextOccurrence: return Occurrences.SelectNext(_buffer);
+            case EditorCommand.SelectAllOccurrences: return Occurrences.SelectAll(_buffer);
+            case EditorCommand.SelectAll or EditorCommand.Undo or EditorCommand.Redo: return PerformOnce(command, extendSelection, rules);
+            // Lines that pass each other would take each other's carets.
+            case EditorCommand.MoveLinesUp or EditorCommand.MoveLinesDown:
+                _buffer.KeepMainCaret();
+                return PerformOnce(command, extendSelection, rules);
+            default:
+                return _buffer.AtEachCaret(_ => PerformOnce(command, extendSelection, rules),
+                    wholeLines: command is EditorCommand.DuplicateLines or EditorCommand.DeleteLines or EditorCommand.ToggleComment or EditorCommand.Unindent);
+        }
+    }
+
+    private bool PerformOnce(EditorCommand command, bool extendSelection, EditingRules rules)
     {
         switch (command)
         {
@@ -209,20 +238,24 @@ public sealed class EditorDocument
         SaveSnapshot(Text, _buffer.State, Interlocked.Increment(ref _saveSequence), CancellationToken.None);
     }
 
-    public Task SaveAsync(CancellationToken cancellationToken = default)
+    public Task SaveAsync(CancellationToken cancellationToken = default) => SaveAsAsync(null, cancellationToken);
+
+    /// <summary>Saves to another file, over what is there, which is the document's from then on. Null is its own.</summary>
+    public Task SaveAsAsync(string? path, CancellationToken cancellationToken = default)
     {
         var snapshot = Text;
         var state = _buffer.State;
         var sequence = Interlocked.Increment(ref _saveSequence);
-        return Task.Run(() => SaveSnapshot(snapshot, state, sequence, cancellationToken), cancellationToken);
+        return Task.Run(() => SaveSnapshot(snapshot, state, sequence, cancellationToken, path), cancellationToken);
     }
 
-    private void SaveSnapshot(string snapshot, long state, long sequence, CancellationToken cancellationToken)
+    private void SaveSnapshot(string snapshot, long state, long sequence, CancellationToken cancellationToken, string? newPath = null)
     {
         if (IsReadOnly) throw new InvalidOperationException("Generated source is read-only.");
         cancellationToken.ThrowIfCancellationRequested();
-        var directory = System.IO.Path.GetDirectoryName(Path)!;
-        var fileName = System.IO.Path.GetFileName(Path);
+        var path = newPath ?? Path;
+        var directory = System.IO.Path.GetDirectoryName(path)!;
+        var fileName = System.IO.Path.GetFileName(path);
         var temporaryPath = System.IO.Path.Combine(directory, $".{fileName}.{Guid.NewGuid():N}.tmp");
         var text = _lineEnding == "\n" ? snapshot : snapshot.Replace("\n", _lineEnding, StringComparison.Ordinal);
         var contents = _encoding.GetBytes(text);
@@ -242,9 +275,10 @@ public sealed class EditorDocument
                 cancellationToken.ThrowIfCancellationRequested();
                 if (sequence <= _committedSave) return;
                 var newHash = HashFile(temporaryPath);
-                if (!HashFile(Path).AsSpan().SequenceEqual(_diskHash))
+                if (newPath is null && !HashFile(path).AsSpan().SequenceEqual(_diskHash))
                     throw new IOException("The file changed on disk. Save was stopped to preserve both versions.");
-                File.Move(temporaryPath, Path, overwrite: true);
+                File.Move(temporaryPath, path, overwrite: true);
+                (Path, IsUntitled) = (path, false);
                 _diskHash = newHash;
                 _committedSave = sequence;
                 Interlocked.Exchange(ref _savedState, state);
