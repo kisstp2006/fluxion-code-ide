@@ -145,9 +145,13 @@ public sealed partial class Workbench
     internal bool Run(string command) => _commands.TryRun(command);
     internal bool CanRun(string command) => _commands.Find(command) is { IsEnabled: true };
 
+    internal bool HasOffers => _completions.Length > 0;
     internal bool IsBuilding => _build is not null;
     internal bool IsReadingProjects => _refreshes;
     internal bool HasLanguage => _host is not null;
+    /// <summary>What is asked and done, and the last that was said.</summary>
+    internal IEnumerable<string> OutputTail =>
+        [.. _dialog is { } question ? [$"{question.Title} \"{_dialogName}\""] : Array.Empty<string>(), .. _activities, .. _output.Snapshot.TakeLast(8).Select(static line => line.Text)];
 
     private void EndBuild(CancellationTokenSource build, string activity)
     {

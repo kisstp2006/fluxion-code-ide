@@ -26,6 +26,12 @@ if (args is ["terminal"])
     return;
 }
 
+if (args is ["words"])
+{
+    Words.Measure();
+    return;
+}
+
 if (args is [var host, var solution, var file, ..])
 {
     Loading.Measure(Path.GetFullPath(host), Path.GetFullPath(solution), Path.GetFullPath(file), args.ElementAtOrDefault(3));
@@ -88,7 +94,7 @@ static void Measure(int lines, Samples typing, Samples redrawing)
     }
 }
 
-file sealed class Samples
+internal sealed class Samples
 {
     private readonly List<double> _milliseconds = new(SampleRoom);
     private readonly List<long> _bytes = new(SampleRoom);

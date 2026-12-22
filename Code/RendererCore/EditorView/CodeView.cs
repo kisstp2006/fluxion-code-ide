@@ -274,6 +274,15 @@ public sealed partial class CodeView : TextSurface
         InkRange.Read(classifications.Select(item => new InkRange(item.Start, item.Start + item.Length, _colors.SlotOf(item.Name))),
             document.Buffer.Length, InksOf(document).Syntax);
 
+    /// <summary>Pieces of the document in the colours they are shown in, for other programs.</summary>
+    public string HtmlOf(IReadOnlyList<(int Start, int End)> pieces, Color ground)
+    {
+        var (syntax, runs) = (_inks.Syntax, new List<ColoredRun>());
+        for (var index = InkRange.FirstEndingAfter(syntax, pieces[0].Start); index < syntax.Count && syntax[index].Start < pieces[^1].End; index++)
+            runs.Add(new ColoredRun(syntax[index].Start, syntax[index].End, _colors[syntax[index].Ink]));
+        return ColoredHtml.Write(_document.Buffer, pieces, runs, _textColor, ground, Options.FontSize);
+    }
+
     public void SetMarks(EditorDocument document, IEnumerable<CodeMark> marks) =>
         InkRange.Read(marks.Select(mark => new InkRange(mark.Start, mark.Start + mark.Length, (byte)mark.Kind)),
             document.Buffer.Length, InksOf(document).Marks);

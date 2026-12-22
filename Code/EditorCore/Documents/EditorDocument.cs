@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using Fluxion.Code.EditorCore.Commands;
+using Fluxion.Code.EditorCore.Languages;
 using Fluxion.Code.EditorCore.Text;
 
 namespace Fluxion.Code.EditorCore.Documents;
 
 public sealed class EditorDocument
 {
+    private static readonly TimeSpan LongestHeldFile = TimeSpan.FromSeconds(1), HeldFilePause = TimeSpan.FromMilliseconds(20);
     private static long _versionClock;
     private readonly Encoding _encoding;
     private readonly bool _hasByteOrderMark;
     private readonly string _lineEnding;
     private readonly EditorBuffer _buffer;
+    private readonly SelectionGrowth _growth;
+    private readonly WordCompletion _words;
+    private CodeStructure? _structure;
+    private (LanguageDefinition? Language, int Width) _structureOf;
     private readonly object _saveGate = new();
     private long _savedState;
     private byte[] _diskHash;
@@ -26,10 +33,16 @@ public sealed class EditorDocument
         _lineEnding = DetectLineEnding(text);
         var normalized = NormalizeLineEndings(text);
         _buffer = new EditorBuffer(normalized);
+        _growth = new SelectionGrowth(_buffer);
+        _words = new WordCompletion(_buffer);
         _encoding = encoding;
         _hasByteOrderMark = hasByteOrderMark;
         _buffer.Select(0, 0);
-        _buffer.Changed += _ => UpdateRevision();
+        _buffer.Changed += _ =>
+        {
+            _structure = null;
+            UpdateRevision();
+        };
         _savedState = _buffer.State;
         _diskHash = diskHash;
         IsReadOnly = readOnly;
@@ -40,6 +53,8 @@ public sealed class EditorDocument
     public string Text => _buffer.Text;
     public EditorBuffer Buffer => _buffer;
     public bool IsReadOnly { get; }
+    /// <summary>What the file is indented with, by its .editorconfig or else its text.</summary>
+    public FileIndentation Indentation { get; set; }
     public bool IsUntitled { get; private set; }
     public int LineCount => _buffer.LineCount;
     public long Revision => Interlocked.Read(ref _revision);
@@ -51,8 +66,10 @@ public sealed class EditorDocument
         var bytes = File.ReadAllBytes(fullPath);
         var (encoding, preambleLength) = DetectEncoding(bytes);
         var text = encoding.GetString(bytes, preambleLength, bytes.Length - preambleLength);
-        return new EditorDocument(fullPath, text, encoding, preambleLength != 0, SHA256.HashData(bytes));
+        return new EditorDocument(fullPath, text, encoding, preambleLength != 0, SHA256.HashData(bytes)) { Indentation = ReadIndentation(fullPath, text) };
     }
+
+    public static FileIndentation ReadIndentation(string path, string text) => FileIndentation.Of(EditorConfig.Read(path)).Or(FileIndentation.Detect(text));
 
     /// <summary>The text of a file's contents as a document of it would have it.</summary>
     public static string ReadText(byte[] contents)
@@ -142,6 +159,15 @@ public sealed class EditorDocument
         return true;
     }
 
+    /// <summary>Does several things as one step to undo.</summary>
+    public bool Together(Func<bool> action)
+    {
+        _words.Forget();
+        var done = _buffer.Together(action);
+        _words.Forget();
+        return done;
+    }
+
     /// <summary>Does what needs no view, at each caret. Moving by rows is the view's.</summary>
     public bool Perform(EditorCommand command, bool extendSelection, EditingRules rules)
     {
@@ -149,14 +175,14 @@ public sealed class EditorDocument
         {
             case EditorCommand.SelectNextOccurrence: return Occurrences.SelectNext(_buffer);
             case EditorCommand.SelectAllOccurrences: return Occurrences.SelectAll(_buffer);
+            case EditorCommand.GrowSelection: return _growth.Grow(StructureFor(rules));
+            case EditorCommand.ShrinkSelection: return _growth.Shrink();
+            case EditorCommand.CompleteWord: return !IsReadOnly && _words.Next();
             case EditorCommand.SelectAll or EditorCommand.Undo or EditorCommand.Redo: return PerformOnce(command, extendSelection, rules);
-            // Lines that pass each other would take each other's carets.
-            case EditorCommand.MoveLinesUp or EditorCommand.MoveLinesDown:
-                _buffer.KeepMainCaret();
-                return PerformOnce(command, extendSelection, rules);
+            case EditorCommand.MoveLinesUp or EditorCommand.MoveLinesDown: return !IsReadOnly && LineEditing.Move(_buffer, down: command == EditorCommand.MoveLinesDown);
             default:
                 return _buffer.AtEachCaret(_ => PerformOnce(command, extendSelection, rules),
-                    wholeLines: command is EditorCommand.DuplicateLines or EditorCommand.DeleteLines or EditorCommand.ToggleComment or EditorCommand.Unindent);
+                    wholeLines: command is EditorCommand.DuplicateLines or EditorCommand.DeleteLines or EditorCommand.ToggleComment or EditorCommand.Unindent or EditorCommand.JoinLines);
         }
     }
 
@@ -166,10 +192,14 @@ public sealed class EditorDocument
         {
             case EditorCommand.Left: _buffer.MoveLeft(extendSelection); return true;
             case EditorCommand.Right: _buffer.MoveRight(extendSelection); return true;
-            case EditorCommand.WordLeft: _buffer.MoveTo(_buffer.WordBoundary(_buffer.Caret, forward: false), extendSelection); return true;
-            case EditorCommand.WordRight: _buffer.MoveTo(_buffer.WordBoundary(_buffer.Caret, forward: true), extendSelection); return true;
+            case EditorCommand.WordLeft: _buffer.MoveTo(_buffer.WordBoundary(_buffer.Caret, forward: false, rules.StopsInNames), extendSelection); return true;
+            case EditorCommand.WordRight: _buffer.MoveTo(_buffer.WordBoundary(_buffer.Caret, forward: true, rules.StopsInNames), extendSelection); return true;
             case EditorCommand.LineStart: _buffer.MoveHome(extendSelection); return true;
             case EditorCommand.LineEnd: _buffer.MoveEnd(extendSelection); return true;
+            case EditorCommand.BlockStart or EditorCommand.BlockEnd:
+                if (StructureFor(rules).BlockAround(_buffer.Caret) is not var (start, end) || (command == EditorCommand.BlockStart ? start : end) is var side && side == _buffer.Caret) return false;
+                _buffer.MoveTo(side, extendSelection);
+                return true;
             case EditorCommand.TextStart: _buffer.MoveTo(0, extendSelection); return true;
             case EditorCommand.TextEnd: _buffer.MoveTo(_buffer.Length, extendSelection); return true;
             case EditorCommand.MatchingBracket:
@@ -184,20 +214,36 @@ public sealed class EditorDocument
         {
             EditorCommand.Backspace => rules.ClosePairs && TypedPairs.Backspace(_buffer) || _buffer.Backspace(),
             EditorCommand.Delete => _buffer.Delete(),
-            EditorCommand.DeleteWordLeft => _buffer.DeleteWord(forward: false),
-            EditorCommand.DeleteWordRight => _buffer.DeleteWord(forward: true),
-            EditorCommand.NewLine => rules.KeepIndentation ? LineEditing.NewLine(_buffer, rules.IndentationWidth) : _buffer.Insert("\n"),
-            EditorCommand.Indent => HoldsLines ? LineEditing.Indent(_buffer, rules.IndentationWidth) : Indent(rules.IndentationWidth),
+            EditorCommand.DeleteWordLeft => _buffer.DeleteWord(forward: false, rules.StopsInNames),
+            EditorCommand.DeleteWordRight => _buffer.DeleteWord(forward: true, rules.StopsInNames),
+            EditorCommand.NewLine => LineEditing.NewLine(_buffer, rules),
+            EditorCommand.LineAbove => LineEditing.NewLineAbove(_buffer, rules),
+            EditorCommand.LineBelow => LineEditing.NewLineBelow(_buffer, rules),
+            EditorCommand.JoinLines => LineEditing.Join(_buffer, rules),
+            EditorCommand.SwapWords => WordEditing.SwapWords(_buffer),
+            EditorCommand.DeleteSpaces => WordEditing.DeleteSpaces(_buffer),
+            EditorCommand.UpperCase => WordEditing.Rewrite(_buffer, static text => text.ToUpperInvariant()),
+            EditorCommand.LowerCase => WordEditing.Rewrite(_buffer, static text => text.ToLowerInvariant()),
+            EditorCommand.CamelCase => WordEditing.Rewrite(_buffer, static text => NameParts.Restyle(text, NameStyle.Camel)),
+            EditorCommand.PascalCase => WordEditing.Rewrite(_buffer, static text => NameParts.Restyle(text, NameStyle.Pascal)),
+            EditorCommand.SnakeCase => WordEditing.Rewrite(_buffer, static text => NameParts.Restyle(text, NameStyle.Snake)),
+            EditorCommand.Indent => HoldsLines ? LineEditing.Indent(_buffer, rules) : rules.UsesTabs ? _buffer.Insert(rules.OneStep) : Indent(rules.IndentationWidth),
             EditorCommand.Unindent => LineEditing.Unindent(_buffer, rules.IndentationWidth),
             EditorCommand.DuplicateLines => LineEditing.Duplicate(_buffer),
             EditorCommand.DeleteLines => LineEditing.Delete(_buffer),
-            EditorCommand.MoveLinesUp => LineEditing.Move(_buffer, down: false),
-            EditorCommand.MoveLinesDown => LineEditing.Move(_buffer, down: true),
-            EditorCommand.ToggleComment => rules.LineComment is { } comment && LineEditing.ToggleComment(_buffer, comment),
+            EditorCommand.ToggleComment => rules.Language?.LineComment is { } comment && LineEditing.ToggleComment(_buffer, comment),
             EditorCommand.Undo => _buffer.Undo(),
             EditorCommand.Redo => _buffer.Redo(),
             _ => false,
         };
+    }
+
+    /// <summary>The structure of the text as it is, made when it is first asked for.</summary>
+    private CodeStructure StructureFor(EditingRules rules)
+    {
+        var wanted = (rules.Language, rules.IndentationWidth);
+        if (_structure is null || _structureOf != wanted) (_structure, _structureOf) = (new CodeStructure(_buffer, rules.Language, rules.IndentationWidth), wanted);
+        return _structure;
     }
 
     private bool HoldsLines => _buffer.LineAt(_buffer.Anchor) != _buffer.LineAt(_buffer.Caret);
@@ -277,7 +323,7 @@ public sealed class EditorDocument
                 var newHash = HashFile(temporaryPath);
                 if (newPath is null && !HashFile(path).AsSpan().SequenceEqual(_diskHash))
                     throw new IOException("The file changed on disk. Save was stopped to preserve both versions.");
-                File.Move(temporaryPath, path, overwrite: true);
+                MoveOver(temporaryPath, path);
                 (Path, IsUntitled) = (path, false);
                 _diskHash = newHash;
                 _committedSave = sequence;
@@ -288,6 +334,18 @@ public sealed class EditorDocument
         {
             if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
         }
+    }
+
+    /// <summary>Another program, such as a virus scanner, may hold the file for a moment: that is waited for.</summary>
+    private static void MoveOver(string from, string to)
+    {
+        for (var waited = Stopwatch.StartNew(); ; Thread.Sleep(HeldFilePause))
+            try
+            {
+                File.Move(from, to, overwrite: true);
+                return;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException && waited.Elapsed < LongestHeldFile) { }
     }
 
     private static byte[] HashFile(string path)

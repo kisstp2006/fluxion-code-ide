@@ -73,7 +73,8 @@ public sealed partial class Workbench
                     ToggleMenu(ProjectMenu);
                 break;
             case "branch" when isWide && _branch is not null: DrawBranch(ui); break;
-            case "search": DrawSearchBox(ui); break;
+            // Where there is little room, the open menus have it.
+            case "search" when _menu != MainMenu || _width >= _metrics.MenuBarToolbar: DrawSearchBox(ui); break;
             case "target" when isWide && _projects.Length > 0:
                 if (TextButton(ui, part, "project", StartupProject?.Name ?? Word("toolbar.noTarget"), Word("build.startup"), opens: true)) Later(PickStartupProject);
                 break;

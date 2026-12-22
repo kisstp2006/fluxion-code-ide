@@ -16,6 +16,10 @@ var checks = new List<(string Name, Action Run)>
     ("undo memory and entry limits are enforced", BoundedHistory),
     ("document save preserves UTF-8 BOM and CRLF", SaveRoundTrip),
     ("save preserves an external edit and the unsaved buffer", SaveConflict),
+    ("what is copied starts at the left", CopiedPieces),
+    ("the words around a place come by how near they are", WordsNearby),
+    ("a word is completed from those nearby, and another each time", WordsCompleted),
+    ("a save waits for a program that reads the file for a moment", SaveWhileRead),
     ("line and column mapping uses UTF-16 offsets", PositionMapping),
     ("Tab indentation advances and removes to named stops", IndentationStops),
     ("the line index matches the text after any edit", LineIndexFollowsEdits),
@@ -33,7 +37,364 @@ var checks = new List<(string Name, Action Run)>
     ("an untitled document is saved as a file, and another file is taken over", SaveAs),
     ("changed lines are found, and put back make the old text", ComparedLines),
     ("a reload is an edit, and keeping mine goes over the disk", DiskChanges),
+    ("a line opens above and below, as deep as it should be", OpenLines),
+    ("words swap with their neighbour, and go on with the caret", SwapWords),
+    ("spaces around the caret go, but for one between words", DeleteSpaces),
+    ("letters change their case, and names their style", Cases),
+    ("lines join with one space, and strings into one", JoinLines),
+    ("lines of several carets move together", MoveLinesOfCarets),
+    ("words can stop at the parts of a name", PartsOfNames),
+    ("the selection grows by word, call, statement and block, and shrinks back", GrowInCode),
+    ("the selection grows through data, indented text and plain text", GrowInData),
+    ("the selection grows at each caret", GrowAtCarets),
+    ("the selection grows to all of any text, and never past its ends", GrowAnywhere),
+    ("the caret goes to the start and the end of a block", BlockEnds),
+    ("tabs indent where a file has them", TabsAndSpaces),
+    ("a file's indentation comes from .editorconfig or its text", FileIndentations),
+    ("several edits made together are one step, with the carets there were", Together),
 };
+
+static LanguageDefinition CSharp() => new() { Name = "C#", LineComment = "//", BlockCommentStart = "/*", BlockCommentEnd = "*/", Quotes = "\"'", StatementEnd = ";" };
+
+// A bar is where a caret is.
+static EditorDocument At(string marked)
+{
+    var parts = marked.Split('|');
+    var document = Generated(string.Concat(parts), 0);
+    var carets = new List<CaretRange>();
+    var offset = 0;
+    foreach (var part in parts.AsSpan(0, parts.Length - 1)) carets.Add(new CaretRange(offset += part.Length, offset));
+    document.Buffer.SetCarets(carets[0], carets.Skip(1));
+    return document;
+}
+
+static string Marked(EditorDocument document)
+{
+    var text = document.Text;
+    foreach (var caret in document.Buffer.OtherCarets.Append(document.Buffer.MainCaret).OrderByDescending(static caret => caret.Caret)) text = text.Insert(caret.Caret, "|");
+    return text;
+}
+
+// Does a command, and sees that one undo takes it back with the carets.
+static void Does(string before, EditorCommand command, string after)
+{
+    var document = At(before);
+    True(document.Perform(command, false, new EditingRules { Language = CSharp() }));
+    Equal(after, Marked(document));
+    True(document.Buffer.Undo());
+    Equal(before, Marked(document));
+}
+
+static void DoesNothing(string text, EditorCommand command)
+{
+    var document = At(text);
+    True(!document.Perform(command, false, new EditingRules { Language = CSharp() }));
+    Equal(text, Marked(document));
+}
+
+static void OpenLines()
+{
+    Does("  o|ne\ntwo", EditorCommand.LineBelow, "  one\n  |\ntwo");
+    Does("  o|ne {\n  }", EditorCommand.LineBelow, "  one {\n      |\n  }");
+    Does("  o|ne\ntwo", EditorCommand.LineAbove, "  |\n  one\ntwo");
+    Does("a|\nb\nc|", EditorCommand.LineBelow, "a\n|\nb\nc\n|");
+    Does("a|\nb\nc|", EditorCommand.LineAbove, "|\na\nb\n|\nc");
+}
+
+static void SwapWords()
+{
+    Does("call(fi|rst, second)", EditorCommand.SwapWords, "call(second, first|)");
+    Does("one two th|ree", EditorCommand.SwapWords, "one three two|");
+    Does("one  |  two", EditorCommand.SwapWords, "two    one|");
+    Does("|a b\nc| d", EditorCommand.SwapWords, "b a|\nd c|");
+    DoesNothing("one|\ntwo", EditorCommand.SwapWords);
+}
+
+static void DeleteSpaces()
+{
+    Does("a   |  b", EditorCommand.DeleteSpaces, "a |b");
+    Does("(  |b)", EditorCommand.DeleteSpaces, "(|b)");
+    Does("x\n    |y  \nz", EditorCommand.DeleteSpaces, "x\n|y  \nz");
+    Does("x  |\ny | z  ;", EditorCommand.DeleteSpaces, "x|\ny |z  ;");
+    DoesNothing("a |b", EditorCommand.DeleteSpaces);
+    DoesNothing("a|b", EditorCommand.DeleteSpaces);
+    var document = Generated("a   b  (  c", 0);
+    document.Buffer.SelectAll();
+    True(document.Perform(EditorCommand.DeleteSpaces, false, new EditingRules()));
+    Equal("a b(c", document.Text);
+}
+
+static void Cases()
+{
+    Does("one t|wo", EditorCommand.UpperCase, "one T|WO");
+    Does("ONE T|WO", EditorCommand.LowerCase, "ONE t|wo");
+    Does("_max|LineWidth", EditorCommand.SnakeCase, "_max|_line_width");
+    Does("XMLReader2|", EditorCommand.CamelCase, "xmlReader2|");
+    Does("max_line|_width", EditorCommand.PascalCase, "MaxLineW|idth");
+    Does("on|e tw|o", EditorCommand.UpperCase, "ON|E TW|O");
+    DoesNothing("a + |  b", EditorCommand.UpperCase);
+    var document = Generated("first_name, last_name", 0);
+    document.Buffer.Select(document.Buffer.Length, 0);
+    True(document.Perform(EditorCommand.PascalCase, false, new EditingRules()));
+    Equal("FirstName, LastName", document.Text);
+    Equal(new CaretRange(document.Buffer.Length, 0), document.Buffer.MainCaret);
+}
+
+static void JoinLines()
+{
+    Does("on|e  \n    two", EditorCommand.JoinLines, "one| two");
+    Does("call(|\n    one)", EditorCommand.JoinLines, "call(|one)");
+    Does("|items\n    .First()", EditorCommand.JoinLines, "items|.First()");
+    Does("|one\n\nthree", EditorCommand.JoinLines, "one|\nthree");
+    Does("  // o|ne\n  // two", EditorCommand.JoinLines, "  // one| two");
+    Does("var text = \"o|ne \" +\n    \"two\";", EditorCommand.JoinLines, "var text = \"one |two\";");
+    Does("Say($\"{o|ne}\"\n    + $\"two\");", EditorCommand.JoinLines, "Say($\"{one}|two\");");
+    Does("Say(\"o|ne\" +\n    $\"{two}\");", EditorCommand.JoinLines, "Say(\"one\" +| $\"{two}\");");
+    Does("a|\nb\nc|\nd", EditorCommand.JoinLines, "a| b\nc| d");
+    DoesNothing("one|", EditorCommand.JoinLines);
+    var document = Generated("a\nb\nc\nd", 0);
+    document.Buffer.Select(0, 5);
+    True(document.Perform(EditorCommand.JoinLines, false, new EditingRules()));
+    Equal("a b c\nd", document.Text);
+}
+
+static void MoveLinesOfCarets()
+{
+    Does("a|\nb\nc|\nd", EditorCommand.MoveLinesDown, "b\na|\nd\nc|");
+    Does("a\nb|\nc|\nd", EditorCommand.MoveLinesUp, "b|\nc|\na\nd");
+    Does("a\n|b|b\nc", EditorCommand.MoveLinesDown, "a\nc\n|b|b");
+    DoesNothing("a|\nb|", EditorCommand.MoveLinesDown);
+}
+
+static void PartsOfNames()
+{
+    var rules = new EditingRules { StopsInNames = true };
+    var document = At("|_maxXMLWidth2_new  end");
+    var stops = new List<int>();
+    while (document.Buffer.Caret < document.Buffer.Length)
+    {
+        document.Perform(EditorCommand.WordRight, false, rules);
+        stops.Add(document.Buffer.Caret);
+    }
+
+    Equal("1 4 7 14 19 22", string.Join(' ', stops));
+    var back = new List<int>();
+    while (document.Buffer.Caret > 0)
+    {
+        document.Perform(EditorCommand.WordLeft, false, rules);
+        back.Add(document.Buffer.Caret);
+    }
+
+    Equal("19 14 7 4 1 0", string.Join(' ', back));
+    document = At("oneTwo|Three fourFive|");
+    document.Perform(EditorCommand.DeleteWordLeft, false, rules);
+    Equal("one|Three four|", Marked(document));
+    document.Perform(EditorCommand.DeleteWordLeft, false, new EditingRules());
+    Equal("|Three |", Marked(document));
+}
+
+static void Together()
+{
+    var document = At("a|b|");
+    var buffer = document.Buffer;
+    document.Insert("x", typed: true);
+    True(buffer.Together(() => document.Insert("y", typed: true) && document.Perform(EditorCommand.LineEnd, false, new EditingRules()) && document.Insert("z")));
+    Equal("axybxyz|", Marked(document));
+    True(buffer.Undo());
+    Equal("ax|bx|", Marked(document));
+    True(buffer.Redo());
+    Equal("axybxyz|", Marked(document));
+    True(buffer.Undo() && buffer.Undo());
+    Equal("a|b|", Marked(document));
+}
+
+// Grows the selection step by step, and shrinks it back the same way.
+static void Grows(LanguageDefinition? language, string marked, params string[] steps)
+{
+    var rules = new EditingRules { Language = language };
+    var document = At(marked);
+    var buffer = document.Buffer;
+    var start = buffer.MainCaret;
+    foreach (var step in steps)
+    {
+        True(document.Perform(EditorCommand.GrowSelection, false, rules));
+        Equal(step, buffer.SelectedText);
+    }
+
+    True(!document.Perform(EditorCommand.GrowSelection, false, rules));
+    foreach (var step in steps.Reverse().Skip(1))
+    {
+        True(document.Perform(EditorCommand.ShrinkSelection, false, rules));
+        Equal(step, buffer.SelectedText);
+    }
+
+    True(document.Perform(EditorCommand.ShrinkSelection, false, rules));
+    Equal(start, buffer.MainCaret);
+    True(!document.Perform(EditorCommand.ShrinkSelection, false, rules));
+}
+
+static void GrowInCode()
+{
+    const string If = "if (a > 1)\n        {\n            Say(b.Trim(), \"one (two\", a + 1);\n        }\n        else { }";
+    const string Method = "void M(int a, Map<int, int> b)\n    {\n        " + If + "\n        // a note\n    }";
+    const string Class = "class A\n{\n    int x = 1;\n\n    " + Method + "\n}";
+    const string File = "using N;\n#nullable enable\n" + Class;
+    Grows(CSharp(), File.Replace("Trim", "Tr|im"), "Trim", "b.Trim()", "b.Trim(), \"one (two\", a + 1", "(b.Trim(), \"one (two\", a + 1)", "Say(b.Trim(), \"one (two\", a + 1)",
+        "Say(b.Trim(), \"one (two\", a + 1);", "{\n            Say(b.Trim(), \"one (two\", a + 1);\n        }", If, If + "\n        // a note", Method["void M(int a, Map<int, int> b)\n    ".Length..], Method,
+        "int x = 1;\n\n    " + Method, Class["class A\n".Length..], Class, File);
+    Grows(CSharp(), "Say(\"one t|wo\");", "two", "one two", "\"one two\"", "(\"one two\")", "Say(\"one two\")", "Say(\"one two\");");
+    Grows(CSharp(), "void M(int a, Map<int, i|nt> b) { }", "int", "Map<int, int> b", "int a, Map<int, int> b", "(int a, Map<int, int> b)", "M(int a, Map<int, int> b)", "void M(int a, Map<int, int> b) { }");
+    Grows(CSharp(), "items\n    .Where(x)\n    .Fi|rst();", "First", "items\n    .Where(x)\n    .First()", "items\n    .Where(x)\n    .First();");
+    Grows(CSharp(), "a();\n// one no|te\nb();", "note", "one note", "// one note", "// one note\nb();", "a();\n// one note\nb();");
+    Grows(CSharp(), "do { a|(); } while (b);\nc();", "a", "a()", "a();", "{ a(); }", "do { a(); } while (b);", "do { a(); } while (b);\nc();");
+}
+
+static void GrowInData()
+{
+    var json = new LanguageDefinition { Name = "JSON", Quotes = "\"", QuotedNames = true };
+    Grows(json, "{ \"a\": 1, \"b\": [1, 2|2, 3] }", "22", "1, 22, 3", "[1, 22, 3]", "\"b\": [1, 22, 3]", "\"a\": 1, \"b\": [1, 22, 3]", "{ \"a\": 1, \"b\": [1, 22, 3] }");
+    var python = new LanguageDefinition { Name = "Python", LineComment = "#", Quotes = "\"'", LongQuotes = ["\"\"\""] };
+    Grows(python, "def f(a):\n    if a:\n        s|ay(a)\n    done()\nend()", "say", "say(a)", "if a:\n        say(a)", "def f(a):\n    if a:\n        say(a)\n    done()", "def f(a):\n    if a:\n        say(a)\n    done()\nend()");
+    Grows(null, "One line.\nAnother o|ne.", "one", "Another one.", "One line.\nAnother one.");
+}
+
+static void GrowAtCarets()
+{
+    var document = At("a(on|e, 2);\nb(tw|o, 3);");
+    var rules = new EditingRules { Language = CSharp() };
+    True(document.Perform(EditorCommand.GrowSelection, false, rules));
+    Equal("one\ntwo", document.Buffer.SelectedText);
+    True(document.Perform(EditorCommand.GrowSelection, false, rules));
+    Equal("one, 2\ntwo, 3", document.Buffer.SelectedText);
+    True(document.Perform(EditorCommand.ShrinkSelection, false, rules));
+    Equal("one\ntwo", document.Buffer.SelectedText);
+    document.Insert("x");
+    Equal("a(x, 2);\nb(x, 3);", document.Text);
+    // What it grew from is not there any more.
+    True(!document.Perform(EditorCommand.ShrinkSelection, false, rules));
+}
+
+static void GrowAnywhere()
+{
+    const string Letters = "ab \n(){}[]<>,;.\"'/*#";
+    var random = new Random(3);
+    for (var round = 0; round < 3000; round++)
+    {
+        var text = string.Concat(Enumerable.Range(0, random.Next(1, 80)).Select(_ => Letters[random.Next(Letters.Length)]));
+        var document = EditorDocument.CreateUntitled("Untitled");
+        document.Insert(text);
+        var rules = new EditingRules { Language = random.Next(3) == 0 ? null : CSharp() };
+        var at = random.Next(text.Length + 1);
+        document.Buffer.Select(at, at);
+        var length = 0;
+        while (document.Perform(EditorCommand.GrowSelection, false, rules))
+        {
+            var grown = document.Buffer.MainCaret;
+            True(grown.Start <= at && grown.End >= at && grown.End - grown.Start > length);
+            length = grown.End - grown.Start;
+        }
+
+        Equal(text.Length, length);
+        document.Perform(EditorCommand.BlockStart, false, rules);
+        document.Perform(EditorCommand.BlockEnd, false, rules);
+    }
+
+    // A long text without any depth is not looked through again for each of its lines.
+    var flat = At(string.Concat(Enumerable.Repeat("line\n", 100_000)) + "|end");
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    while (flat.Perform(EditorCommand.GrowSelection, false, new EditingRules())) { }
+    True(watch.Elapsed < TimeSpan.FromSeconds(2));
+}
+
+static void BlockEnds()
+{
+    var rules = new EditingRules { Language = CSharp() };
+    var document = At("a { b(\"}\"); { c| } d } e");
+    Goes(EditorCommand.BlockStart, "a { b(\"}\"); |{ c } d } e");
+    Goes(EditorCommand.BlockStart, "a |{ b(\"}\"); { c } d } e");
+    True(!document.Perform(EditorCommand.BlockStart, false, rules));
+    document = At("{ a| }\n{ b| }");
+    Goes(EditorCommand.BlockEnd, "{ a }|\n{ b }|");
+    document = At("one\n  t|wo\n  three\nfour");
+    rules = new EditingRules();
+    Goes(EditorCommand.BlockEnd, "one\n  two\n  three|\nfour");
+    Goes(EditorCommand.BlockStart, "|one\n  two\n  three\nfour");
+    document = At("{ a| }");
+    True(document.Perform(EditorCommand.BlockEnd, extendSelection: true, rules));
+    Equal(" }", document.Buffer.SelectedText);
+
+    void Goes(EditorCommand command, string to)
+    {
+        True(document.Perform(command, false, rules));
+        Equal(to, Marked(document));
+    }
+}
+
+static void TabsAndSpaces()
+{
+    var rules = new EditingRules { UsesTabs = true, Language = CSharp() };
+    var document = At("\tif (a) {|\n\t}");
+    document.Perform(EditorCommand.NewLine, false, rules);
+    Equal("\tif (a) {\n\t\t|\n\t}", Marked(document));
+    document.Perform(EditorCommand.Indent, false, rules);
+    Equal("\tif (a) {\n\t\t\t|\n\t}", Marked(document));
+    document.Buffer.SelectAll();
+    document.Perform(EditorCommand.Indent, false, rules);
+    Equal("\t\tif (a) {\n\t\t\t\t\n\t\t}", document.Text);
+    document.Perform(EditorCommand.Unindent, false, rules);
+    Equal("\tif (a) {\n\t\t\t\n\t}", document.Text);
+}
+
+static void FileIndentations()
+{
+    Equal(new FileIndentation(true, null), FileIndentation.Detect("a\n\tb\n\t\tc\n  d"));
+    Equal(new FileIndentation(false, 2), FileIndentation.Detect("a\n  b\n    c\n  d\n      e\n"));
+    Equal(new FileIndentation(false, 4), FileIndentation.Detect("/*\n * a\n * b\n */\nclass A\n{\n    b(c,\n      d);\n\n    e\n    {\n        f\n    }\n}\n"));
+    Equal(default, FileIndentation.Detect("a\nb\n c"));
+
+    var root = Directory.CreateTempSubdirectory("fluxion-code-test-").FullName;
+    try
+    {
+        Directory.CreateDirectory(Path.Combine(root, "sub", "deep"));
+        File.WriteAllText(Path.Combine(root, ".editorconfig"), "[*]\nindent_style = tab\n");
+        File.WriteAllText(Path.Combine(root, "sub", ".editorconfig"), """
+            # The one above does not count.
+            root = true
+            [*]
+            Indent_Style = Space
+            indent_size = 4
+            [*.{json,yml}]
+            indent_size = 2 
+            [Make[Ff]ile]
+            indent_style = tab
+            indent_size = tab
+            tab_width = 8
+            [deep/**.txt]
+            indent_size = 3
+            [part{1..3}.c]
+            indent_size = 6
+            [*.md]
+            indent_size = unset
+            """);
+        File.WriteAllText(Path.Combine(root, "sub", "deep", ".editorconfig"), "[*.cs]\nindent_size = 5\n");
+        Equal(new FileIndentation(true, null), Of("a.cs"));
+        Equal(new FileIndentation(false, 4), Of("sub/a.cs"));
+        Equal(new FileIndentation(false, 5), Of("sub/deep/a.cs"));
+        Equal(new FileIndentation(false, 2), Of("sub/deep/a.yml"));
+        Equal(new FileIndentation(true, 8), Of("sub/Makefile"));
+        Equal(new FileIndentation(false, 3), Of("sub/deep/a.txt"));
+        Equal(new FileIndentation(false, 4), Of("sub/a.txt"));
+        Equal(new FileIndentation(false, 6), Of("sub/part2.c"));
+        Equal(new FileIndentation(false, 4), Of("sub/part4.c"));
+        Equal(new FileIndentation(false, null), Of("sub/a.md"));
+
+        FileIndentation Of(string path) => FileIndentation.Of(EditorConfig.Read(Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar))));
+    }
+    finally
+    {
+        Directory.Delete(root, recursive: true);
+    }
+}
 
 static EditorDocument Generated(string text, int caret)
 {
@@ -47,7 +408,7 @@ static EditorDocument Generated(string text, int caret)
 
 static void LineCommands()
 {
-    var rules = new EditingRules { LineComment = "//" };
+    var rules = new EditingRules { Language = CSharp() };
     var document = Generated("one\ntwo\nthree", 5);
     document.Perform(EditorCommand.MoveLinesUp, false, rules);
     Equal("two\none\nthree", document.Text);
@@ -140,6 +501,9 @@ static void Lexing()
     Equal(("// if", SourceLexer.Comment), found[3]);
     Equal(("int", SourceLexer.Type), found[4]);
     Equal(("/* if\nif */", SourceLexer.Comment), found[5]);
+    var raw = new SourceLexer(language with { LongQuotes = ["\"\"\""] }).Read("\"\"\"a \"b\"\nif\"\"\" if");
+    Equal((14, SourceLexer.Text), (raw[0].Length, raw[0].Name));
+    Equal((15, SourceLexer.Keyword), (raw[1].Start, raw[1].Name));
 }
 
 static void DiskChanges()
@@ -164,6 +528,111 @@ static void DiskChanges()
         Equal("mine", File.ReadAllText(file));
     }
     finally { File.Delete(file); }
+}
+
+static void CopiedPieces()
+{
+    Equal("if (a)\n{\n    b();\n}", Copied("|    if (a)\n    {\n        b();\n    }|"));
+    Equal("if (a)\n{\n    b();\n}", Copied("    |if (a)\n    {\n        b();\n    }|"));
+    Equal("(a,\n    b)", Copied("    call|(a,\n        b)|;"));
+    Equal("a;\n\nb;\n", Copied("|\ta;\n\n\tb;\n|"));
+    Equal("\n\n  b;", Copied("  a;|\n\n    b;|"));
+    // Tabs and spaces are not taken for each other.
+    Equal("\ta;\n    b;", Copied("|\ta;\n    b;|"));
+    Equal("    a;\n  b;\nc;", Copied("|    a;\n  b;\nc;|"));
+    Equal("  ", Copied("  |  |"));
+    Equal("b", Copied("    a = |b| + c;"));
+    // Without a selection it is the whole line.
+    Equal("a;\n", Copied("    a;|\n    b;"));
+    Equal("    a;\n", Copied("    a;|\n    b;", trims: false));
+    Equal("        b();\n    }", Copied("|        b();\n    }|", trims: false));
+    Equal("    b();\n}", Copied("|        b();\n    }|"));
+
+    // Several carets are a line each, as they are.
+    var each = At("|a = 1;\n|b = 2;");
+    each.Buffer.SetCarets(new CaretRange(0, 1), [new CaretRange(7, 8)]);
+    Equal("a\nb", CopiedText.Join(each.Buffer, CopiedText.Pieces(each.Buffer, trims: true)));
+
+    string Copied(string marked, bool trims = true)
+    {
+        var parts = marked.Split('|');
+        var buffer = new EditorBuffer(string.Concat(parts));
+        buffer.Select(parts[0].Length, parts[0].Length + (parts.Length > 2 ? parts[1].Length : 0));
+        return CopiedText.Join(buffer, CopiedText.Pieces(buffer, trims));
+    }
+}
+
+static void WordsNearby()
+{
+    Equal("counter,const,count,total,contact", Nearby("total count\ncounter |co|\nconst counter 12 x 3d contact"));
+    Equal("b_2,größe", Nearby("größe b_2 ||"));
+    Equal("", Nearby("||"));
+
+    // A long text is looked at only so far around.
+    var buffer = new EditorBuffer("first " + string.Concat(Enumerable.Range(0, 200_000).Select(static number => $"word{number}\n")));
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    var words = NearbyWords.Around(buffer, 0, 0);
+    True(words[0] == "first" && words[1] == "word0" && words.Count is > 100 and < 100_000 && words.All(static word => word == "first" || word.StartsWith("word")));
+    True(watch.ElapsedMilliseconds < 200);
+
+    static string Nearby(string marked)
+    {
+        var parts = marked.Split('|');
+        return string.Join(',', NearbyWords.Around(new EditorBuffer(string.Concat(parts)), parts[0].Length, parts[0].Length + parts[1].Length));
+    }
+}
+
+static void WordsCompleted()
+{
+    var document = At("count const\nco|\nCounter");
+    foreach (var expected in (string[])["const", "count", "Counter", "co", "const", "count"])
+    {
+        True(Complete(document));
+        Equal($"count const\n{expected}|\nCounter", Marked(document));
+    }
+
+    // However often it was asked again, it is one step.
+    True(document.Buffer.Undo());
+    Equal("count const\nco|\nCounter", Marked(document));
+
+    // What was typed since begins another word.
+    document = At("alpha beta a|");
+    True(Complete(document) && document.Insert(" b", typed: true) && Complete(document));
+    Equal("alpha beta alpha beta|", Marked(document));
+
+    // Each caret completes its own word.
+    document = At("alpha beta\na| b|");
+    True(Complete(document));
+    Equal("alpha beta\nalpha| beta|", Marked(document));
+    True(Complete(document));
+    Equal("alpha beta\na| b|", Marked(document));
+
+    document = At("alpha z|");
+    True(!Complete(document));
+    document = At("alpha |");
+    True(!Complete(document));
+
+    static bool Complete(EditorDocument document) => document.Perform(EditorCommand.CompleteWord, false, new EditingRules());
+}
+
+static void SaveWhileRead()
+{
+    var path = Path.GetTempFileName();
+    try
+    {
+        var document = EditorDocument.Open(path);
+        document.Insert("new");
+        var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var closing = Task.Delay(100).ContinueWith(_ => reader.Dispose());
+        document.Save();
+        closing.Wait();
+        Equal("new", File.ReadAllText(path));
+        True(!document.IsModified);
+    }
+    finally
+    {
+        File.Delete(path);
+    }
 }
 
 static void SaveConflict()
@@ -443,7 +912,7 @@ static void SeveralCarets()
     document.Type(")", rules);
     document.Insert("1\n2\n3\n");
     Equal("var a()1\nvar b()2\nvar c()3\n", document.Text);
-    document.Perform(EditorCommand.ToggleComment, false, rules with { LineComment = "//" });
+    document.Perform(EditorCommand.ToggleComment, false, rules with { Language = CSharp() });
     Equal("// var a()1\n// var b()2\n// var c()3\n", document.Text);
     document.Perform(EditorCommand.LineStart, false, rules);
     document.Perform(EditorCommand.DeleteWordRight, false, rules);

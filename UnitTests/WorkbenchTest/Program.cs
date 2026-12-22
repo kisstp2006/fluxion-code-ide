@@ -3,10 +3,14 @@ using System.Text;
 using Fluxion.Code.Workbench.Output;
 using Fluxion.Code.Workbench.Workspace;
 using Fluxion.Code.EditorCore.Search;
+using Fluxion.Code.EditorCore.Text;
+using Fluxion.Code.RendererCore.EditorView;
+using Fluxion.Code.Workbench.Clipboard;
 using Fluxion.Code.Workbench.Commands;
 using Fluxion.Code.Workbench.Configuration;
 using Fluxion.Code.Workbench.Shell;
 using Fluxion.Platform;
+using Fluxion.RendererCore.UI;
 
 var checks = new List<(string Name, Action Run)>
 {
@@ -18,6 +22,12 @@ var checks = new List<(string Name, Action Run)>
     ("every layout, keymap and setting has its words in each language", DataIsWhole),
     ("settings keep only what was changed and survive a broken file", OwnSettings),
     ("a person's keys go over the given ones", OwnKeys),
+    ("a shortcut can be two strokes, and the last one written wins over what it hides", ShortcutsOfTwo),
+    ("what was copied is kept, the latest first and each once", CopiedBefore),
+    ("copied code has its colours for other programs", CopiedColors),
+    ("the clipboard gets the text and its colours at once", BothOnClipboard),
+    ("a macro keeps what was done, and not what was undone", RecordedMacro),
+    ("macros are kept in a file, and their keys go over the others", KeptMacros),
     ("a session comes back as it was saved", SavedSession),
     ("the branch is read from a repository above the folder", Branch),
     ("git tells what changed, and stages, commits and discards", Git),
@@ -32,6 +42,127 @@ foreach (var (name, run) in checks)
 }
 
 Console.WriteLine($"{checks.Count} workbench checks passed.");
+
+static void CopiedBefore()
+{
+    var history = new CopyHistory(mostEntries: 3, mostCharacters: 20);
+    history.Add("    one", "one");
+    history.Add("two", "two");
+    history.Add("    one", "one");
+    Equal("    one,two", string.Join(',', history.Entries));
+    // What was trimmed for others goes in as it was, for as long as it is what the clipboard has.
+    Equal("    one", history.Meant("one"));
+    Equal("two", history.Meant("two"));
+    history.Add("  a\n  b", "a\nb");
+    Equal("  a\n  b", history.Meant("a\r\nb"));
+    history.Add("three", "three");
+    Equal("three,  a\n  b,    one", string.Join(',', history.Entries));
+    history.Add(string.Empty, string.Empty);
+    Equal(3, history.Entries.Count);
+    // One that is larger than all of it is still the latest.
+    history.Add(new string('x', 50), "x");
+    Equal(1, history.Entries.Count);
+    history.Add("four", "four");
+    Equal("four", string.Join(',', history.Entries));
+}
+
+static void CopiedColors()
+{
+    Color blue = new(0, 0, 1), green = new(0, 1, 0), white = new(1, 1, 1), black = new(0, 0, 0);
+    var buffer = new EditorBuffer("  var a = \"<é>\";\n  b & c;");
+    var html = ColoredHtml.Write(buffer, [(2, 16), (19, 25)], [new ColoredRun(0, 5, blue), new ColoredRun(10, 15, green), new ColoredRun(23, 24, blue)], white, black, 13);
+    Equal("<span style=\"color:#0000FF\">var</span> a = <span style=\"color:#00FF00\">\"&lt;é&gt;\"</span>;\nb &amp; <span style=\"color:#0000FF\">c</span>;", html[(html.IndexOf('>') + 1)..^"</pre>".Length]);
+    True(html.StartsWith("<pre style=\"") && html.Contains("color:#FFFFFF;background-color:#000000"));
+
+    // The format counts in bytes.
+    var bytes = HtmlFormat.Wrap(html);
+    var told = Encoding.UTF8.GetString(bytes).Split("\r\n").TakeWhile(static line => line.Contains(':') && line[0] != '<').Select(static line => line.Split(':')).ToDictionary(static pair => pair[0], static pair => pair[1]);
+    Equal(html, Encoding.UTF8.GetString(bytes[int.Parse(told["StartFragment"])..int.Parse(told["EndFragment"])]));
+    Equal("<html>", Encoding.UTF8.GetString(bytes, int.Parse(told["StartHTML"]), 6));
+    Equal(bytes.Length, int.Parse(told["EndHTML"]));
+}
+
+static void BothOnClipboard() => OwnClipboard.Run(() =>
+{
+    const uint UnicodeText = 13;
+    new SystemClipboard(null!, window: 0).Put("á\nb", "<pre>á\nb</pre>");
+    Equal("á\r\nb", OwnClipboard.TextOf(UnicodeText, Encoding.Unicode));
+    True(OwnClipboard.TextOf(OwnClipboard.RegisterClipboardFormatW(HtmlFormat.Name), Encoding.UTF8).Contains("<!--StartFragment--><pre>á\nb</pre><!--EndFragment-->"));
+});
+
+static void RecordedMacro()
+{
+    var (buffer, recorder) = (new EditorBuffer(string.Empty), new MacroRecorder());
+    Type("ab");
+    buffer.MoveTo(0, extendSelection: false);
+    recorder.Ran("text.lineStart", buffer);
+    recorder.Ran("view.palette", buffer);
+    Type("c");
+    Equal("ab|text.lineStart|c", Said());
+
+    buffer.Undo();
+    recorder.Ran("text.undo", buffer);
+    Equal("ab|text.lineStart", Said());
+    buffer.Redo();
+    recorder.Ran("text.redo", buffer);
+    Equal("ab|text.lineStart|c", Said());
+    buffer.Undo();
+    recorder.Ran("text.undo", buffer);
+    Type("d");
+    Equal("ab|text.lineStart|d", Said());
+
+    // A completed word takes the place of what was typed of it.
+    Type("Con");
+    recorder.Replaced(before: 3, after: 1, "Console", buffer);
+    Equal("ab|text.lineStart|d|text.delete|+Console", Said());
+
+    // Another text has its own steps back.
+    var other = new EditorBuffer("x");
+    recorder.Ran("text.right", other);
+    recorder.Ran("text.undo", other);
+    Equal("ab|text.lineStart|d|text.delete|+Console|text.right", Said());
+
+    void Type(string text)
+    {
+        foreach (var letter in text)
+        {
+            buffer.Insert(letter.ToString(), typed: true);
+            recorder.Typed(letter.ToString(), buffer);
+        }
+    }
+
+    string Said() => string.Join('|', recorder.Steps.Select(static step => step.Run ?? step.Type ?? $"+{step.Insert}"));
+}
+
+static void KeptMacros()
+{
+    var folder = Directory.CreateTempSubdirectory("fluxion-code-macros-");
+    try
+    {
+        var path = Path.Combine(folder.FullName, MacroList.FileName);
+        var list = MacroList.Load(path);
+        Equal(0, list.All.Count);
+        list.With(new Macro("Wrap", "Ctrl+K 1", [new MacroStep { Run = "text.lineStart" }, new MacroStep { Type = "é(" }])).Save(path);
+        list = MacroList.Load(path);
+        Equal(("Wrap", "Ctrl+K 1", "text.lineStart", "é("), (list.All[0].Name, list.All[0].Keys, list.All[0].Steps[0].Run, list.All[0].Steps[1].Type));
+        // One of the same name takes its place.
+        Equal("Ctrl+K 2", list.With(new Macro("wrap", "Ctrl+K 2", [])).All.Single().Keys);
+
+        var data = WorkbenchData.Load();
+        True(Shortcut.TryParse("Ctrl+K 1", out var keys));
+        Equal("macro:Wrap", new Keymap(data, list.Keys).CommandFor("text", keys));
+        Equal<string?>(null, new Keymap(data).CommandFor("text", keys));
+
+        // A file that cannot be read is told of and left alone.
+        File.WriteAllText(path, "[ { ");
+        list = MacroList.Load(path);
+        True(list.Problem is not null && list.All.Count == 0);
+    }
+    finally
+    {
+        folder.Delete(recursive: true);
+    }
+}
 
 static void WindowSizes()
 {
@@ -199,6 +330,36 @@ static void OwnKeys() => WithWorkspace(root =>
     Equal("go.file", keymap.CommandFor("global", palette));
     Equal(1, keymap.Unknown.Count);
     Equal("Ctrl+Shift+P", palette.Describe(data.Locales["en"]));
+});
+
+static void ShortcutsOfTwo() => WithWorkspace(root =>
+{
+    var data = WorkbenchData.Load(userDirectory: root);
+    True(Shortcut.TryParse("Ctrl+K Ctrl+W", out var both) && both.Second is not null);
+    True(!Shortcut.TryParse("Ctrl+K Ctrl+W Ctrl+Q", out _) && !Shortcut.TryParse("Ctrl+K Nonsense", out _) && !Shortcut.TryParse(string.Empty, out _));
+    True(Shortcut.TryParse("Ctrl + P", out var spaced) && spaced.Second is null);
+    Equal("Ctrl+K Ctrl+W", both.Describe(data.Locales["en"]));
+
+    var keymap = With("""{ "text": { "Ctrl+D Ctrl+W": "go.file", "Ctrl+D X": "go.line" } }""");
+    Equal(null, keymap.CommandFor("text", Keys("Ctrl+D")));
+    True(keymap.Begins("text", Keys("Ctrl+D").First) && !keymap.Begins("global", Keys("Ctrl+D").First));
+    Equal("go.file", keymap.CommandFor("text", Keys("Ctrl+D Ctrl+W")));
+    Equal("go.line", keymap.CommandFor("text", Keys("Ctrl+D X")));
+    Equal(null, keymap.ShortcutOf("text.duplicateLines"));
+
+    keymap = With("""{ "text": { "Ctrl+K": "go.file" } }""");
+    Equal("go.file", keymap.CommandFor("text", Keys("Ctrl+K")));
+    True(!keymap.Begins("text", Keys("Ctrl+K").First));
+    keymap = With("""{ "text": { "Ctrl+K": "" } }""");
+    True(!keymap.Begins("text", Keys("Ctrl+K").First) && keymap.CommandFor("text", Keys("Ctrl+K")) is null);
+
+    Keymap With(string own)
+    {
+        File.WriteAllText(data.UserFile(Keymap.FileName)!, own);
+        return new Keymap(data);
+    }
+
+    static Shortcut Keys(string text) => Shortcut.TryParse(text, out var keys) ? keys : throw new InvalidOperationException(text);
 });
 
 static void SavedSession() => WithWorkspace(root =>

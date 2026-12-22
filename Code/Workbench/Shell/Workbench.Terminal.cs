@@ -33,10 +33,10 @@ public sealed partial class Workbench
         _commands.Add("terminal.clear", ClearTerminal, hasTerminal);
         _commands.Add("terminal.copy", () =>
         {
-            _context.ClipboardText = _editor.Terminal.SelectedText;
+            Copy(_editor.Terminal.SelectedText);
             _editor.Terminal.ClearSelection();
         }, () => _editor.Terminal.HasSelection);
-        _commands.Add("terminal.paste", () => Paste(_context.ClipboardText), hasTerminal);
+        _commands.Add("terminal.paste", () => Paste(ClipboardText()), hasTerminal);
         _commands.Add("terminal.selectAll", _editor.Terminal.SelectAll, hasTerminal);
         _commands.Add("terminal.pageUp", () => _editor.Terminal.ScrollPages(-1), hasTerminal);
         _commands.Add("terminal.pageDown", () => _editor.Terminal.ScrollPages(1), hasTerminal);

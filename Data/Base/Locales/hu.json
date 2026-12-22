@@ -3,7 +3,7 @@
   "app.title": "Fluxion Code",
   "app.windowTitle": "{0} — Fluxion Code",
 
-  "menu.file": "Fájl", "menu.edit": "Szerkesztés", "menu.view": "Nézet", "menu.go": "Ugrás", "menu.git": "Git", "menu.terminal": "Terminál", "menu.build": "Fordítás", "menu.help": "Súgó",
+  "menu.file": "Fájl", "menu.edit": "Szerkesztés", "menu.selection": "Kijelölés", "menu.lines": "Sorok", "menu.view": "Nézet", "menu.go": "Ugrás", "menu.git": "Git", "menu.terminal": "Terminál", "menu.build": "Fordítás", "menu.help": "Súgó",
   "toolbar.menu": "Menü", "toolbar.search": "Fájl keresése, vagy > a parancsokhoz", "toolbar.target": "Indítandó projekt", "toolbar.noTarget": "Nincs indítandó projekt",
 
   "file.new": "Új fájl…", "file.open": "Fájl megnyitása…", "file.openFolder": "Mappa megnyitása…", "file.save": "Mentés", "file.saveAll": "Összes mentése",
@@ -12,8 +12,13 @@
   "file.copyPath": "Útvonal másolása", "file.reveal": "Megjelenítés a Fájlkezelőben",
   "app.settings": "Beállítások", "app.exit": "Kilépés", "app.keymapFile": "Billentyűparancsok szerkesztése", "app.settingsFile": "Beállításfájl szerkesztése",
 
-  "text.undo": "Visszavonás", "text.redo": "Újra", "text.cut": "Kivágás", "text.copy": "Másolás", "text.paste": "Beillesztés", "text.selectAll": "Összes kijelölése",
+  "text.undo": "Visszavonás", "text.redo": "Újra", "text.cut": "Kivágás", "text.copy": "Másolás", "text.paste": "Beillesztés", "text.pasteHistory": "Beillesztés az előzményekből…", "text.selectAll": "Összes kijelölése",
   "text.selectNextOccurrence": "Következő előfordulás kijelölése", "text.selectAllOccurrences": "Minden előfordulás kijelölése", "text.caretAbove": "Kurzor hozzáadása felül", "text.caretBelow": "Kurzor hozzáadása alul",
+  "text.growSelection": "Kijelölés növelése", "text.shrinkSelection": "Kijelölés szűkítése", "text.blockStart": "Ugrás a blokk elejére", "text.blockEnd": "Ugrás a blokk végére",
+  "text.lineAbove": "Új sor fölé", "text.lineBelow": "Új sor alá", "text.joinLines": "Sorok összevonása", "text.swapWords": "Szavak cseréje", "text.deleteSpaces": "Szóközök törlése a kurzornál",
+  "text.upperCase": "Nagybetűs", "text.lowerCase": "Kisbetűs", "text.camelCase": "Név így: camelCase", "text.pascalCase": "Név így: PascalCase", "text.snakeCase": "Név így: snake_case",
+  "code.indentation": "A fájl behúzása…", "quick.indentation": "Válaszd ki a fájl behúzását", "quick.indentationOfFile": "Ahogy a fájl vagy az .editorconfig mondja",
+  "text.completeWord": "Szó kiegészítése a fájlból", "macro.record": "Makró felvétele", "macro.play": "Makró lejátszása", "macro.pick": "Mentett makró lejátszása…", "macro.save": "Makró mentése…", "macro.file": "Mentett makrók szerkesztése",
   "code.fold": "Összecsukás", "code.unfold": "Kibontás", "code.foldAll": "Összes összecsukása", "code.unfoldAll": "Összes kibontása", "changes.undo": "Utolsó többfájlos változás visszavonása",
   "compare.commit": "Összevetés az utolsó committal", "compare.saved": "Összevetés a mentett fájllal", "compare.file": "Összevetés fájllal…", "compare.close": "Összevetés befejezése", "compare.committed": "Utolsó commit", "compare.onDisk": "Lemezen",
   "text.toggleComment": "Sor megjegyzésbe / vissza", "text.duplicateLines": "Sor kettőzése", "text.moveLinesUp": "Sor mozgatása fel",
@@ -73,6 +78,8 @@
 
   "quick.files": "Írj be egy fájlnevet; >: parancs, :: sor, @: szimbólum", "quick.commands": "Írj be egy parancsot", "quick.none": "Nincs találat",
   "quick.lineHint": "Ugrás a(z) {0}. sorra", "quick.lineRange": "Írj be egy sorszámot 1 és {0} között", "quick.symbols": "Írj be egy szimbólumnevet",
+  "quick.copied": "Válaszd ki az itt korábban másoltakból, mit illesszen be", "quick.copiedLines": "{0} sor",
+  "quick.macros": "Válaszd ki a lejátszandó makrót",
   "quick.themes": "Válassz színtémát", "quick.locales": "Válassz nyelvet", "quick.startup": "Válassz indítandó projektet",
   "quick.configurations": "Válassz konfigurációt", "quick.frameworks": "Válassz célkeretrendszert", "quick.truncated": "Nagy a munkaterület: nem minden fájl szerepel a listában",
 
@@ -89,17 +96,19 @@
   "dialog.newFile": "Új fájl", "dialog.newFolder": "Új mappa", "dialog.renameTitle": "Átnevezés: {0}", "dialog.nameHint": "Itt: {0}", "dialog.renameHint": "Mindenhol, ahol ebben a munkaterületben használják.", "dialog.sameName": "Már most is ez a neve",
   "dialog.saveAsTitle": "{0} mentése másként", "dialog.pathHint": "A fájl teljes elérési útja", "dialog.noFolder": "Nincs ilyen mappa", "dialog.replace": "Csere",
   "dialog.replaceTitle": "Lecseréled: {0}?", "dialog.replaceHint": "Már van itt ilyen nevű fájl. A tartalma elveszik.", "note.isOpen": "{0} meg van nyitva. Zárd be, mielőtt felülírod.", "status.carets": "{0} kurzor",
-  "dialog.badName": "Ez a név nem használható", "dialog.taken": "Ilyen nevű elem már van itt",
+  "dialog.badName": "Ez a név nem használható", "dialog.macroTitle": "Makró mentése", "dialog.macroHint": "A neve a parancspalettán", "dialog.next": "Tovább", "dialog.keysTitle": "{0} billentyűi", "dialog.keysHint": "Például Ctrl+K 1 vagy Ctrl+Alt+M. Üresen is maradhat.",
+  "dialog.badKeys": "Makrónak nem lehet ilyen billentyűje", "dialog.keysTaken": "Ezek a billentyűk már mást csinálnak", "dialog.taken": "Ilyen nevű elem már van itt",
   "dialog.openFile": "Fájl megnyitása", "dialog.openFolder": "Mappa megnyitása", "dialog.sourceFiles": "C#-munkaterület és forrás", "dialog.allFiles": "Minden fájl",
 
-  "status.position": "{0}. sor, {1}. oszlop", "status.selected": "{0}. sor, {1}. oszlop ({2} kijelölve)", "status.spaces": "Szóközök: {0}", "status.problems": "{0} hiba, {1} figyelmeztetés",
+  "status.position": "{0}. sor, {1}. oszlop", "status.selected": "{0}. sor, {1}. oszlop ({2} kijelölve)", "status.spaces": "Szóközök: {0}", "status.tabs": "Tabulátorok: {0}", "status.recording": "Makró felvétele folyik", "status.waitingKey": "{0}, és még egy billentyű…", "status.problems": "{0} hiba, {1} figyelmeztetés",
   "status.references": "Hivatkozások keresése…", "status.renaming": "Átnevezés…", "status.formatting": "Formázás…", "status.fixes": "Javítások keresése…", "status.changing": "Fájlok módosítása…",
   "status.sdk": ".NET SDK {0}", "status.opening": "Megnyitás…", "status.saving": "Mentés…", "status.loading": "C#-munkaterület betöltése…", "status.refreshing": "C#-projektek újraolvasása…", "status.plainText": "Egyszerű szöveg",
 
   "note.opened": "Megnyitva: {0}", "note.closed": "Bezárva: {0}", "note.saved": "Mentve: {0}", "note.workspace": "Munkaterület: {0}", "note.openFailed": "Nem nyitható meg: {0}: {1}",
   "note.saveFailed": "Nem menthető: {0}: {1}", "note.reloaded": "Újratöltve: {0}", "note.failed": "Nem sikerült: {0}",
   "note.evaluated": "{0} C#-projekt", "note.noProjects": "Nem található C#-projekt", "note.languageFailed": "A C#-munkaterület nem tölthető be: {0}",
-  "note.timeout": "túl sokáig tartott", "note.noLanguage": "Ehhez nyiss meg egy C#-projektet vagy solutiont", "note.noResult": "A kurzornál nincs találat",
+  "note.timeout": "túl sokáig tartott", "note.noLanguage": "Ehhez nyiss meg egy C#-projektet vagy solutiont", "note.noResult": "A kurzornál nincs találat", "note.noShortcut": "{0}: nincs hozzá parancs", "note.macroEmpty": "Nem került semmi a felvételre", "note.macroRecorded": "A makró felvéve. Lejátszás: {0}.", "note.macroSaved": "{0} elmentve, a parancspalettán is ott van",
+  "note.macroUnknown": "Makróban nem lehet ez a parancs: {0}",
   "note.noFixes": "Itt nincs mit javítani vagy átalakítani", "note.startup": "Indítandó projekt: {0}", "note.settingsBroken": "A(z) {0} nem olvasható, ezért érintetlen maradt: {1}", "note.copied": "Útvonal a vágólapon",
   "note.keymapUnknown": "Billentyűparancsok: ismeretlen: '{0}'",
 
@@ -116,7 +125,12 @@
   "settings.appearance.motion": "Animációk", "settings.appearance.motion.about": "Áttűnések, amikor valami megnyílik vagy változik.",
   "settings.appearance.breadcrumbs": "Útvonal a szerkesztő felett", "settings.appearance.breadcrumbs.about": "Mutatja, hol van a megnyitott fájl.",
   "settings.editor.fontSize": "Szerkesztő betűmérete", "settings.editor.fontSize.about": "Csak a kód mérete változik.",
-  "settings.editor.tabSize": "Behúzás szélessége", "settings.editor.tabSize.about": "Hány szóköz egy behúzási lépés.",
+  "settings.editor.tabSize": "Behúzás szélessége", "settings.editor.tabSize.about": "Hány szóköz egy lépés azokban a fájlokban, amelyekből ez nem derül ki.",
+  "settings.editor.useTabs": "Behúzás tabulátorral", "settings.editor.useTabs.about": "Azokban a fájlokban, amelyekből nem derül ki, mivel vannak behúzva.",
+  "settings.editor.fileIndentation": "A fájl behúzása", "settings.editor.fileIndentation.about": "Az .editorconfig vagy a meglévő sorok szerint.",
+  "settings.editing.trimCopied": "Másolás behúzás nélkül", "settings.editing.trimCopied.about": "Más programokba a sorok a bal szélre húzva kerülnek; itt úgy, ahogy voltak.",
+  "settings.editing.copyColors": "Másolás színekkel", "settings.editing.copyColors.about": "A Word, az Outlook és hasonló programok úgy mutatják a másolt kódot, ahogy itt látszik.",
+  "settings.editing.stopInNames": "Megállás a neveken belül", "settings.editing.stopInNames.about": "A Ctrl és egy nyíl a camelCase név következő részéhez visz.",
   "settings.editor.lineNumbers": "Sorszámok", "settings.editor.lineNumbers.about": "Szám minden sor mellett.",
   "settings.editor.indentGuides": "Behúzási vonalak", "settings.editor.indentGuides.about": "Vékony vonalak, amelyek a sor mélységét mutatják.",
   "settings.editor.currentLine": "Aktuális sor kiemelése", "settings.editor.currentLine.about": "Megjelöli a kurzor sorát.",
@@ -124,6 +138,7 @@
   "settings.editing.keepIndentation": "Automatikus behúzás", "settings.editing.keepIndentation.about": "Az új sor olyan mélyen kezdődik, mint a felette lévő.",
   "settings.editing.closePairs": "Zárójelek és idézőjelek lezárása", "settings.editing.closePairs.about": "A pár első tagja után beírja a másodikat.",
   "settings.editing.completeWhileTyping": "Javaslatok gépelés közben", "settings.editing.completeWhileTyping.about": "A C#-kiegészítések maguktól megnyílnak.",
+  "settings.editing.completeWords": "Szavak a fájlból gépelés közben", "settings.editing.completeWords.about": "A C#-on kívüli nyelvekben, a harmadik betűtől.",
   "settings.editing.parameterHints": "Paraméterek gépelés közben", "settings.editing.parameterHints.about": "A hívás paramétereit mutatja, amíg az argumentumai íródnak.", "code.overload": "{0} / {1}",
   "settings.files.restoreSession": "Legutóbbi munkamenet megnyitása", "settings.files.restoreSession.about": "A legutóbbi mappával és fájlokkal indul.",
   "settings.files.watch": "Lemezen történt változások követése", "settings.files.watch.about": "Újratölti a más program által módosított fájlokat.",
@@ -132,6 +147,6 @@
   "settings.build.showOutput": "Kimenet megnyitása fordításkor", "settings.build.showOutput.about": "Megnyitja a Kimenet panelt.",
 
   "key.Ctrl": "Ctrl", "key.Shift": "Shift", "key.Alt": "Alt", "key.Equal": "+", "key.Minus": "-", "key.Comma": ",", "key.Period": ".", "key.Slash": "/", "key.GraveAccent": "`",
-  "key.RightBracket": "]", "key.LeftBracket": "[", "key.Space": "Szóköz", "key.Escape": "Esc", "key.Delete": "Del", "key.PageUp": "PgUp", "key.PageDown": "PgDn",
+  "key.Backslash": "\\", "key.RightBracket": "]", "key.LeftBracket": "[", "key.Space": "Szóköz", "key.Escape": "Esc", "key.Delete": "Del", "key.PageUp": "PgUp", "key.PageDown": "PgDn",
   "key.Left": "←", "key.Right": "→", "key.Up": "↑", "key.Down": "↓"
 }

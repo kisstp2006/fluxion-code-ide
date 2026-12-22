@@ -17,6 +17,7 @@ public sealed partial class Workbench
     {
         AddFileCommands();
         AddTextCommands();
+        AddMacroCommands();
         AddFindCommands();
         AddViewCommands();
         AddGoCommands();
@@ -78,7 +79,7 @@ public sealed partial class Workbench
 
     private void CopyTargetPath()
     {
-        _context.ClipboardText = TargetPath!;
+        Copy(TargetPath!);
         Notify(Tones.Good, "note.copied");
     }
 
@@ -101,13 +102,8 @@ public sealed partial class Workbench
             if (command is <= EditorCommand.TextEnd) _commands.Add(id + SelectSuffix, () => Perform(command, extend: true), () => IsEditorShown);
         }
 
-        _commands.Add("text.copy", () => CopyText(cut: false), () => IsEditorShown);
-        _commands.Add("text.cut", () => CopyText(cut: true), () => CanEdit);
-        _commands.Add("text.paste", () =>
-        {
-            _editor.Code.Insert(_context.ClipboardText);
-            TextEdited();
-        }, () => CanEdit);
+        AddClipboardCommands();
+        _commands.Add("code.indentation", PickIndentation, () => CanEdit);
         _commands.Add("text.escape", () =>
         {
             if (HasLanguagePopup) ClearLanguagePopup();
@@ -132,25 +128,6 @@ public sealed partial class Workbench
 
         _editor.WakeCaret();
         _redrawRequested = true;
-    }
-
-    /// <summary>Copies the selection, or the whole line without one.</summary>
-    private void CopyText(bool cut)
-    {
-        var buffer = _editor.Document.Buffer;
-        if (buffer.HasSelection || buffer.HasSeveralCarets && buffer.SelectedText.Length > 0)
-        {
-            _context.ClipboardText = buffer.SelectedText;
-            if (cut) _editor.Code.Insert(string.Empty);
-        }
-        else
-        {
-            var line = buffer.LineAt(buffer.Caret);
-            _context.ClipboardText = buffer.TextIn(buffer.LineStart(line), buffer.LineEnd(line) - buffer.LineStart(line)) + "\n";
-            if (cut) _editor.Code.Perform(EditorCommand.DeleteLines);
-        }
-
-        TextEdited();
     }
 
     private void AddFindCommands()
@@ -201,7 +178,7 @@ public sealed partial class Workbench
         _commands.Add("go.definition", () => RequestLanguage(LanguageOperation.Definition), hasLanguage);
         _commands.Add("code.inspect", () => RequestLanguage(LanguageOperation.Inspect), hasLanguage);
         _commands.Add("code.signature", () => RequestCall(quietly: false), hasLanguage);
-        _commands.Add("code.complete", () => RequestCompletions(quietly: false), hasLanguage);
+        _commands.Add("code.complete", () => RequestCompletions(quietly: false), () => CanEdit);
         _commands.Add("code.references", FindReferences, hasLanguage);
         _commands.Add("code.rename", RenameSymbol, () => CanRefactor);
         _commands.Add("code.format", FormatCode, () => CanRefactor);
@@ -285,14 +262,14 @@ public sealed partial class Workbench
         void Take(int kind)
         {
             var taken = _editor.Interface.TextAction(new EditAction { Kind = (byte)kind });
-            if (taken.Len > 0) _context.ClipboardText = taken.ToString();
+            if (taken.Len > 0) Copy(taken.ToString());
         }
     }
 
     private unsafe void PasteIntoField()
     {
         // A field is one line, and what is pasted into it becomes one.
-        var text = Encoding.UTF8.GetBytes(_context.ClipboardText.ReplaceLineEndings(" "));
+        var text = Encoding.UTF8.GetBytes(ClipboardText().ReplaceLineEndings(" "));
         fixed (byte* bytes = text) _editor.Interface.TextAction(new EditAction { Kind = EditKind.Paste, Text = new Str(bytes, (nuint)text.Length) });
     }
 }

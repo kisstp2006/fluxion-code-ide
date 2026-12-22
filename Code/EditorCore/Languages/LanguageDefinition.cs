@@ -17,9 +17,13 @@ public sealed record LanguageDefinition
     public string? LineComment { get; set; }
     public string? BlockCommentStart { get; set; }
     public string? BlockCommentEnd { get; set; }
+    /// <summary>What a statement ends with. Without one a line is one.</summary>
+    public string? StatementEnd { get; set; }
     public string Quotes { get; set; } = string.Empty;
     /// <summary>Quotes that go on past the line's end.</summary>
     public string MultilineQuotes { get; set; } = string.Empty;
+    /// <summary>Marks of several quotes, between which a text is as it stands.</summary>
+    public string[] LongQuotes { get; set; } = [];
     public string[] Keywords { get; set; } = [];
     public string[] Types { get; set; } = [];
     /// <summary>A quoted word before a colon is a name, as in JSON.</summary>

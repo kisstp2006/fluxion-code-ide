@@ -28,7 +28,17 @@ public sealed class CommandTable
     public void Add(string id, Action run, Func<bool>? isEnabled = null, Func<bool>? isOn = null) =>
         _commands.Add(id, new Command(id, run, isEnabled, isOn));
 
+    public void Remove(string id) => _commands.Remove(id);
+
+    /// <summary>Told of each command after it ran.</summary>
+    public event Action<string>? Ran;
+
     public Command? Find(string id) => _commands.GetValueOrDefault(id);
 
-    public bool TryRun(string id) => Find(id)?.TryRun() ?? false;
+    public bool TryRun(string id)
+    {
+        if (Find(id) is not { } command || !command.TryRun()) return false;
+        Ran?.Invoke(id);
+        return true;
+    }
 }

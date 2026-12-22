@@ -2,6 +2,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Fluxion.Code.EditorCore.Languages;
+using Fluxion.Code.Workbench.Commands;
 
 namespace Fluxion.Code.Workbench.Configuration;
 
@@ -55,6 +56,8 @@ public sealed record LayoutMetrics
     public float WindowScreenShare { get; init; }
     public float WideToolbar { get; init; }
     public float NarrowToolbar { get; init; }
+    /// <summary>How wide a window has room for the menus and the search box side by side.</summary>
+    public float MenuBarToolbar { get; init; }
 }
 
 public sealed record MenuLayout(string Id, string[] Items);
@@ -185,6 +188,7 @@ public sealed class WorkbenchData
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(Dictionary<string, Dictionary<string, string>>))]
 [JsonSerializable(typeof(Dictionary<string, JsonElement>))]
+[JsonSerializable(typeof(Macro[]))]
 [JsonSerializable(typeof(Session))]
 [JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(double))]

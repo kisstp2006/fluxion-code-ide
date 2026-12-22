@@ -207,6 +207,23 @@ public sealed class EditorBuffer
         return made;
     }
 
+    /// <summary>Makes all edits of an action one step to undo, which brings back the carets there were.</summary>
+    public bool Together(Func<bool> action)
+    {
+        var carets = (MainCaret, _others.ToArray());
+        var last = _lastState;
+        BreakTypingGroup();
+        var done = action();
+        BreakTypingGroup();
+        var first = _undo.Count;
+        while (first > 0 && _undo[first - 1].State > last) first--;
+        if (first == _undo.Count) return done;
+        foreach (var edit in _undo.Skip(first + 1)) edit.JoinsPrevious = true;
+        _undo[first].CaretsBefore = carets;
+        _undo[^1].CaretsAfter = (MainCaret, _others.ToArray());
+        return done;
+    }
+
     public void Select(int anchor, int caret)
     {
         _others.Clear();
@@ -253,10 +270,10 @@ public sealed class EditorBuffer
         return Replace(_caret, NextTextElement(_caret) - _caret, string.Empty, false);
     }
 
-    public bool DeleteWord(bool forward)
+    public bool DeleteWord(bool forward, bool stopsInNames = false)
     {
         if (HasSelection) return Insert(string.Empty);
-        var to = WordBoundary(_caret, forward);
+        var to = WordBoundary(_caret, forward, stopsInNames);
         return to != _caret && Replace(Math.Min(to, _caret), Math.Abs(to - _caret), string.Empty, false);
     }
 
@@ -291,14 +308,16 @@ public sealed class EditorBuffer
     }
 
     /// <summary>The far side of the word, or the run of marks, next to an offset.</summary>
-    public int WordBoundary(int offset, bool forward)
+    /// <param name="stopsInNames">Whether a part of a name is a word of its own.</param>
+    public int WordBoundary(int offset, bool forward, bool stopsInNames = false)
     {
         var at = Math.Clamp(offset, 0, Length);
+        var from = at;
         if (forward)
         {
             if (at < Length && GetCharAt(at) == '\n') return at + 1;
             var kind = at < Length ? KindOf(GetCharAt(at)) : CharacterKind.Space;
-            while (at < Length && KindOf(GetCharAt(at)) == kind && GetCharAt(at) != '\n') at++;
+            while (at < Length && KindOf(GetCharAt(at)) == kind && GetCharAt(at) != '\n' && !(stopsInNames && at > from && IsPart(at))) at++;
             while (at < Length && KindOf(GetCharAt(at)) == CharacterKind.Space && GetCharAt(at) != '\n') at++;
         }
         else
@@ -306,10 +325,13 @@ public sealed class EditorBuffer
             if (at > 0 && GetCharAt(at - 1) == '\n') return at - 1;
             while (at > 0 && KindOf(GetCharAt(at - 1)) == CharacterKind.Space && GetCharAt(at - 1) != '\n') at--;
             var kind = at > 0 ? KindOf(GetCharAt(at - 1)) : CharacterKind.Space;
-            while (at > 0 && KindOf(GetCharAt(at - 1)) == kind && GetCharAt(at - 1) != '\n') at--;
+            var end = at;
+            while (at > 0 && KindOf(GetCharAt(at - 1)) == kind && GetCharAt(at - 1) != '\n' && !(stopsInNames && at < end && IsPart(at))) at--;
         }
 
         return ClampTextElementBoundary(at);
+
+        bool IsPart(int start) => start > 0 && NameParts.Starts(GetCharAt(start - 1), GetCharAt(start), start + 1 < Length ? GetCharAt(start + 1) : '\0');
     }
 
     public (int Start, int End) WordAt(int offset)
@@ -646,7 +668,7 @@ public sealed class EditorBuffer
         BreakTypingGroup();
     }
 
-    private void BreakTypingGroup() => _lastTypingAt = DateTimeOffset.MinValue;
+    private void BreakTypingGroup() => (_lastTypingAt, _typedAtEach) = (DateTimeOffset.MinValue, default);
 
     private void ClearRedo()
     {
@@ -661,7 +683,7 @@ public sealed class EditorBuffer
         IsIdentifierPart(character) || char.IsSurrogate(character) || char.GetUnicodeCategory(character) is UnicodeCategory.NonSpacingMark ? CharacterKind.Word :
         CharacterKind.Mark;
 
-    private static bool IsIdentifierPart(char character) => char.IsLetterOrDigit(character) || character == '_';
+    private static bool IsIdentifierPart(char character) => NameParts.IsNameLetter(character);
 
     private static int CommonPrefixLength(string left, string right)
     {

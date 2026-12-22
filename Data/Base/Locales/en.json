@@ -3,7 +3,7 @@
   "app.title": "Fluxion Code",
   "app.windowTitle": "{0} — Fluxion Code",
 
-  "menu.file": "File", "menu.edit": "Edit", "menu.view": "View", "menu.go": "Go", "menu.git": "Git", "menu.terminal": "Terminal", "menu.build": "Build", "menu.help": "Help",
+  "menu.file": "File", "menu.edit": "Edit", "menu.selection": "Selection", "menu.lines": "Lines", "menu.view": "View", "menu.go": "Go", "menu.git": "Git", "menu.terminal": "Terminal", "menu.build": "Build", "menu.help": "Help",
   "toolbar.menu": "Menu", "toolbar.search": "Search files, or type > for commands", "toolbar.target": "Startup project", "toolbar.noTarget": "No startup project",
 
   "file.new": "New file…", "file.open": "Open file…", "file.openFolder": "Open folder…", "file.save": "Save", "file.saveAll": "Save all",
@@ -12,8 +12,13 @@
   "file.copyPath": "Copy path", "file.reveal": "Show in File Explorer",
   "app.settings": "Settings", "app.exit": "Exit", "app.keymapFile": "Edit keyboard shortcuts", "app.settingsFile": "Edit settings file",
 
-  "text.undo": "Undo", "text.redo": "Redo", "text.cut": "Cut", "text.copy": "Copy", "text.paste": "Paste", "text.selectAll": "Select all",
+  "text.undo": "Undo", "text.redo": "Redo", "text.cut": "Cut", "text.copy": "Copy", "text.paste": "Paste", "text.pasteHistory": "Paste from history…", "text.selectAll": "Select all",
   "text.selectNextOccurrence": "Select next occurrence", "text.selectAllOccurrences": "Select all occurrences", "text.caretAbove": "Add caret above", "text.caretBelow": "Add caret below",
+  "text.growSelection": "Grow selection", "text.shrinkSelection": "Shrink selection", "text.blockStart": "Go to start of block", "text.blockEnd": "Go to end of block",
+  "text.lineAbove": "New line above", "text.lineBelow": "New line below", "text.joinLines": "Join lines", "text.swapWords": "Swap words", "text.deleteSpaces": "Delete spaces around caret",
+  "text.upperCase": "Upper case", "text.lowerCase": "Lower case", "text.camelCase": "Name in camelCase", "text.pascalCase": "Name in PascalCase", "text.snakeCase": "Name in snake_case",
+  "code.indentation": "Indentation of this file…", "quick.indentation": "Pick the indentation of this file", "quick.indentationOfFile": "As the file or its .editorconfig says",
+  "text.completeWord": "Complete word from this file", "macro.record": "Record macro", "macro.play": "Play macro", "macro.pick": "Play a saved macro…", "macro.save": "Save macro…", "macro.file": "Edit the saved macros",
   "code.fold": "Fold", "code.unfold": "Unfold", "code.foldAll": "Fold all", "code.unfoldAll": "Unfold all", "changes.undo": "Undo last change of several files",
   "compare.commit": "Compare with last commit", "compare.saved": "Compare with saved file", "compare.file": "Compare with file…", "compare.close": "End comparison", "compare.committed": "Last commit", "compare.onDisk": "On disk",
   "text.toggleComment": "Toggle line comment", "text.duplicateLines": "Duplicate line", "text.moveLinesUp": "Move line up",
@@ -73,6 +78,8 @@
 
   "quick.files": "Type a file name, > for commands, : for a line, @ for a symbol", "quick.commands": "Type a command", "quick.none": "No matches",
   "quick.lineHint": "Go to line {0}", "quick.lineRange": "Type a line number from 1 to {0}", "quick.symbols": "Type a symbol name",
+  "quick.copied": "Pick what to paste of what was copied here", "quick.copiedLines": "{0} lines",
+  "quick.macros": "Pick the macro to play",
   "quick.themes": "Select a color theme", "quick.locales": "Select a language", "quick.startup": "Select a startup project",
   "quick.configurations": "Select a configuration", "quick.frameworks": "Select a target framework", "quick.truncated": "This workspace is large: not every file is listed",
 
@@ -89,17 +96,19 @@
   "dialog.newFile": "New file", "dialog.newFolder": "New folder", "dialog.renameTitle": "Rename {0}", "dialog.nameHint": "In {0}", "dialog.renameHint": "Everywhere it is used in this workspace.", "dialog.sameName": "This is its name already",
   "dialog.saveAsTitle": "Save {0} as", "dialog.pathHint": "The whole path of the file", "dialog.noFolder": "There is no such folder", "dialog.replace": "Replace",
   "dialog.replaceTitle": "Replace {0}?", "dialog.replaceHint": "A file with this name is already here. Its contents are lost.", "note.isOpen": "{0} is open. Close it before saving over it.", "status.carets": "{0} carets",
-  "dialog.badName": "This name cannot be used", "dialog.taken": "Something with this name is already here",
+  "dialog.badName": "This name cannot be used", "dialog.macroTitle": "Save the macro", "dialog.macroHint": "Its name in the command palette", "dialog.next": "Next", "dialog.keysTitle": "Keys for {0}", "dialog.keysHint": "Such as Ctrl+K 1 or Ctrl+Alt+M. It can do without.",
+  "dialog.badKeys": "These are no keys a macro can have", "dialog.keysTaken": "These keys do something else already", "dialog.taken": "Something with this name is already here",
   "dialog.openFile": "Open file", "dialog.openFolder": "Open folder", "dialog.sourceFiles": "C# workspace and source", "dialog.allFiles": "All files",
 
-  "status.position": "Ln {0}, Col {1}", "status.selected": "Ln {0}, Col {1} ({2} selected)", "status.spaces": "Spaces: {0}", "status.problems": "{0} errors, {1} warnings",
+  "status.position": "Ln {0}, Col {1}", "status.selected": "Ln {0}, Col {1} ({2} selected)", "status.spaces": "Spaces: {0}", "status.tabs": "Tabs: {0}", "status.recording": "Recording a macro", "status.waitingKey": "{0}, and one more key…", "status.problems": "{0} errors, {1} warnings",
   "status.references": "Finding references…", "status.renaming": "Renaming…", "status.formatting": "Formatting…", "status.fixes": "Looking for fixes…", "status.changing": "Changing files…",
   "status.sdk": ".NET SDK {0}", "status.opening": "Opening…", "status.saving": "Saving…", "status.loading": "Loading C# workspace…", "status.refreshing": "Looking at the C# projects again…", "status.plainText": "Plain text",
 
   "note.opened": "Opened {0}", "note.closed": "Closed {0}", "note.saved": "Saved {0}", "note.workspace": "Workspace: {0}", "note.openFailed": "Could not open {0}: {1}",
   "note.saveFailed": "Could not save {0}: {1}", "note.reloaded": "Reloaded {0}", "note.failed": "That did not work: {0}",
   "note.evaluated": "{0} C# projects", "note.noProjects": "No C# projects were found", "note.languageFailed": "The C# workspace could not load: {0}",
-  "note.timeout": "it took too long", "note.noLanguage": "Open a C# project or solution to use this", "note.noResult": "Nothing was found at the caret",
+  "note.timeout": "it took too long", "note.noLanguage": "Open a C# project or solution to use this", "note.noResult": "Nothing was found at the caret", "note.noShortcut": "{0} does nothing", "note.macroEmpty": "Nothing was recorded", "note.macroRecorded": "The macro is recorded. {0} plays it.", "note.macroSaved": "{0} is saved, and in the command palette",
+  "note.macroUnknown": "A macro cannot have the command {0}",
   "note.noFixes": "There is nothing to fix or change here", "note.startup": "Startup project: {0}", "note.settingsBroken": "{0} could not be read and was left alone: {1}", "note.copied": "Path copied",
   "note.keymapUnknown": "Keyboard shortcuts: '{0}' is not known",
 
@@ -116,7 +125,12 @@
   "settings.appearance.motion": "Animations", "settings.appearance.motion.about": "Fades and slides when something opens or changes.",
   "settings.appearance.breadcrumbs": "Path above the editor", "settings.appearance.breadcrumbs.about": "Shows where the open file is.",
   "settings.editor.fontSize": "Editor font size", "settings.editor.fontSize.about": "Only the code changes size.",
-  "settings.editor.tabSize": "Indentation width", "settings.editor.tabSize.about": "How many spaces one step of indentation has.",
+  "settings.editor.tabSize": "Indentation width", "settings.editor.tabSize.about": "How many spaces one step has in files that do not tell.",
+  "settings.editor.useTabs": "Indent with tabs", "settings.editor.useTabs.about": "In files that do not tell what they are indented with.",
+  "settings.editor.fileIndentation": "Indentation of the file", "settings.editor.fileIndentation.about": "Goes by .editorconfig, or by the lines there are.",
+  "settings.editing.trimCopied": "Copy without the indentation", "settings.editing.trimCopied.about": "Other programs get the lines as far left as they go; here they are pasted as they were.",
+  "settings.editing.copyColors": "Copy with the colors", "settings.editing.copyColors.about": "Programs such as Word and Outlook show copied code as it is here.",
+  "settings.editing.stopInNames": "Stop inside names", "settings.editing.stopInNames.about": "Ctrl and an arrow go to the next part of a camelCase name.",
   "settings.editor.lineNumbers": "Line numbers", "settings.editor.lineNumbers.about": "Shows a number beside each line.",
   "settings.editor.indentGuides": "Indentation guides", "settings.editor.indentGuides.about": "Thin lines that show how deep a line is.",
   "settings.editor.currentLine": "Highlight the current line", "settings.editor.currentLine.about": "Marks the line the caret is in.",
@@ -124,6 +138,7 @@
   "settings.editing.keepIndentation": "Automatic indentation", "settings.editing.keepIndentation.about": "A new line starts as deep as the one above it.",
   "settings.editing.closePairs": "Close brackets and quotes", "settings.editing.closePairs.about": "Typing the first of a pair adds the second.",
   "settings.editing.completeWhileTyping": "Suggestions while typing", "settings.editing.completeWhileTyping.about": "Opens C# completions without a shortcut.",
+  "settings.editing.completeWords": "Words from the file while typing", "settings.editing.completeWords.about": "In languages other than C#, from the third letter on.",
   "settings.editing.parameterHints": "Parameters while typing", "settings.editing.parameterHints.about": "Shows a call's parameters while its arguments are written.", "code.overload": "{0} of {1}",
   "settings.files.restoreSession": "Reopen the last session", "settings.files.restoreSession.about": "Starts with the folder and files you had open.",
   "settings.files.watch": "Follow changes on disk", "settings.files.watch.about": "Reloads files that another program changed.",
@@ -132,6 +147,6 @@
   "settings.build.showOutput": "Show output when a build starts", "settings.build.showOutput.about": "Opens the Output panel.",
 
   "key.Ctrl": "Ctrl", "key.Shift": "Shift", "key.Alt": "Alt", "key.Equal": "+", "key.Minus": "-", "key.Comma": ",", "key.Period": ".", "key.Slash": "/", "key.GraveAccent": "`",
-  "key.RightBracket": "]", "key.LeftBracket": "[", "key.Space": "Space", "key.Escape": "Esc", "key.Delete": "Del", "key.PageUp": "PgUp", "key.PageDown": "PgDn",
+  "key.Backslash": "\\", "key.RightBracket": "]", "key.LeftBracket": "[", "key.Space": "Space", "key.Escape": "Esc", "key.Delete": "Del", "key.PageUp": "PgUp", "key.PageDown": "PgDn",
   "key.Left": "←", "key.Right": "→", "key.Up": "↑", "key.Down": "↓"
 }

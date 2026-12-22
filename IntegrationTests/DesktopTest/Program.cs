@@ -4,6 +4,7 @@ using System.Text;
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.RendererCore.EditorView;
 using Fluxion.Code.EditorCore.Languages;
+using Fluxion.Code.Workbench.Clipboard;
 using Fluxion.Code.Workbench.Configuration;
 using Fluxion.Code.Workbench.Shell;
 using Fluxion.Core.Graphics;
@@ -355,6 +356,159 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.Key(Key.Z, Mods.Control, virtualKey: Key.Y);
         desktop.Check(desktop.Text == "x", "The key with Y on it did not redo.");
     }),
+    ("a shortcut of two strokes waits for the second, and types neither", desktop =>
+    {
+        const string Prose = "hello";
+        desktop.Key(Key.A, Mods.Control);
+        desktop.Insert(Prose);
+        desktop.Key(Key.K, Mods.Control);
+        desktop.Draw();
+        desktop.Check(desktop.HasBox("status:shortcut"), "The status bar does not show the waiting key.");
+        desktop.Key(Key.LeftControl, Mods.Control);
+        desktop.Key(Key.P);
+        desktop.Type('p');
+        desktop.Draw();
+        desktop.Check(desktop.Text == "Hello", $"The second stroke did not run its command: {desktop.Text}.");
+        desktop.Check(!desktop.HasBox("status:shortcut"), "The key still waits after its shortcut.");
+        desktop.Key(Key.K, Mods.Control);
+        desktop.Key(Key.Escape);
+        desktop.Key(Key.End);
+        desktop.Key(Key.X);
+        desktop.Type('x');
+        desktop.Check(desktop.Text == "Hellox", "Typing did not go on after a shortcut was given up.");
+        desktop.Key(Key.K, Mods.Control);
+        desktop.Key(Key.Q);
+        desktop.Type('q');
+        desktop.Key(Key.Y);
+        desktop.Type('y');
+        desktop.Check(desktop.Text == "Helloxy", $"A shortcut that means nothing left {desktop.Text}.");
+    }),
+    ("a file is indented as it is, as its .editorconfig says, or as was picked", desktop =>
+    {
+        File.WriteAllText(desktop.SecondPath, "class B\n{\n\tint first;\n\tint second;\n}\n");
+        desktop.Key(Key.P, Mods.Control);
+        desktop.Type('B');
+        desktop.WaitFor(() => desktop.HasBox($"quick-open-result:{desktop.SecondPath}"), "Quick Open did not find the file.");
+        desktop.Key(Key.Enter);
+        desktop.WaitFor(() => desktop.Path == desktop.SecondPath, "The file did not open.");
+        IndentsWith("\t", "tabs, as it is");
+        File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(desktop.SecondPath)!, ".editorconfig"), "[*.cs]\nindent_style = space\nindent_size = 3\n");
+        desktop.WaitFor(() => desktop.Indentation == (false, 3), "The new .editorconfig was not read.");
+        IndentsWith("   ", "three spaces, as .editorconfig says");
+        desktop.Run("code.indentation");
+        desktop.Draw();
+        foreach (var letter in "tabs: 8") desktop.Type(letter);
+        desktop.Key(Key.Enter);
+        desktop.Draw();
+        desktop.Check(desktop.Indentation == (true, 8), $"The picked indentation is not used, but {desktop.Indentation}.");
+
+        void IndentsWith(string text, string why)
+        {
+            desktop.GoTo(1, 1);
+            desktop.Key(Key.Tab);
+            desktop.Check(desktop.Text.StartsWith(text + "class"), $"Tab did not put in {why}.");
+            desktop.Key(Key.Z, Mods.Control);
+        }
+    }),
+    ("copied code is trimmed and coloured for others, whole here, and comes back later", desktop =>
+    {
+        const string Code = "class A\n{\n    int first;\n        int second;\n}\n";
+        desktop.Key(Key.A, Mods.Control);
+        desktop.Insert(Code);
+        desktop.Classify(Code.IndexOf("int first"), 3, "keyword");
+        desktop.Key(Key.C, Mods.Control);
+        desktop.Check(desktop.Clipboard.Text == "\n", $"An empty line was not copied as one: '{desktop.Clipboard.Text}'.");
+        desktop.DragText((3, 5), (4, 20));
+        desktop.Key(Key.C, Mods.Control);
+        desktop.Check(desktop.Clipboard.Text == "int first;\n    int second;", $"The indentation was not left out: '{desktop.Clipboard.Text}'.");
+        desktop.Check(desktop.Clipboard.Html?.Contains(">int</span> first;\n    int second;</pre>") == true, $"The colours are missing: {desktop.Clipboard.Html}");
+        desktop.GoTo(6, 1);
+        desktop.Key(Key.V, Mods.Control);
+        desktop.Check(desktop.Text == Code + "int first;\n        int second;", "Pasted here, the text was not as it was copied.");
+        desktop.DragText((1, 1), (1, 6));
+        desktop.Key(Key.C, Mods.Control);
+        desktop.Clipboard.Put("from elsewhere");
+        desktop.GoTo(6, 1);
+        desktop.Key(Key.V, Mods.Control);
+        desktop.Check(desktop.Text.Contains("}\nfrom elsewhereint first;"), "What another program copied was not pasted.");
+        desktop.Key(Key.V, Mods.Control | Mods.Shift);
+        desktop.Draw();
+        foreach (var letter in "int fi") desktop.Type(letter);
+        desktop.Key(Key.Enter);
+        desktop.Check(desktop.Text.Contains("from elsewhereint first;\n        int second;int first;"), "The earlier copy did not come back.");
+        desktop.Check(desktop.Clipboard.Text == "int first;\n        int second;", "The earlier copy is not the clipboard's now.");
+    }),
+    ("words from the file are offered while typing, and Enter stays a line break", desktop =>
+    {
+        var lua = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(desktop.SecondPath)!, "words.lua");
+        File.WriteAllText(lua, "local window = 1\nlocal windowed = 2\n");
+        desktop.Open(lua);
+        desktop.GoTo(3, 1);
+        foreach (var letter in "wi") desktop.Type(letter);
+        desktop.Draw();
+        desktop.Check(!desktop.HasBox("language-popup"), "Words were offered too soon.");
+        desktop.Type('n');
+        desktop.Draw();
+        desktop.Check(desktop.HasBox("language-popup"), "The words of the file were not offered.");
+        desktop.Key(Key.Enter);
+        desktop.Check(desktop.Text.EndsWith("\nwin\n"), "Enter took a word nobody picked.");
+        foreach (var letter in "win") desktop.Type(letter);
+        desktop.Key(Key.Down);
+        desktop.Key(Key.Enter);
+        desktop.Check(desktop.Text.EndsWith("\nwin\nwindow"), $"The picked word was not put in: {desktop.Text}");
+        desktop.Key(Key.Enter);
+        desktop.Type('l');
+        desktop.Key(Key.Space, Mods.Control);
+        desktop.Draw();
+        desktop.Check(desktop.HasBox("language-popup"), "Asked for, the words did not come.");
+        desktop.Key(Key.Escape);
+        desktop.Key(Key.Slash, Mods.Alt);
+        desktop.Check(desktop.Text.EndsWith("\nwindow\nlocal"), "The nearest word was not completed.");
+    }),
+    ("keys are recorded, played as one step, named, and play from their own keys", desktop =>
+    {
+        const string Before = "one\ntwo\nthree\nfour";
+        desktop.Key(Key.A, Mods.Control);
+        desktop.Insert(Before);
+        desktop.GoTo(1, 1);
+        desktop.Key(Key.K, Mods.Control);
+        desktop.Key(Key.R, Mods.Control);
+        desktop.Draw();
+        desktop.Check(desktop.HasBox("status:macro"), "Nothing tells that a macro is recorded.");
+        desktop.Type('<');
+        desktop.Key(Key.End);
+        desktop.Type('>');
+        desktop.Key(Key.Down);
+        desktop.Key(Key.Home);
+        desktop.Key(Key.K, Mods.Control);
+        desktop.Key(Key.R, Mods.Control);
+        desktop.Draw();
+        desktop.Check(!desktop.HasBox("status:macro"), "The recording did not end.");
+        desktop.Key(Key.R, Mods.Control | Mods.Shift);
+        desktop.Check(desktop.Text == "<one>\n<two>\nthree\nfour", $"The macro did not do the same again: {desktop.Text}");
+        desktop.Key(Key.Z, Mods.Control);
+        desktop.Check(desktop.Text == "<one>\ntwo\nthree\nfour", $"The macro was not one step: {desktop.Text}");
+
+        desktop.Run("macro.save");
+        desktop.Draw();
+        Answer("Wrap");
+        Answer("Ctrl+K 1");
+        desktop.WaitFor(() => File.Exists(System.IO.Path.Combine(desktop.UserFolder, "macros.json")), "The macro was not saved.");
+        desktop.GoTo(3, 1);
+        desktop.Key(Key.K, Mods.Control);
+        desktop.Key(Key.D1);
+        desktop.Type('1');
+        desktop.Check(desktop.Text == "<one>\ntwo\n<three>\nfour", $"Its own keys did not play the macro: {desktop.Text}");
+
+        void Answer(string text)
+        {
+            desktop.WaitFor(() => desktop.HasBox("dialog-name"), "No name or keys were asked for.");
+            foreach (var letter in text) desktop.Type(letter);
+            desktop.Draw();
+            desktop.Key(Key.Enter);
+            desktop.Draw();
+        }
+    }),
     ("a terminal takes keys, stops a program, copies and ends", desktop =>
     {
         desktop.Key(Key.GraveAccent, Mods.Control);
@@ -652,7 +806,7 @@ if (args.Length == 2)
             desktop.WaitFor(() => desktop.HasBox("result:4"), "The references did not show up with their files.");
             desktop.Check(!desktop.HasBox("result:5"), "There are more references than there should be.");
             using (new HeldThreads()) Rename();
-            desktop.Check(desktop.Text == original && File.ReadAllText(desktop.SecondPath) == second, "A rename over files was made before it was accepted.");
+            desktop.Check(desktop.Text == original && ReadSecond() == second, "A rename over files was made before it was accepted.");
             desktop.Click("results-drop");
             desktop.WaitFor(() => !desktop.HasBox("results-apply"), "The changes did not go when they were dropped.");
             Rename();
@@ -777,8 +931,9 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
             var data = WorkbenchData.Load(userDirectory: user);
             using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Icons, data.Fonts.Code);
             using var editor = new EditorView(graphics, fonts, EditorDocument.Open(firstPath));
-            using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions { WorkspaceRoot = workspace.FullName, Tooling = tooling, Scale = Scale });
-            var desktop = new DesktopFixture(window, graphics, editor, workbench, workspace.FullName, firstPath, secondPath, folderPath, childPath);
+            var clipboard = new KeptClipboard();
+            using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions { WorkspaceRoot = workspace.FullName, Tooling = tooling, Scale = Scale, Clipboard = clipboard });
+            var desktop = new DesktopFixture(window, graphics, editor, workbench, workspace.FullName, firstPath, secondPath, folderPath, childPath) { Clipboard = clipboard };
             desktop.Draw();
             desktop.Draw();
             test(desktop);
@@ -798,9 +953,23 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
 
     private readonly UiColor _added = WorkbenchData.Load().Themes["Dark"].CodeColors["change.added"];
 
+    public required KeptClipboard Clipboard { get; init; }
     public string FirstPath { get; } = firstPath;
     public string SecondPath { get; } = secondPath;
     public string FolderPath { get; } = folderPath;
+    /// <summary>Where the program keeps the person's own files.</summary>
+    public string UserFolder => System.IO.Path.Combine(workspaceFolder, "bin");
+
+    /// <summary>Opens a file by its name.</summary>
+    public void Open(string path)
+    {
+        Key(Fluxion.Platform.Key.P, Mods.Control);
+        foreach (var letter in System.IO.Path.GetFileName(path)) Type(letter);
+        WaitFor(() => HasBox($"quick-open-result:{path}"), "Quick Open did not find the file.");
+        Key(Fluxion.Platform.Key.Enter);
+        WaitFor(() => Path == path, "The file did not open.");
+    }
+
     public string ChildPath { get; } = childPath;
     public string Path => editor.Document.Path;
     public string Text => editor.Document.Text;
@@ -845,6 +1014,7 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
 
     public int FirstLine => editor.Code.FirstLine;
     public (int Line, int Column) Position => editor.Document.PositionAt(editor.Document.Buffer.Caret);
+    public (bool UsesTabs, int Width) Indentation => (editor.Code.Rules.UsesTabs, editor.Code.Rules.IndentationWidth);
     public string Selected => editor.Document.Buffer.SelectedText;
 
     public void Insert(string text)
@@ -1062,7 +1232,7 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
             Thread.Sleep(PollInterval);
         } while (timer.Elapsed < WaitLimit);
 
-        throw new InvalidOperationException(error);
+        throw new InvalidOperationException($"{error} The program said: {string.Join(" | ", workbench.OutputTail)}");
     }
 
     public void Check(bool condition, string error)
@@ -1099,4 +1269,13 @@ sealed class HeldThreads : IDisposable
         ThreadPool.SetMaxThreads(_most.Workers, _most.Ports);
         _released.Dispose();
     }
+}
+
+/// <summary>A clipboard of the test alone: the person's stays as it is.</summary>
+sealed class KeptClipboard : IClipboard
+{
+    public string Text { get; private set; } = string.Empty;
+    public string? Html { get; private set; }
+
+    public void Put(string text, string? html = null) => (Text, Html) = (text, html);
 }

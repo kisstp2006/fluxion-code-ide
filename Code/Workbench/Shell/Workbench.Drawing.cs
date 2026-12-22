@@ -104,7 +104,7 @@ public sealed partial class Workbench
     private string KeysOf(string command)
     {
         if (_keyTexts.TryGetValue(command, out var known)) return known;
-        return _keyTexts[command] = _keymap.ChordOf(command)?.Describe(_locale) ?? string.Empty;
+        return _keyTexts[command] = _keymap.ShortcutOf(command)?.Describe(_locale) ?? string.Empty;
     }
 
     /// <summary>Words were made in the last language or with the last keys.</summary>
@@ -113,6 +113,7 @@ public sealed partial class Workbench
         _tips.Clear();
         _keyTexts.Clear();
         _positionLabel.Forget();
+        _waitingLabel.Forget();
         _indentationLabel.Forget();
         _problemsLabel.Forget();
         _sdkText.Forget();

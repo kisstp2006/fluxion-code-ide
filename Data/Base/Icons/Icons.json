@@ -13,6 +13,6 @@
     "arrowUp": "E74A", "arrowDown": "E74B", "back": "E72B", "forward": "E72A", "replace": "E8AB", "theme": "E790",
     "key": "E765", "open": "E8E5", "collapse": "E73F", "palette": "E945", "project": "F158", "test": "E9D5",
     "language": "E774", "keyboard": "E765", "sideBar": "E90C", "history": "E81C",
-    "references": "E71B", "format": "E8E4", "fix": "E82F"
+    "references": "E71B", "record": "E7C8", "format": "E8E4", "fix": "E82F"
   }
 }

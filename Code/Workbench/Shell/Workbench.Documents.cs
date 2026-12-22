@@ -55,6 +55,8 @@ public sealed partial class Workbench
         public string EncodingName { get; }
         public string[] Crumbs { get; }
         public bool HasChangedOnDisk { get; set; }
+        /// <summary>What was picked for the file here, over what it says itself.</summary>
+        public FileIndentation Indentation { get; set; }
         /// <summary>The revision last coloured without the compiler, or -1.</summary>
         public long LexedRevision { get; set; } = -1;
         public bool HasCompilerColors { get; set; }
@@ -106,6 +108,35 @@ public sealed partial class Workbench
         UpdateTitle();
         _redrawRequested = true;
     }
+
+    /// <summary>Reads the indentation of the open files again, after what tells it changed.</summary>
+    private void ReadIndentations()
+    {
+        foreach (var tab in _tabs.Where(static tab => tab.Document is { IsReadOnly: false, IsUntitled: false }))
+        {
+            var (path, text) = (tab.Document.Path, tab.Document.Text);
+            InBackground(() => EditorDocument.ReadIndentation(path, text), indentation =>
+            {
+                tab.Document.Indentation = indentation;
+                ApplyEditingRules();
+                _redrawRequested = true;
+            });
+        }
+    }
+
+    private void PickIndentation()
+    {
+        int[] widths = [2, 3, 4, 8];
+        FileIndentation[] choices = [default, .. widths.Select(static width => new FileIndentation(false, width)), .. widths.Select(static width => new FileIndentation(true, width))];
+        var tab = ActiveTab!;
+        PickFrom("quick.indentation", choices, choice => (choice.UsesTabs is null ? Word("quick.indentationOfFile") : DescribeIndentation(choice.UsesTabs.Value, choice.Width!.Value), string.Empty), choice => choice == tab.Indentation, choice =>
+        {
+            tab.Indentation = choice;
+            ApplyEditingRules();
+        });
+    }
+
+    private string DescribeIndentation(bool usesTabs, int width) => _locale.Format(usesTabs ? "status.tabs" : "status.spaces", width);
 
     private void StepTab(int by)
     {
@@ -249,6 +280,7 @@ public sealed partial class Workbench
                 Log("note.saved", path);
                 Renamed(tab);
                 UserFileSaved(path);
+                ReadIndentations();
                 then?.Invoke();
             }), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         });
@@ -259,7 +291,7 @@ public sealed partial class Workbench
     {
         var index = _tabs.IndexOf(tab);
         if (index < 0) return;
-        var renamed = new DocumentTab(tab.Document, _data.LanguageOf(Path.GetFileName(tab.Document.Path)), _tree?.Root.Path) { Compared = tab.Compared };
+        var renamed = new DocumentTab(tab.Document, _data.LanguageOf(Path.GetFileName(tab.Document.Path)), _tree?.Root.Path) { Compared = tab.Compared, Indentation = tab.Indentation };
         _tabs[index] = renamed;
         _editor.Code.SetClassifications(tab.Document, []);
         _editor.Code.SetChanges(tab.Document, []);
@@ -427,6 +459,7 @@ public sealed partial class Workbench
         TellService(changes);
         RefreshGit();
         if (changes.Everything) RefreshWorkspace();
+        if (changes.Everything || changes.Files.Any(static path => Path.GetFileName(path.AsSpan()).Equals(EditorConfig.FileName, StringComparison.OrdinalIgnoreCase))) ReadIndentations();
         if (changes.Folders.Count > 0) _filesAreFresh = false;
         foreach (var folder in changes.Folders)
             if (tree.Find(folder) is { IsLoaded: true, IsLoading: false } node) LoadFolder(node);

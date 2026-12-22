@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Code.EditorCore.Documents;
+using Fluxion.Code.Workbench.Commands;
 using Fluxion.Code.Workbench.Configuration;
 using Fluxion.RendererCore.UI;
 
@@ -192,10 +194,9 @@ public sealed partial class Workbench
     {
         if (path.Equals(_data.UserFile(Settings.FileName), StringComparison.OrdinalIgnoreCase)) _settings.Reload();
         else if (path.Equals(_data.UserFile(Keymap.FileName), StringComparison.OrdinalIgnoreCase))
-        {
-            _keymap = new Keymap(_data);
-            ForgetLabels();
-        }
+            ReadKeymap();
+        else if (path.Equals(_data.UserFile(MacroList.FileName), StringComparison.OrdinalIgnoreCase)) TakeMacros(MacroList.Load(path));
+        else if (Path.GetFileName(path).Equals(EditorConfig.FileName, StringComparison.OrdinalIgnoreCase)) ReadIndentations();
         else return;
         TellProblems();
     }

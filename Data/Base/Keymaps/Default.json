@@ -20,15 +20,20 @@
     "Ctrl+Shift+Home": "text.textStart.select", "Ctrl+Shift+End": "text.textEnd.select",
     "Backspace": "text.backspace", "Shift+Backspace": "text.backspace", "Delete": "text.delete",
     "Ctrl+Backspace": "text.deleteWordLeft", "Ctrl+Delete": "text.deleteWordRight",
+    "Ctrl+Enter": "text.lineBelow", "Ctrl+KpEnter": "text.lineBelow", "Ctrl+Shift+Enter": "text.lineAbove", "Ctrl+Shift+J": "text.joinLines",
+    "Ctrl+Alt+Home": "text.blockStart", "Ctrl+Alt+End": "text.blockEnd", "Ctrl+Shift+Alt+Home": "text.blockStart.select", "Ctrl+Shift+Alt+End": "text.blockEnd.select",
+    "Shift+Alt+Right": "text.growSelection", "Shift+Alt+Left": "text.shrinkSelection",
+    "Ctrl+K Ctrl+T": "text.swapWords", "Ctrl+K Ctrl+Backslash": "text.deleteSpaces", "Ctrl+K Ctrl+U": "text.upperCase", "Ctrl+K Ctrl+L": "text.lowerCase",
+    "Ctrl+K C": "text.camelCase", "Ctrl+K P": "text.pascalCase", "Ctrl+K S": "text.snakeCase",
     "Enter": "text.newLine", "Shift+Enter": "text.newLine", "KpEnter": "text.newLine", "Tab": "text.indent", "Shift+Tab": "text.unindent",
     "Ctrl+Z": "text.undo", "Ctrl+Y": "text.redo", "Ctrl+Shift+Z": "text.redo",
-    "Ctrl+X": "text.cut", "Ctrl+C": "text.copy", "Ctrl+V": "text.paste", "Shift+Delete": "text.cut", "Ctrl+Insert": "text.copy", "Shift+Insert": "text.paste",
+    "Ctrl+X": "text.cut", "Ctrl+C": "text.copy", "Ctrl+V": "text.paste", "Ctrl+Shift+V": "text.pasteHistory", "Shift+Delete": "text.cut", "Ctrl+Insert": "text.copy", "Shift+Insert": "text.paste",
     "Ctrl+A": "text.selectAll", "Ctrl+Slash": "text.toggleComment", "Ctrl+KpDivide": "text.toggleComment", "Ctrl+D": "text.duplicateLines",
     "Ctrl+Shift+K": "text.deleteLines", "Alt+Up": "text.moveLinesUp", "Alt+Down": "text.moveLinesDown", "Ctrl+RightBracket": "text.matchingBracket",
     "Alt+J": "text.selectNextOccurrence", "Shift+Alt+J": "text.selectAllOccurrences", "Ctrl+Alt+Up": "text.caretAbove", "Ctrl+Alt+Down": "text.caretBelow",
     "Ctrl+Alt+Left": "code.fold", "Ctrl+Alt+Right": "code.unfold", "Ctrl+Shift+Minus": "code.foldAll", "Ctrl+Shift+Equal": "code.unfoldAll",
     "Escape": "text.escape",
-    "Ctrl+Space": "code.complete", "Ctrl+Period": "code.fixes", "Ctrl+Shift+Space": "code.signature", "Ctrl+Shift+I": "code.inspect"
+    "Ctrl+Space": "code.complete", "Alt+Slash": "text.completeWord", "Ctrl+K Ctrl+R": "macro.record", "Ctrl+Shift+R": "macro.play", "Ctrl+Period": "code.fixes", "Ctrl+Shift+Space": "code.signature", "Ctrl+Shift+I": "code.inspect"
   },
   // Every other key goes to the shell, and so do these while their command has nothing to do.
   "terminal": {
@@ -40,6 +45,7 @@
     "Ctrl+Shift+M": "view.problems", "Ctrl+Shift+U": "view.output", "Ctrl+Shift+B": "build.build", "Ctrl+Comma": "app.settings"
   },
   "list": { "Up": "list.previous", "Down": "list.next", "PageUp": "list.pageUp", "PageDown": "list.pageDown", "Enter": "list.accept", "KpEnter": "list.accept", "Tab": "list.accept", "Escape": "list.cancel" },
+  "words": { "Up": "list.previous", "Down": "list.next", "PageUp": "list.pageUp", "PageDown": "list.pageDown", "Tab": "list.accept", "Escape": "list.cancel" },
   "menu": { "Escape": "menu.close" },
   "dialog": { "Enter": "dialog.accept", "KpEnter": "dialog.accept", "Escape": "dialog.close" },
   "message": { "Ctrl+Enter": "git.commit", "Ctrl+KpEnter": "git.commit", "Enter": "field.newLine", "KpEnter": "field.newLine" },

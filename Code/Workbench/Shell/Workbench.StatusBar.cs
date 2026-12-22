@@ -6,7 +6,7 @@ namespace Fluxion.Code.Workbench.Shell;
 public sealed partial class Workbench
 {
     private readonly Label<(int Line, int Column, int Selected, int Carets)> _positionLabel = new();
-    private readonly Label<int> _indentationLabel = new();
+    private readonly Label<(bool UsesTabs, int Width)> _indentationLabel = new();
     private readonly Label<string> _sdkText = new();
     /// <summary>What is being done now, the last begun first.</summary>
     private readonly List<string> _activities = [];
@@ -34,6 +34,10 @@ public sealed partial class Workbench
         {
             case "branch" when _branch is not null: DrawStatusItem(ui, item, "branch", _branch); break;
             case "problems" when _workspaceProject is not null: DrawProblemCount(ui); break;
+            case "shortcut" when _waitingKey is { } key:
+                DrawStatusItem(ui, item, "keyboard", _waitingLabel.Of(key, _locale, static (locale, key) => locale.Format("status.waitingKey", key.Describe(locale))));
+                break;
+            case "macro" when _recorder is not null: DrawStatusItem(ui, item, "record", Word("status.recording"), "macro.record", Inks.Bad); break;
             case "activity" when _activities.Count > 0:
                 Space(ui, ui.Sizes.Tight);
                 ui.Spinner(ui.Sizes.SmallerSize, ui.Ink(Inks.Accent));
@@ -47,7 +51,8 @@ public sealed partial class Workbench
                     ? locale.Format("status.position", at.Line, at.Column) : locale.Format("status.selected", at.Line, at.Column, at.Selected)), "go.line");
                 break;
             case "indentation" when tab is not null:
-                DrawStatusItem(ui, item, null, _indentationLabel.Of(_editor.Code.Rules.IndentationWidth, _locale, static (locale, width) => locale.Format("status.spaces", width)), "app.settings");
+                DrawStatusItem(ui, item, null, _indentationLabel.Of((_editor.Code.Rules.UsesTabs, _editor.Code.Rules.IndentationWidth), _locale,
+                    static (locale, indentation) => locale.Format(indentation.UsesTabs ? "status.tabs" : "status.spaces", indentation.Width)), "code.indentation");
                 break;
             case "encoding" when tab is not null: DrawStatusItem(ui, item, null, tab.EncodingName); break;
             case "lineEnding" when tab is not null: DrawStatusItem(ui, item, null, tab.Document.LineEndingName); break;
@@ -57,13 +62,13 @@ public sealed partial class Workbench
         }
     }
 
-    private void DrawStatusItem(Ui ui, string name, string? icon, string text, string? command = null)
+    private void DrawStatusItem(Ui ui, string name, string? icon, string text, string? command = null, int iconInk = Inks.DimText)
     {
         var id = _text.Id("status", name);
         // Only what does something lights up.
         if (command is null) ui.Open(new Declaration { Id = Str.Of(id), Padding = Padding.Xy(ui.Sizes.Normal, 0), Gap = ui.Sizes.Tight, AlignY = AlignY.CenterY });
         else BeginControl(ui, id, Sizing.Fit(), _metrics.StatusHeight - 2, inset: ui.Sizes.Normal);
-        if (icon is not null) DrawIcon(ui, icon, ui.Sizes.SmallerSize, ui.Ink(Inks.DimText));
+        if (icon is not null) DrawIcon(ui, icon, ui.Sizes.SmallerSize, ui.Ink((byte)iconInk));
         Say(ui, text, Inks.DimText, size: ui.Sizes.SmallerSize);
         if (EndControl(ui, id, tip: command is null ? null : TipOf(command)) && command is not null) LaterRun(command);
     }

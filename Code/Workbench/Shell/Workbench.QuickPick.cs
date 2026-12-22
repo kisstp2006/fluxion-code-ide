@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Globalization;
 using Fluxion.Code.Tooling.Contracts;
+using Fluxion.Code.Workbench.Commands;
 using Fluxion.Code.Workbench.Workspace;
 using Fluxion.RendererCore.UI;
 
@@ -114,11 +115,14 @@ public sealed partial class Workbench
     }
 
     private List<QuickItem> FindCommands(string query) => _commands.All
-        .Where(command => command.Id != "view.palette" && _locale.Find(command.Id) is not null && command.IsEnabled)
-        .Select(command => new QuickItem($"command:{command.Id}", _layout.Icons.GetValueOrDefault(command.Id, "palette"), Word(command.Id), string.Empty,
-            () => command.TryRun(), KeysOf(command.Id)))
+        .Where(command => command.Id != "view.palette" && TitleOf(command.Id) is not null && command.IsEnabled)
+        .Select(command => new QuickItem($"command:{command.Id}", _layout.Icons.GetValueOrDefault(command.Id, "palette"), TitleOf(command.Id)!, string.Empty,
+            () => _commands.TryRun(command.Id), KeysOf(command.Id)))
         .Where(item => Fits(item.Label, query))
         .OrderBy(item => RankOf(item.Label, query)).ThenBy(item => item.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    /// <summary>What a command is called, or null where it has no words. A macro has its own name.</summary>
+    private string? TitleOf(string command) => command.StartsWith(Macro.CommandPrefix, StringComparison.Ordinal) ? command[Macro.CommandPrefix.Length..] : _locale.Find(command);
 
     private List<QuickItem> FindLine(string query)
     {

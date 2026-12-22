@@ -2,7 +2,9 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Fluxion.Code.EditorCore.Commands;
+using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.RendererCore.EditorView;
+using Fluxion.Code.Workbench.Clipboard;
 using Fluxion.Code.Workbench.Commands;
 using Fluxion.Code.Workbench.Configuration;
 using Fluxion.Code.Workbench.Output;
@@ -24,6 +26,8 @@ public sealed record WorkbenchOptions
     public TextSearchLimits SearchLimits { get; init; } = new();
     /// <summary>What the interface is drawn at in place of the window's own scale.</summary>
     public float? Scale { get; init; }
+    /// <summary>What stands in for the system's clipboard.</summary>
+    public IClipboard? Clipboard { get; init; }
 }
 
 /// <summary>
@@ -42,6 +46,8 @@ public sealed partial class Workbench : IDisposable
     private readonly LayoutMetrics _metrics;
     private readonly Settings _settings;
     private readonly WorkbenchOptions _options;
+    private readonly IClipboard _clipboard;
+    private readonly CopyHistory _copied = new();
     private readonly CommandTable _commands = new();
     private readonly Action<Ui> _draw;
     private readonly WorkbenchOutput _output = new();
@@ -77,10 +83,12 @@ public sealed partial class Workbench : IDisposable
         _menuPart = _layout.MenuBar[0];
         _menuTitles = _layout.MenuBar.ToDictionary(menu => menu.Id, menu => $"menu.{menu.Id}");
         _options = options ?? new WorkbenchOptions();
+        _clipboard = _options.Clipboard ?? new SystemClipboard(context, (nint)window.NativeHandle);
         _session = _options.Session;
         _draw = Draw;
         _settings = new Settings(data.Settings, data.UserFile(Settings.FileName));
-        _keymap = new Keymap(data);
+        _macros = MacroList.Load(data.UserFile(MacroList.FileName));
+        _keymap = new Keymap(data, _macros.Keys);
         _theme = data.Themes.Values.First();
         _locale = data.Locales.Values.First();
         AddCommands();
@@ -303,13 +311,20 @@ public sealed partial class Workbench : IDisposable
 
     private string IconText(string name) => char.ConvertFromUtf32(Convert.ToInt32(_data.Icons.Kit[name], 16));
 
-    private void ApplyEditingRules() => _editor.Code.Rules = _editor.Compared.Rules = new EditingRules
+    private void ApplyEditingRules()
     {
-        IndentationWidth = _settings.Number("editor.tabSize"),
-        KeepIndentation = _settings.IsOn("editing.keepIndentation"),
-        ClosePairs = _settings.IsOn("editing.closePairs"),
-        LineComment = ActiveTab?.Language?.LineComment,
-    };
+        var usual = new FileIndentation(_settings.IsOn("editor.useTabs"), _settings.Number("editor.tabSize"));
+        var known = ActiveTab is not { } tab ? usual : tab.Indentation.Or(_settings.IsOn("editor.fileIndentation") ? tab.Document.Indentation : default).Or(usual);
+        _editor.Code.Rules = _editor.Compared.Rules = new EditingRules
+        {
+            UsesTabs = known.UsesTabs!.Value,
+            IndentationWidth = known.Width ?? usual.Width!.Value,
+            KeepIndentation = _settings.IsOn("editing.keepIndentation"),
+            ClosePairs = _settings.IsOn("editing.closePairs"),
+            StopsInNames = _settings.IsOn("editing.stopInNames"),
+            Language = ActiveTab?.Language,
+        };
+    }
 
     private void TellProblems()
     {
@@ -317,6 +332,9 @@ public sealed partial class Workbench : IDisposable
         if (_keymap.Problem is { } keys) Notify(Tones.Warning, "note.settingsBroken", Keymap.FileName, keys);
         foreach (var unknown in _keymap.Unknown.Concat(_keymap.CommandIds.Where(id => id.Length > 0 && _commands.Find(id) is null)).Distinct())
             Notify(Tones.Warning, "note.keymapUnknown", unknown);
+        if (_macros.Problem is { } macros) Notify(Tones.Warning, "note.settingsBroken", MacroList.FileName, macros);
+        foreach (var unknown in _macros.All.SelectMany(static macro => macro.Steps).Select(static step => step.Run).OfType<string>().Where(id => !MacroRecorder.CanHave(id) || _commands.Find(id) is null).Distinct())
+            Notify(Tones.Warning, "note.macroUnknown", unknown);
     }
 
     private void UpdateTitle()

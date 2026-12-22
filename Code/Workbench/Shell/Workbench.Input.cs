@@ -10,7 +10,7 @@ namespace Fluxion.Code.Workbench.Shell;
 
 public sealed partial class Workbench
 {
-    private const string GlobalKeys = "global", TextKeys = "text", ListKeys = "list", FieldKeys = "field", TerminalKeys = "terminal", FindKeys = "find", MenuKeys = "menu", MessageKeys = "message", DialogKeys = "dialog";
+    private const string GlobalKeys = "global", TextKeys = Keymap.CodeContext, ListKeys = "list", WordListKeys = "words", FieldKeys = "field", TerminalKeys = "terminal", FindKeys = "find", MenuKeys = "menu", MessageKeys = "message", DialogKeys = "dialog";
 
     private bool TakesText => _editor.FocusedSurface is not null || _editor.Interface.FocusedEdit(out _);
 
@@ -21,16 +21,23 @@ public sealed partial class Workbench
         _dialog is not null ? [DialogKeys, FieldKeys]
         : _menu is not null || _contextMenu is not null ? [MenuKeys]
         : _quick is not null ? [ListKeys, FieldKeys, GlobalKeys]
-        : _editor.SourceFocused ? _completions.Length > 0 ? [ListKeys, TextKeys, GlobalKeys] : [TextKeys, GlobalKeys]
+        : _editor.SourceFocused ? _completions.Length > 0 ? [_offersAsTyped ? WordListKeys : ListKeys, TextKeys, GlobalKeys] : [TextKeys, GlobalKeys]
         : _editor.Interface.IsFocused(_text[MessageField]) ? [MessageKeys, FieldKeys, GlobalKeys]
         : IsTerminalFocused ? [TerminalKeys]
         : _editor.Interface.IsFocused(_text[FindField]) || _editor.Interface.IsFocused(_text[ReplaceField]) ? [FindKeys, FieldKeys, GlobalKeys]
         : _editor.Interface.FocusedEdit(out _) ? [FieldKeys, GlobalKeys]
         : [GlobalKeys];
 
+    /// <summary>The first stroke of a shortcut of two, until the second one comes.</summary>
+    private Chord? _waitingKey;
+    /// <summary>Whether the last key was a shortcut's second stroke, whose letter is not to be typed.</summary>
+    private bool _dropsCharacter;
+    private readonly Label<Chord> _waitingLabel = new();
+
     internal void Handle(in Event happened)
     {
         if (happened.Window != 0 && happened.Window != _window.Id) return;
+        if (happened.Kind is EventKind.MouseButton or EventKind.Focus) _waitingKey = null;
         switch (happened.Kind)
         {
             case EventKind.Close:
@@ -195,11 +202,25 @@ public sealed partial class Workbench
         var ui = _editor.Interface;
         ui.SetShift((key.Mods & Mods.Shift) != 0);
         ui.SetControl((key.Mods & Mods.Control) != 0);
-        if (key.Action == KeyAction.Release || Chord.Of(key) is not { } chord) return;
+        if (key.Action == KeyAction.Release) return;
+        _dropsCharacter = false;
+        if (Chord.Of(key) is not { } chord) return;
         _mouseHover = false;
+        if (_waitingKey is { } first)
+        {
+            if (!chord.IsHeldAlone && !(key.Action == KeyAction.Repeat && chord == first)) FinishShortcut(first, chord);
+            return;
+        }
+
         if (key.Key == Key.Escape && !IsTerminalFocused) ui.PressEscape();
         foreach (var context in KeyContexts)
         {
+            if (_keymap.Begins(context, chord))
+            {
+                _waitingKey = chord;
+                return;
+            }
+
             if (_keymap.CommandFor(context, chord) is not { } command) continue;
             if (key.Action == KeyAction.Repeat && context == GlobalKeys) return;
             // A key whose command has nothing to do goes to the shell: Ctrl+C copies, or stops a program.
@@ -210,10 +231,26 @@ public sealed partial class Workbench
         if (IsTerminalFocused) SendKey(chord);
     }
 
+    private void FinishShortcut(Chord first, Chord second)
+    {
+        _waitingKey = null;
+        _dropsCharacter = second.Writes;
+        if (second.Key == Key.Escape) return;
+        var keys = new Shortcut(first, second);
+        if (KeyContexts.Select(context => _keymap.CommandFor(context, keys)).FirstOrDefault(command => command is not null) is { } command) _commands.TryRun(command);
+        else Notify(Tones.Plain, "note.noShortcut", keys.Describe(_locale));
+    }
+
     private void HandleCharacter(uint codepoint)
     {
         SettleFields(beforeKey: false);
         if (!Rune.IsValid((int)codepoint) || new Rune((int)codepoint) is var rune && Rune.IsControl(rune)) return;
+        if (_dropsCharacter || _waitingKey is not null)
+        {
+            _dropsCharacter = false;
+            return;
+        }
+
         if (_menu is not null || _contextMenu is not null) return;
         if (IsTerminalFocused)
         {
@@ -224,6 +261,7 @@ public sealed partial class Workbench
         if (_editor.SourceFocused)
         {
             if (!_editor.Code.Type(rune.ToString())) return;
+            _recorder?.Typed(rune.ToString(), _editor.Document.Buffer);
             CharacterTyped(rune);
             return;
         }

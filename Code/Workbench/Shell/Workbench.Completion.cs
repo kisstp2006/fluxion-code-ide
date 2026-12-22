@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Numerics;
 using System.Text;
+using Fluxion.Code.EditorCore.Text;
 using Fluxion.Code.RendererCore.EditorView;
 using Fluxion.Code.Tooling.Contracts;
 using Fluxion.RendererCore.UI;
@@ -11,6 +12,12 @@ namespace Fluxion.Code.Workbench.Shell;
 public sealed partial class Workbench
 {
     private const string CompletionList = "completion-list";
+    /// <summary>How much of a word is typed before others of the file are offered.</summary>
+    private const int WordLetters = 3;
+    /// <summary>How many of them are made ready at a time.</summary>
+    private const int MostWords = 200;
+    /// <summary>In place of a reply's number where the words are the file's own.</summary>
+    private const long NoReply = 0;
     private static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(500);
 
     /// <summary>The list as the service gave it, and the reply it came with.</summary>
@@ -19,6 +26,10 @@ public sealed partial class Workbench
     private int _completionIndex;
     /// <summary>Where the caret was when completions were asked for.</summary>
     private int _completionCaret;
+    /// <summary>Whether words came up unasked, and none was picked yet: Enter is then a line break.</summary>
+    private bool _offersAsTyped;
+    /// <summary>A word that no other in the file begins with, by its place and as far as it was typed.</summary>
+    private (int Start, string Typed)? _unlikeOthers;
     private CancellationTokenSource? _completionStop;
     private CodeCall? _call;
     private readonly Label<(int, int)> _callCount = new();
@@ -46,6 +57,7 @@ public sealed partial class Workbench
         _questionStop?.Cancel();
         _questionStop = null;
         _offered = null;
+        _offersAsTyped = false;
         _completions = [];
         _completionIndex = 0;
         _detail = null;
@@ -73,7 +85,14 @@ public sealed partial class Workbench
     {
         _editor.WakeCaret();
         TextEdited();
-        if (_host is null || _active is not { } tab || !IsCSharp(tab.Document)) return;
+        if (_active is not { } tab) return;
+        if (!IsCSharp(tab.Document))
+        {
+            if (_offered is null && tab.Language is { Keywords.Length: > 0 } && _settings.IsOn("editing.completeWords")) OfferWords(asTyped: true);
+            return;
+        }
+
+        if (_host is null) return;
         if (_call is null && rune.Value is '(' or ',' or '[' && _settings.IsOn("editing.parameterHints")) RequestCall(quietly: true);
         if (_offered is not null || _editor.Document.Buffer.HasSeveralCarets || !_settings.IsOn("editing.completeWhileTyping")) return;
         var buffer = _editor.Document.Buffer;
@@ -98,7 +117,13 @@ public sealed partial class Workbench
     private void RequestCompletions(bool quietly)
     {
         // What is accepted goes to one place.
-        if (_host is not { } host || _active is not { } tab || _editor.Document.Buffer.HasSeveralCarets) return;
+        if (_active is not { } tab || _editor.Document.Buffer.HasSeveralCarets) return;
+        if (_host is not { } host || !IsCSharp(tab.Document))
+        {
+            if (!quietly) OfferWords(asTyped: false);
+            return;
+        }
+
         var stop = Renew(ref _completionStop, host.Token);
         _detail = null;
         var request = CaptureRequest(LanguageOperation.Complete, tab.Document.Path);
@@ -109,7 +134,7 @@ public sealed partial class Workbench
             {
                 // An older, longer list may still be shown: nothing of it fits any more.
                 CloseCompletions();
-                if (!quietly) Notify(Tones.Plain, "note.noResult");
+                if (!quietly) OfferWords(asTyped: false);
                 return;
             }
 
@@ -119,9 +144,36 @@ public sealed partial class Workbench
         }, stop);
     }
 
+    /// <summary>Offers the words of the file, the nearest first, where nothing knows better: in other languages, and in comments.</summary>
+    /// <param name="asTyped">Unasked, once enough of a word is there, and only those that begin with it.</param>
+    private void OfferWords(bool asTyped)
+    {
+        var buffer = _editor.Document.Buffer;
+        if (buffer.HasSeveralCarets) return;
+        var (start, end) = (buffer.Caret, buffer.Caret);
+        while (start > 0 && IsWordLetter(buffer[start - 1])) start--;
+        while (end < buffer.Length && IsWordLetter(buffer[end])) end++;
+        if (asTyped && (buffer.Caret - start < WordLetters || char.IsDigit(buffer[start]))) return;
+
+        CloseCompletions();
+        var typed = buffer.TextIn(start, buffer.Caret - start);
+        // One more letter does not make it like others.
+        if (asTyped && _unlikeOthers is var (place, known) && place == start && typed.StartsWith(known, StringComparison.OrdinalIgnoreCase)) return;
+        var beginning = asTyped ? typed : string.Empty;
+        var words = NearbyWords.Around(buffer, start, end, beginning, asTyped ? MostWords : int.MaxValue);
+        var keywords = (ActiveTab?.Language?.Keywords ?? []).Where(word => word.StartsWith(beginning, StringComparison.OrdinalIgnoreCase));
+        CodeCompletion[] items = [.. words.Union(keywords).Where(word => word != typed).Select(static (word, index) => new CodeCompletion(index, word, string.Empty, word, null))];
+        _unlikeOthers = asTyped && items.Length == 0 ? (start, typed) : null;
+        _offered = (new CodeCompletionList(start, end - start, IsPartial: words.Count == MostWords, items), NoReply);
+        _offersAsTyped = asTyped;
+        _completionCaret = buffer.Caret;
+        FilterCompletions();
+        if (!asTyped && _completions.Length == 0) Notify(Tones.Plain, "note.noResult");
+    }
+
     private void FilterCompletions()
     {
-        if (_offered is not var (list, _)) return;
+        if (_offered is not var (list, reply)) return;
         var buffer = _editor.Document.Buffer;
         var word = buffer.Caret >= list.Start ? buffer.TextIn(list.Start, buffer.Caret - list.Start) : null;
         if (word is null || !word.All(IsWordLetter))
@@ -136,7 +188,12 @@ public sealed partial class Workbench
         _completionIndex = 0;
         _redrawRequested = true;
         // There was more than was sent: the longer word may have others. What there is stays until they come.
-        if (list.IsPartial && buffer.Caret != _completionCaret) RequestCompletions(quietly: true);
+        if (list.IsPartial && buffer.Caret != _completionCaret)
+        {
+            if (reply == NoReply) OfferWords(_offersAsTyped);
+            else RequestCompletions(quietly: true);
+        }
+
         // The word is there already: nothing is left to complete.
         else if (_completions.Length == 0 || _completions is [{ Origin: null, Text: { } only }] && only == word) CloseCompletions();
     }
@@ -150,6 +207,7 @@ public sealed partial class Workbench
     private void MoveCompletionSelection(int by)
     {
         if (_completions.Length == 0) return;
+        _offersAsTyped = false;
         _completionIndex = Math.Abs(by) == 1 ? (_completionIndex + by + _completions.Length) % _completions.Length
             : Math.Clamp(_completionIndex + by, 0, _completions.Length - 1);
         KeepInView(CompletionList, _completionIndex, _metrics.RowHeight, _metrics.PopupRows);
@@ -175,8 +233,10 @@ public sealed partial class Workbench
         {
             // What stood after the caret when it was asked for goes too; what was typed since is part of the word.
             var after = Math.Max(0, list.Start + list.Length - asked);
-            var length = Math.Min(_editor.Document.Buffer.Caret + after, _editor.Document.Buffer.Length) - list.Start;
+            var buffer = _editor.Document.Buffer;
+            var (before, length) = (buffer.Caret - list.Start, Math.Min(buffer.Caret + after, buffer.Length) - list.Start);
             _editor.Code.Replace(list.Start, length, text);
+            _recorder?.Replaced(before, length - before, text, buffer);
         }
 
         _editor.WakeCaret();
@@ -195,6 +255,8 @@ public sealed partial class Workbench
             // Edits of another text would land in the wrong places.
             if (_active != tab || tab.Document.Revision != revision || answer.Edits.Length == 0) return;
             _editor.Code.ReplaceAll(answer.Edits.Select(edit => (edit.Start, edit.Length, edit.Text)), answer.Caret ?? CaretAfter(answer.Edits, request.Position));
+            if (EditAt(answer.Edits, request.Position) is { } own)
+                _recorder?.Replaced(request.Position - own.Start, Math.Max(0, own.Start + own.Length - request.Position), own.Text, _editor.Document.Buffer);
             _editor.WakeCaret();
         }, host.Token);
     }
@@ -202,10 +264,11 @@ public sealed partial class Workbench
     /// <summary>The end of the edit the caret is in, once all of them are made.</summary>
     private static int CaretAfter(CodeEdit[] edits, int caret)
     {
-        var own = edits.Where(edit => edit.Start <= caret).MaxBy(edit => (edit.Start, edit.Length));
-        if (own is null) return caret;
+        if (EditAt(edits, caret) is not { } own) return caret;
         return own.Start + own.Text.Length + edits.Where(edit => edit != own && edit.Start <= own.Start).Sum(edit => edit.Text.Length - edit.Length);
     }
+
+    private static CodeEdit? EditAt(CodeEdit[] edits, int caret) => edits.Where(edit => edit.Start <= caret).MaxBy(edit => (edit.Start, edit.Length));
 
     // ---- The call's parameters
 
