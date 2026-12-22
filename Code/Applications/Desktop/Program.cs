@@ -14,18 +14,30 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        var options = StartOptions.Of(args);
         // The platform wants this thread, and the rest is loaded beside it.
-        var loading = Task.Run(() => WorkbenchData.Load(userDirectory: UserDirectory()));
+        var loading = Task.Run(() => WorkbenchData.Load(userDirectory: options.UserDirectory));
+        var fontLoading = Task.Run(async () =>
+        {
+            var files = (await loading.ConfigureAwait(false)).Fonts;
+            return InterfaceFonts.Load(files.Text, files.Strong, files.Icons, files.Code);
+        });
         using var context = Context.Create();
+        var driver = new DriverLoading(context, fontLoading);
         var data = loading.GetAwaiter().GetResult();
         var session = Session.Load(data);
-        var (file, root, project) = ResolveStartup(args, session, new Settings(data.Settings, data.UserFile(Settings.FileName)));
-
-        var fontLoading = Task.Run(() => InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Icons, data.Fonts.Code));
+        var settings = new Settings(data.Settings, data.UserFile(Settings.FileName));
+        var (file, root, project) = ResolveStartup(options.Target, session, settings);
         var opening = Task.Run(() => file is null ? null : EditorDocument.Open(file));
+
+        // The window is there first, in the theme's colour, and gets its picture as soon as there is a device.
         var metrics = data.Layout.Metrics;
-        var window = context.CreateWindow(new WindowOptions { Title = nameof(Fluxion), Width = metrics.WindowWidth, Height = metrics.WindowHeight, Visible = false });
-        window.SetSizeLimits(metrics.WindowMinimumWidth, metrics.WindowMinimumHeight);
+        var window = context.CreateWindow(new WindowOptions { Title = data.Locale(settings)["app.title"], Width = metrics.WindowWidth, Height = metrics.WindowHeight, Visible = false });
+        WindowSizing.Open(context, window, metrics);
+        WindowGround.Set(window, data.Theme(settings).Ground);
+        window.Show();
+        driver.Wait(window);
+        if (window.ShouldClose) return 0;
         var (width, height) = window.FramebufferSize;
         using var graphics = GraphicsDevice.ForWindow((nint)window.NativeHandle, width, height);
         using var fonts = fontLoading.GetAwaiter().GetResult();
@@ -36,26 +48,21 @@ internal static class Program
                 Path.Combine(AppContext.BaseDirectory, "Tooling", "Language", "Fluxion.Code.Tooling.Host.dll"),
                 Path.Combine(AppContext.BaseDirectory, "Tooling", "Build", "Fluxion.Code.Tooling.BuildLogger.dll"), data.UserFile("Projects")),
         });
-        workbench.Run();
+        driver.Release();
+        workbench.Run(options.TellStarted);
         return 0;
     }
 
     /// <summary>What to open: the file, project or folder that was named, else what was open the last time.</summary>
-    private static (string? File, string? Root, string? Project) ResolveStartup(string[] args, Session session, Settings settings)
+    private static (string? File, string? Root, string? Project) ResolveStartup(string? target, Session session, Settings settings)
     {
-        if (args.Length == 0)
+        if (target is null)
             return settings.IsOn("files.restoreSession") && Directory.Exists(session.Workspace) ? (null, session.Workspace, session.Project) : (null, null, null);
 
-        var target = Path.GetFullPath(args[0]);
+        target = Path.GetFullPath(target);
         if (Directory.Exists(target)) return (null, target, null);
         if (!File.Exists(target)) throw new FileNotFoundException("The requested file or workspace could not be found.", target);
         var folder = Path.GetDirectoryName(target)!;
         return ProjectTarget.IsSupported(target) ? (null, folder, target) : (target, folder, null);
-    }
-
-    private static string? UserDirectory()
-    {
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return local.Length == 0 ? null : Path.Combine(local, "Fluxion", "Code");
     }
 }

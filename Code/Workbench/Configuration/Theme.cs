@@ -10,16 +10,18 @@ namespace Fluxion.Code.Workbench.Configuration;
 /// </summary>
 public sealed class Theme
 {
-    private const string CodePrefix = "code.";
+    private const string CodePrefix = "code.", GroundKey = "window";
 
-    private Theme(string id, string name, bool isDark, string interfaceText, Dictionary<string, Color> codeColors) =>
-        (Id, Name, IsDark, InterfaceText, CodeColors) = (id, name, isDark, interfaceText, codeColors);
+    private Theme(string id, string name, bool isDark, string interfaceText, Color ground, Dictionary<string, Color> codeColors) =>
+        (Id, Name, IsDark, InterfaceText, Ground, CodeColors) = (id, name, isDark, interfaceText, ground, codeColors);
 
     public string Id { get; }
     public string Name { get; }
     public bool IsDark { get; }
     /// <summary>The lines the interface kit reads.</summary>
     public string InterfaceText { get; }
+    /// <summary>The window's own colour, for the time before anything is drawn in it.</summary>
+    public Color Ground { get; }
     public IReadOnlyDictionary<string, Color> CodeColors { get; }
 
     public static Dictionary<string, Theme> ReadAll(IEnumerable<string> paths)
@@ -32,10 +34,11 @@ public sealed class Theme
     {
         var name = id;
         var isDark = true;
+        var ground = default(Color);
         var kit = new StringBuilder();
         var colors = new Dictionary<string, Color>(StringComparer.Ordinal);
         ReadInto(id, []);
-        return new Theme(id, name, isDark, kit.ToString(), colors);
+        return new Theme(id, name, isDark, kit.ToString(), ground, colors);
 
         void ReadInto(string from, HashSet<string> seen)
         {
@@ -45,17 +48,18 @@ public sealed class Theme
             if (Array.Find(lines, line => line.Key == "base").Value is { } under) ReadInto(under, seen);
             foreach (var (key, value) in lines)
             {
+                if (key == GroundKey) ground = ColorOf(value, from);
                 if (key == "name") name = value;
                 else if (key == "dark") isDark = bool.Parse(value);
                 else if (key.StartsWith(CodePrefix, StringComparison.Ordinal))
-                {
-                    if (!Ui.ParseHex(Encoding.UTF8.GetBytes(value), out var color)) throw new InvalidDataException($"{from}: '{value}' is no colour.");
-                    colors[key[CodePrefix.Length..]] = color;
-                }
+                    colors[key[CodePrefix.Length..]] = ColorOf(value, from);
                 else if (key != "base") kit.Append(key).Append(" = ").Append(value).Append('\n');
             }
         }
     }
+
+    private static Color ColorOf(string value, string file) => Ui.ParseHex(Encoding.UTF8.GetBytes(value), out var color)
+        ? color : throw new InvalidDataException($"{file}: '{value}' is no colour.");
 
     private static (string Key, string Value) Split(string line)
     {

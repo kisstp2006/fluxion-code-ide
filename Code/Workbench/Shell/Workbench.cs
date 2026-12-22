@@ -22,6 +22,8 @@ public sealed record WorkbenchOptions
     public Session Session { get; init; } = new();
     public WorkspaceLimits FileLimits { get; init; } = new();
     public TextSearchLimits SearchLimits { get; init; } = new();
+    /// <summary>What the interface is drawn at in place of the window's own scale.</summary>
+    public float? Scale { get; init; }
 }
 
 /// <summary>
@@ -94,36 +96,44 @@ public sealed partial class Workbench : IDisposable
         UpdateTitle();
     }
 
-    public void Run()
+    /// <param name="started">Called once, when the window shows its first picture.</param>
+    public void Run(Action? started = null)
     {
         // Work in the background may take every processor: the window still answers.
         Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
         var (x, y) = _context.CursorPos;
         _editor.Interface.SetPointer((float)x, (float)y, _leftButtonDown = _context.MouseDown(MouseButton.Left));
         RestoreFiles();
-        // The window is made hidden and comes up with a picture in it.
         DrawPendingFrame();
         _window.Show();
+        started?.Invoke();
         try
         {
-            while (!_window.ShouldClose)
-            {
-                DrawPendingFrame();
-                if (_redrawRequested) continue;
-
-                var blink = _window.IsFocused && !_window.IsIconified && TakesText ? _context.CaretBlinkTimeMs : 0;
-                _editor.CaretBlink = TimeSpan.FromMilliseconds(blink);
-                _editor.CaretEnabled = _window.IsFocused;
-                _context.PumpWait(blink > 0 ? (int)Math.Min(blink, int.MaxValue) : -1);
-                if (blink > 0) _redrawRequested = true;
-                while (_context.Poll(out var happened)) Handle(happened);
-            }
+            while (!_window.ShouldClose) Turn();
         }
         finally
         {
             SaveSession();
             _stop.Cancel();
         }
+    }
+
+    /// <summary>One turn of the window's loop: a frame where one is due, and then what the system has said since.</summary>
+    internal void Turn()
+    {
+        DrawPendingFrame();
+        // The system is heard while something moves too: a window that only draws does not answer.
+        if (_redrawRequested) _context.Pump();
+        else
+        {
+            var blink = _window.IsFocused && !_window.IsIconified && TakesText ? _context.CaretBlinkTimeMs : 0;
+            _editor.CaretBlink = TimeSpan.FromMilliseconds(blink);
+            _editor.CaretEnabled = _window.IsFocused;
+            _context.PumpWait(blink > 0 ? (int)Math.Min(blink, int.MaxValue) : -1);
+            if (blink > 0) _redrawRequested = true;
+        }
+
+        while (_context.Poll(out var happened)) Handle(happened);
     }
 
     internal void DrawPendingFrame()
@@ -140,8 +150,7 @@ public sealed partial class Workbench : IDisposable
         var seconds = (float)(now - _previousFrame).TotalSeconds;
         _previousFrame = now;
         if (!_isAnimating) seconds = Math.Min(seconds, LongestStep);
-        var scale = _window.ContentScale;
-        _scale = Math.Max(scale.X, scale.Y);
+        _scale = _options.Scale ?? _window.ContentScale.X;
         if (!float.IsFinite(_scale) || _scale <= 0) throw new InvalidOperationException("The window reported an invalid content scale.");
 
         var (width, height) = _window.FramebufferSize;
@@ -208,6 +217,9 @@ public sealed partial class Workbench : IDisposable
     /// <summary>Runs once the frame being drawn is done: what a click does may change what the frame shows.</summary>
     private void Later(Action action) => _afterFrame.Enqueue(action);
 
+    /// <summary>Has another frame drawn after the one that is due.</summary>
+    internal void KeepMoving() => Later(static () => { });
+
     /// <summary>Runs work away from the window's thread, and what comes of it on the window's.</summary>
     private void InBackground<T>(Func<T> work, Action<T> done, Action<Exception>? failed = null, CancellationToken stop = default) => Task.Run(() =>
     {
@@ -258,8 +270,8 @@ public sealed partial class Workbench : IDisposable
 
     private void ApplySettings()
     {
-        _theme = _data.Themes.GetValueOrDefault(_settings.Text("appearance.theme")) ?? _data.Themes.Values.First();
-        _locale = _data.Locales.GetValueOrDefault(_settings.Text("appearance.language")) ?? _data.Locales.Values.First();
+        _theme = _data.Theme(_settings);
+        _locale = _data.Locale(_settings);
         ShowTheme(_theme);
         _editor.Interface.SetPace(_settings.IsOn("appearance.motion") ? 1 : 0);
         var options = _editor.Code.Options with

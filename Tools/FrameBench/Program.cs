@@ -14,6 +14,12 @@ if (args is ["building", var buildHost, var logger])
     return;
 }
 
+if (args is ["start", var program])
+{
+    Starting.Measure(Path.GetFullPath(program));
+    return;
+}
+
 if (args is ["terminal"])
 {
     Flood.Measure();

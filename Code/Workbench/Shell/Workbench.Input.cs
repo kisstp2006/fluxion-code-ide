@@ -42,6 +42,10 @@ public sealed partial class Workbench
             case EventKind.FramebufferResize:
                 _graphics.Resize(happened.Size.Width, happened.Size.Height);
                 break;
+            case EventKind.Scale:
+                // On another screen, or after its setting changed, the window shows as much as before.
+                WindowSizing.Fit(_context, _window, _metrics, _width, _height);
+                break;
             case EventKind.Cursor:
                 SetPointer(happened.Cursor.X, happened.Cursor.Y, _leftButtonDown);
                 if (_leftButtonDown) _pressed?.DragTo((float)happened.Cursor.X, (float)happened.Cursor.Y);

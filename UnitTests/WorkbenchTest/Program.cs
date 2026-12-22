@@ -5,6 +5,7 @@ using Fluxion.Code.Workbench.Workspace;
 using Fluxion.Code.EditorCore.Search;
 using Fluxion.Code.Workbench.Commands;
 using Fluxion.Code.Workbench.Configuration;
+using Fluxion.Code.Workbench.Shell;
 using Fluxion.Platform;
 
 var checks = new List<(string Name, Action Run)>
@@ -21,6 +22,7 @@ var checks = new List<(string Name, Action Run)>
     ("the branch is read from a repository above the folder", Branch),
     ("git tells what changed, and stages, commits and discards", Git),
     ("keys become what a terminal's programs know", TerminalKeys),
+    ("a window has its size at the screen's scale and fits on it", WindowSizes),
 };
 
 foreach (var (name, run) in checks)
@@ -30,6 +32,19 @@ foreach (var (name, run) in checks)
 }
 
 Console.WriteLine($"{checks.Count} workbench checks passed.");
+
+static void WindowSizes()
+{
+    const float Share = 0.87f;
+    var fullHd = new Rect { Width = 1920, Height = 1032 };
+    var ultraHd = new Rect { Width = 3840, Height = 2064 };
+    Equal((1440u, 898u), WindowSizing.Pixels(1440, 898, 1, fullHd, Share));
+    Equal((1800u, 1125u), WindowSizing.Pixels(1440, 900, 1.25f, ultraHd, Share));
+    Equal((2880u, 1796u), WindowSizing.Pixels(1440, 900, 2, ultraHd, Share));
+    Equal((1670u, 898u), WindowSizing.Pixels(1440, 900, 2, fullHd, Share));
+    Equal((1280u, 800u), WindowSizing.Pixels(640, 400, 2, fullHd, Share));
+    Equal((2880u, 1800u), WindowSizing.Pixels(1440, 900, 2, null, Share));
+}
 
 static void OutputRetention()
 {

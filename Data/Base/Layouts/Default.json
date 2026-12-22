@@ -8,7 +8,7 @@
     "searchWidth": 380, "quickWidth": 620, "quickRows": 14, "quickRowHeight": 28, "popupWidth": 460, "popupRows": 10, "callWidth": 640,
     "menuWidth": 310, "findWidth": 400, "dialogWidth": 420, "settingsWidth": 820,
     "settingsNavigationWidth": 190, "settingsControlWidth": 220, "welcomeWidth": 380, "foldWidth": 14, "accentLine": 2,
-    "windowWidth": 1440, "windowHeight": 900, "windowMinimumWidth": 640, "windowMinimumHeight": 400,
+    "windowWidth": 1440, "windowHeight": 900, "windowMinimumWidth": 640, "windowMinimumHeight": 400, "windowScreenShare": 0.87,
     "wideToolbar": 1080, "narrowToolbar": 760
   },
   "menuBar": [

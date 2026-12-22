@@ -26,6 +26,13 @@ if (args is ["--part", var share, .. var rest])
     args = rest;
 }
 
+// "--scale 1.5" runs them as on a screen of that scale.
+if (args is ["--scale", var scaleText, .. var others])
+{
+    DesktopFixture.Scale = float.Parse(scaleText, System.Globalization.CultureInfo.InvariantCulture);
+    args = others;
+}
+
 var failed = 0;
 var tests = new (string Name, Action<DesktopFixture> Run)[]
 {
@@ -42,6 +49,21 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
     {
         desktop.Check(desktop.ClassificationChangesPixels(), "The source classification did not change the rendered frame.");
     }),
+    ("the window hears keys while something in it keeps moving", desktop =>
+    {
+        desktop.Key(Key.A, Mods.Control);
+        for (var turn = 0; turn < 3; turn++)
+        {
+            // Work that ends asks for the next frame, turn after turn.
+            desktop.KeepMoving();
+            desktop.SendToSystem('x');
+            desktop.Turn();
+        }
+
+        desktop.Check(desktop.Text == "xxx", $"The window took '{desktop.Text}' of what was typed.");
+    }),
+    ("the interface fills the window at any scale", desktop =>
+        desktop.Check(desktop.IsFilled, "The interface has another size than its window.")),
     ("typing, Tab and Ctrl+S in one event batch", desktop =>
     {
         desktop.Key(Key.A, Mods.Control);
@@ -117,11 +139,14 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.Key(Key.End);
         desktop.Type(' ');
         desktop.Draw();
-        desktop.Check(desktop.KeywordPixels() == colored, "Typing elsewhere changed the keyword's colour.");
+        desktop.Check(IsAsColored(), "Typing elsewhere changed the keyword's colour.");
         desktop.Key(Key.Home);
         desktop.Type(' ');
         desktop.Draw();
-        desktop.Check(desktop.KeywordPixels() == colored, "The colour did not move with its word.");
+        desktop.Check(IsAsColored(), "The colour did not move with its word.");
+
+        // Letters stand between pixels at most scales, and their edges then differ by where they are.
+        bool IsAsColored() => Math.Abs(desktop.KeywordPixels() - colored) <= (DesktopFixture.Scale == 1 ? 0 : colored / 2);
     }),
     ("Quick Open and a single click on an inactive tab", desktop =>
     {
@@ -693,6 +718,7 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
     string workspaceFolder, string firstPath, string secondPath, string folderPath, string childPath)
 {
     public const string InitialText = "class A { }";
+    public static float Scale { get; set; } = 1;
     private const uint WindowWidth = 1440;
     private const uint WindowHeight = 900;
     private const int RgbaBytesPerPixel = 4;
@@ -731,13 +757,17 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
                     </Project>
                     """);
             using var context = Context.Create();
+            var pixels = (Width: (uint)(WindowWidth * Scale), Height: (uint)(WindowHeight * Scale));
             var window = context.CreateWindow(new WindowOptions
             {
                 Title = "Fluxion Code Desktop Tests",
-                Width = WindowWidth,
-                Height = WindowHeight,
+                Width = pixels.Width,
+                Height = pixels.Height,
                 Visible = false,
             });
+            // Windows makes none larger than the screen unless it is told to.
+            window.SetSizeLimits(0, 0, pixels.Width, pixels.Height);
+            window.SetSize(pixels.Width, pixels.Height);
             var (width, height) = window.FramebufferSize;
             using var graphics = GraphicsDevice.ForWindow((nint)window.NativeHandle, width, height, capture: true);
             var user = System.IO.Path.Combine(workspace.FullName, "bin");
@@ -747,7 +777,7 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
             var data = WorkbenchData.Load(userDirectory: user);
             using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Icons, data.Fonts.Code);
             using var editor = new EditorView(graphics, fonts, EditorDocument.Open(firstPath));
-            using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions { WorkspaceRoot = workspace.FullName, Tooling = tooling });
+            using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions { WorkspaceRoot = workspace.FullName, Tooling = tooling, Scale = Scale });
             var desktop = new DesktopFixture(window, graphics, editor, workbench, workspace.FullName, firstPath, secondPath, folderPath, childPath);
             desktop.Draw();
             desktop.Draw();
@@ -775,6 +805,29 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
     public string Path => editor.Document.Path;
     public string Text => editor.Document.Text;
     public bool IsModified => editor.Document.IsModified;
+
+    /// <summary>Has the window draw another frame after the one that is due.</summary>
+    public void KeepMoving() => workbench.KeepMoving();
+    public bool IsFilled
+    {
+        get
+        {
+            const float LeastFilled = 0.95f;
+            if (!editor.Interface.BoxOf("source"u8, out var box)) return false;
+            var right = box.X + box.Width;
+            return right > graphics.Width * LeastFilled && right <= graphics.Width;
+        }
+    }
+
+    public void Turn() => workbench.Turn();
+
+    /// <summary>Puts a letter where Windows puts what is typed.</summary>
+    public void SendToSystem(char letter) => PostMessageW((nint)window.NativeHandle, CharacterMessage, letter, 0);
+
+    private const uint CharacterMessage = 0x0102;
+
+    [System.Runtime.InteropServices.DllImport("user32")]
+    private static extern int PostMessageW(nint window, uint message, nint first, nint second);
 
     public void CloseWindow() => workbench.Handle(new Event { Kind = EventKind.Close, Window = window.Id });
     public bool HasLanguage => workbench.HasLanguage;

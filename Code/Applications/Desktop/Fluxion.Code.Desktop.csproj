@@ -1,14 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>Fluxion.Code.Desktop</RootNamespace>
     <AssemblyName>FluxionCode</AssemblyName>
   </PropertyGroup>
-  <!-- A published program is compiled ahead, so that its first window does not wait for that. -->
+  <!-- A published program is compiled ahead, so that its first window does not wait for that: with the framework, as
+       otherwise its generic types over the program's own are still compiled as they are met, and that is most of them. -->
   <PropertyGroup Condition="'$(_IsPublishing)' == 'true'">
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <SelfContained>false</SelfContained>
+    <SelfContained>true</SelfContained>
     <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishReadyToRunComposite>true</PublishReadyToRunComposite>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Workbench/Fluxion.Code.Workbench.csproj" />

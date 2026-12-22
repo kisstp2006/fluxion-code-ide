@@ -51,6 +51,8 @@ public sealed record LayoutMetrics
     public uint WindowHeight { get; init; }
     public uint WindowMinimumWidth { get; init; }
     public uint WindowMinimumHeight { get; init; }
+    /// <summary>The largest part of a screen's width and height that a window is made for.</summary>
+    public float WindowScreenShare { get; init; }
     public float WideToolbar { get; init; }
     public float NarrowToolbar { get; init; }
 }
@@ -109,7 +111,7 @@ public sealed class WorkbenchData
         Languages = Read(Path.Combine(directory, "Languages", "Languages.json"), DataJson.Default.LanguageDefinitionArray);
         Syntax = Read(Path.Combine(directory, "Languages", "Syntax.json"), DataJson.Default.DictionaryStringString);
         Keys = Read(Path.Combine(directory, "Keymaps", "Default.json"), DataJson.Default.DictionaryStringDictionaryStringString);
-        Themes = Theme.ReadAll(Files(directory, "Themes", "*.theme"));
+        Themes = Configuration.Theme.ReadAll(Files(directory, "Themes", "*.theme"));
         var words = Files(directory, "Locales", "*.json")
             .ToDictionary(path => Path.GetFileNameWithoutExtension(path)!, path => Read(path, DataJson.Default.DictionaryStringString), StringComparer.OrdinalIgnoreCase);
         Locales = words.ToDictionary(pair => pair.Key, pair => new Locale(pair.Value, words[DefaultLocale]), StringComparer.OrdinalIgnoreCase);
@@ -130,6 +132,10 @@ public sealed class WorkbenchData
     /// <summary>The program's data, with the person's own themes and languages beside it.</summary>
     public static WorkbenchData Load(string? directory = null, string? userDirectory = null) =>
         new(directory ?? Path.Combine(AppContext.BaseDirectory, "Data", "Base"), userDirectory);
+
+    /// <summary>The theme that is set, or the first where there is none of that name.</summary>
+    public Theme Theme(Settings settings) => Themes.GetValueOrDefault(settings.Text("appearance.theme")) ?? Themes.Values.First();
+    public Locale Locale(Settings settings) => Locales.GetValueOrDefault(settings.Text("appearance.language")) ?? Locales.Values.First();
 
     public string? UserFile(string name) => UserDirectory is null ? null : Path.Combine(UserDirectory, name);
 

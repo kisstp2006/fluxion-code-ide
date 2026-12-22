@@ -77,7 +77,7 @@ public sealed unsafe class EditorView : IDisposable
     {
         _scale = scale;
         _ui.Tick(seconds);
-        _ui.Begin(Surface.Of(width / scale, height / scale, scale));
+        _ui.Begin(Surface.Of(width, height, scale));
         draw(_ui);
         _frameOpen = true;
     }
