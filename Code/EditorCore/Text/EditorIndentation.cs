@@ -10,14 +10,11 @@ public static class EditorIndentation
         return indentationWidth - column % indentationWidth;
     }
 
-    public static int LeadingCharactersToRemove(ReadOnlySpan<byte> leadingWhitespace, int indentationWidth)
+    public static int LeadingCharactersToRemove(ReadOnlySpan<char> line, int indentationWidth)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(indentationWidth);
-        if (leadingWhitespace.IsEmpty) return 0;
-        if (leadingWhitespace[0] == (byte)'\t') return 1;
-
-        var spaces = 0;
-        while (spaces < leadingWhitespace.Length && leadingWhitespace[spaces] == (byte)' ') spaces++;
-        return Math.Min(spaces, indentationWidth);
+        if (line.StartsWith('\t')) return 1;
+        var spaces = line.IndexOfAnyExcept(' ');
+        return Math.Min(spaces < 0 ? line.Length : spaces, indentationWidth);
     }
 }

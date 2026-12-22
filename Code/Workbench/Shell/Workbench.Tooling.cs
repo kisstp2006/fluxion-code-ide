@@ -161,18 +161,23 @@ public sealed partial class Workbench
         var identity = (path, hash.ToHashCode());
         if (_lastAnalysis == identity) return;
         _lastAnalysis = identity;
-        _editor.ClearClassifications();
         _analysisDelay?.Cancel();
         _analysisDelay?.Dispose();
         var delay = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
         _analysisDelay = delay;
         var wait = delay.Token;
-        var request = CaptureLanguageRequest(LanguageOperation.Analyze, path);
         _ = Task.Run(async () =>
         {
             try
             {
                 await Task.Delay(AnalysisDebounce, wait).ConfigureAwait(false);
+                var captured = new TaskCompletionSource<LanguageRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+                if (!PostTooling(() =>
+                {
+                    if (wait.IsCancellationRequested || !ReferenceEquals(_session, session) || _lastAnalysis != identity) captured.TrySetCanceled(wait);
+                    else captured.TrySetResult(CaptureLanguageRequest(LanguageOperation.Analyze, path));
+                })) return;
+                var request = await captured.Task.ConfigureAwait(false);
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
                 timeout.CancelAfter(LanguageRequestTimeout);
                 var reply = await session.Host.RequestAsync(request, timeout.Token).ConfigureAwait(false);
@@ -229,7 +234,7 @@ public sealed partial class Workbench
                     if (ReferenceEquals(_session, session) && version == _languageRequest && _activeDocumentPath == path &&
                         _editor.Document.Revision == revision &&
                         (hoverOffset is null ? _editor.CaretOffset == request.Position :
-                            _mouseHover && _editor.OffsetAtPoint(_hoverPoint.X, _hoverPoint.Y) == hoverOffset))
+                            _mouseHover && _editor.Code.OffsetAtPoint(_hoverPoint.X, _hoverPoint.Y) == hoverOffset))
                     {
                         if (hoverOffset is null || !string.IsNullOrWhiteSpace(reply.Detail))
                         {
@@ -296,6 +301,11 @@ public sealed partial class Workbench
         _showingHover = false;
     }
 
+    private void ClearLanguagePopupOnScroll()
+    {
+        if (_showingHover) ClearLanguagePopup();
+    }
+
     private void UpdateLanguageHover(float x, float y)
     {
         _mouseHover = !_leftButtonDown && _session is not null && !_quickOpenVisible && !_commandPaletteVisible &&
@@ -309,7 +319,7 @@ public sealed partial class Workbench
         }
         _hoverTimer ??= new Timer(_ => PostTooling(() =>
         {
-            if (_mouseHover && _editor.OffsetAtPoint(_hoverPoint.X, _hoverPoint.Y) is int offset)
+            if (_mouseHover && _editor.Code.OffsetAtPoint(_hoverPoint.X, _hoverPoint.Y) is int offset)
                 RequestLanguage(LanguageOperation.Inspect, offset);
         }));
         _hoverTimer.Change(HoverDelay, Timeout.InfiniteTimeSpan);
@@ -319,7 +329,7 @@ public sealed partial class Workbench
     {
         if (_languageRows.Length == 0 && _languageDetail is null) return;
         var scale = Math.Max(_window.ContentScale.X, _window.ContentScale.Y);
-        var offset = _showingHover ? _hoverPoint / scale + new Vector2(0, ui.Sizes.Tight) : ui.Caret(out var caret)
+        var offset = _showingHover ? _hoverPoint / scale + new Vector2(0, ui.Sizes.Tight) : CaretBox is { } caret
             ? new Vector2(caret.X / scale, (caret.Y + caret.Height) / scale)
             : new Vector2(ui.Sizes.Normal, ui.Sizes.MenubarHeight);
         var floating = new Floating { Attach = Attach.Root, Offset = offset, KeepOnScreen = true, ZIndex = 3 };
@@ -390,7 +400,7 @@ public sealed partial class Workbench
         var row = _languageRows[index];
         ClearLanguagePopup();
         FocusEditor();
-        if (row.Completion is { } item) _editor.ReplaceRange(item.Start, item.Length, item.Text);
+        if (row.Completion is { } item) _editor.Code.Replace(item.Start, item.Length, item.Text);
         if (row.Location is { } location) NavigateTo(location);
         if (row.Project is { } project)
         {

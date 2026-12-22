@@ -48,6 +48,71 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.Draw();
         desktop.Check(desktop.Text == "x   ", "Redo did not restore the indentation.");
     }),
+    ("a long file draws only its rows and follows the caret", desktop =>
+    {
+        desktop.Insert(new string('w', 400) + string.Concat(Enumerable.Range(1, 5000).Select(line => $"line {line}\n")));
+        desktop.Draw();
+        desktop.Check(desktop.FirstLine > 4900, "The caret at the end is not in view.");
+        desktop.Check(desktop.CaretIsUncovered, "The caret is under the horizontal scrollbar.");
+        desktop.Key(Key.Home, Mods.Control);
+        desktop.Draw();
+        desktop.Check(desktop.FirstLine == 0 && desktop.Position == (1, 1), "Ctrl+Home did not show the first line.");
+        desktop.Key(Key.PageDown);
+        desktop.Draw();
+        desktop.Check(desktop.FirstLine > 5 && desktop.Position.Line > 5, "Page Down did not move the view and the caret.");
+        var line = desktop.Position.Line;
+        desktop.Scroll(-2);
+        desktop.Draw();
+        desktop.Check(desktop.Position.Line == line, "The wheel moved the caret.");
+        desktop.Type('x');
+        desktop.Draw();
+        desktop.Check(desktop.Position == (line, 2), "Typing did not go to the caret.");
+    }),
+    ("the mouse places the caret and selects words, lines and drags", desktop =>
+    {
+        desktop.Insert("alpha beta\n\tgamma\n");
+        desktop.Draw();
+        desktop.ClickText(1, 8);
+        desktop.Check(desktop.Position == (1, 8), $"A click went to {desktop.Position}.");
+        desktop.ClickText(1, 8);
+        desktop.Check(desktop.Selected == "beta", "A double click did not select the word.");
+        desktop.ClickText(1, 8);
+        desktop.Check(desktop.Selected == "alpha beta\n", "A third click did not select the line.");
+        desktop.ClickText(2, 2);
+        desktop.Check(desktop.Position == (2, 2), "A click after a tab missed its character.");
+        desktop.DragText((1, 3), (2, 4));
+        desktop.Check(desktop.Selected == "pha beta\n\tga", $"A drag selected '{desktop.Selected}'.");
+        desktop.Key(Key.Delete);
+        desktop.Key(Key.Z, Mods.Control);
+        desktop.Check(desktop.Text.StartsWith("alpha beta\n\tgamma\n"), "Undo did not bring the dragged text back.");
+    }),
+    ("an input method shows its text without changing the document", desktop =>
+    {
+        desktop.Draw();
+        var before = desktop.CaretX;
+        desktop.Compose("ni");
+        desktop.Draw();
+        desktop.Check(desktop.CaretX > before, "The composed text was not shown before the caret.");
+        desktop.Check(!desktop.IsModified, "Composing changed the document.");
+        desktop.Compose(string.Empty);
+        desktop.Draw();
+        desktop.Check(desktop.CaretX == before, "The caret did not come back.");
+    }),
+    ("colours follow the text while it is typed", desktop =>
+    {
+        desktop.Classify(0, "class".Length, "keyword");
+        desktop.Draw();
+        var colored = desktop.AccentPixels();
+        desktop.Check(colored > 0, "The keyword was not coloured.");
+        desktop.Key(Key.End);
+        desktop.Type(' ');
+        desktop.Draw();
+        desktop.Check(desktop.AccentPixels() == colored, "Typing elsewhere changed the keyword's colour.");
+        desktop.Key(Key.Home);
+        desktop.Type(' ');
+        desktop.Draw();
+        desktop.Check(desktop.AccentPixels() == colored, "The colour did not move with its word.");
+    }),
     ("Quick Open and a single click on an inactive tab", desktop =>
     {
         desktop.Key(Key.P, Mods.Control);
@@ -230,6 +295,83 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
     public bool IsModified => editor.Document.IsModified;
 
     public void Draw() => workbench.DrawPendingFrame();
+
+    public int FirstLine => editor.Code.FirstLine;
+    public (int Line, int Column) Position => editor.Document.PositionAt(editor.Document.Buffer.Caret);
+    public string Selected => editor.Document.Buffer.SelectedText;
+
+    public void Insert(string text)
+    {
+        editor.Code.Insert(text);
+        Refresh();
+    }
+
+    public void Compose(string text)
+    {
+        editor.Code.SetPreedit(text, text.Length);
+        Refresh();
+    }
+
+    public bool CaretIsUncovered => editor.Code.IsOverText(editor.Code.CaretBox.X, editor.Code.CaretBox.Y + editor.Code.CaretBox.Height - 1);
+
+    public float CaretX => editor.Code.CaretBox.X;
+
+    private void Refresh() => workbench.Handle(new Event { Kind = EventKind.Refresh, Window = window.Id });
+
+    public void Classify(int start, int length, string name)
+    {
+        editor.SetClassifications([new SourceClassification(start, length, name)]);
+        Refresh();
+    }
+
+    public void Scroll(float notches)
+    {
+        MovePointer(TextPoint(1, 1));
+        workbench.Handle(new Event { Kind = EventKind.Scroll, Window = window.Id, Scroll = new ScrollData { Y = notches } });
+    }
+
+    public void ClickText(int line, int column) => DragText((line, column), (line, column));
+
+    public void DragText((int Line, int Column) from, (int Line, int Column) to)
+    {
+        var start = TextPoint(from.Line, from.Column);
+        var end = TextPoint(to.Line, to.Column);
+        SendMouseButton(KeyAction.Press, start.X, start.Y);
+        Draw();
+        if (start != end) MovePointer(end);
+        SendMouseButton(KeyAction.Release, end.X, end.Y);
+        Draw();
+    }
+
+    /// <summary>How many pixels of the code are in the accent colour.</summary>
+    public int AccentPixels()
+    {
+        var accent = Ink(Inks.Accent);
+        Check(editor.Interface.BoxOf("source"u8, out var box), "The code was missing from the rendered frame.");
+        var pixels = graphics.ReadPixels();
+        var found = 0;
+        for (var y = (int)box.Y; y < (int)(box.Y + box.Height); y++)
+        for (var x = (int)box.X; x < (int)(box.X + box.Width); x++)
+        {
+            var at = checked((int)(y * graphics.Width + x)) * RgbaBytesPerPixel;
+            if (Near(pixels[at], accent.R) && Near(pixels[at + 1], accent.G) && Near(pixels[at + 2], accent.B)) found++;
+        }
+
+        return found;
+
+        static bool Near(byte pixel, float ink) => Math.Abs(pixel - (ink > 1 ? ink : ink * byte.MaxValue)) <= 2;
+    }
+
+    private (float X, float Y) TextPoint(int line, int column)
+    {
+        var point = editor.Code.PointAt(editor.Document.OffsetAt(line, column));
+        return (point.X + 1, point.Y + 1);
+    }
+
+    private void MovePointer((float X, float Y) to) => workbench.Handle(new Event
+    {
+        Kind = EventKind.Cursor, Window = window.Id, Cursor = new CursorData { X = to.X, Y = to.Y },
+    });
 
     public void GoTo(int line, int column) => editor.GoTo(line, column);
 

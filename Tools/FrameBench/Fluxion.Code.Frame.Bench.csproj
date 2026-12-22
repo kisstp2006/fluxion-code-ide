@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Fluxion.Code.Frame.Bench</RootNamespace>
+    <AssemblyName>Fluxion.Code.Frame.Bench</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Code/Workbench/Fluxion.Code.Workbench.csproj" />
+    <None Include="../../Data/Base/Themes/*.theme" Link="Data/Base/Themes/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Data/Base/Icons/*.png" Link="Data/Base/Icons/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

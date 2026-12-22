@@ -11,5 +11,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fluxion.Code.Desktop.Tests" />
+    <InternalsVisibleTo Include="Fluxion.Code.Frame.Bench" />
   </ItemGroup>
 </Project>

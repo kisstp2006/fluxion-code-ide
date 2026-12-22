@@ -14,6 +14,9 @@ var checks = new List<(string Name, Action Run)>
     ("save preserves an external edit and the unsaved buffer", SaveConflict),
     ("line and column mapping uses UTF-16 offsets", PositionMapping),
     ("Tab indentation advances and removes to named stops", IndentationStops),
+    ("the line index matches the text after any edit", LineIndexFollowsEdits),
+    ("undoing back to the saved text clears the modified mark", SavedState),
+    ("words, double clicks and word deletion", Words),
 };
 
 static void SaveConflict()
@@ -175,9 +178,88 @@ static void IndentationStops()
     Equal(1, EditorIndentation.SpacesToNextStop(3, 4));
     Equal(4, EditorIndentation.SpacesToNextStop(4, 4));
     Equal(3, EditorIndentation.SpacesToNextStop(5, 4));
-    Equal(4, EditorIndentation.LeadingCharactersToRemove("        "u8, 4));
-    Equal(1, EditorIndentation.LeadingCharactersToRemove("\t  "u8, 4));
-    Equal(0, EditorIndentation.LeadingCharactersToRemove("text"u8, 4));
+    Equal(4, EditorIndentation.LeadingCharactersToRemove("        ", 4));
+    Equal(1, EditorIndentation.LeadingCharactersToRemove("\t  ", 4));
+    Equal(0, EditorIndentation.LeadingCharactersToRemove("text", 4));
+}
+
+static void LineIndexFollowsEdits()
+{
+    var random = new Random(7);
+    var buffer = new EditorBuffer("one\ntwo\n\nfour");
+    string[] pieces = ["", "x", "\n", "a\nb", "\n\n\n", "words in a row"];
+    for (var step = 0; step < 4000; step++)
+    {
+        switch (random.Next(8))
+        {
+            case 0: buffer.Undo(); break;
+            case 1: buffer.Redo(); break;
+            default:
+                var start = random.Next(buffer.Length + 1);
+                buffer.Select(start, Math.Min(buffer.Length, start + random.Next(12)));
+                buffer.Insert(pieces[random.Next(pieces.Length)]);
+                break;
+        }
+
+        var lines = buffer.Text.Split('\n');
+        Equal(lines.Length, buffer.LineCount);
+        Equal(lines.Max(line => line.Length), buffer.LongestLine);
+        var offset = 0;
+        for (var line = 0; line < lines.Length; line++)
+        {
+            Equal(offset, buffer.LineStart(line));
+            Equal(offset + lines[line].Length, buffer.LineEnd(line));
+            Equal(line, buffer.LineAt(offset + lines[line].Length));
+            offset += lines[line].Length + 1;
+        }
+    }
+}
+
+static void SavedState()
+{
+    var path = Path.Combine(AppContext.BaseDirectory, "saved-state-check.cs");
+    File.WriteAllText(path, "text");
+    try
+    {
+        var document = EditorDocument.Open(path);
+        document.Insert("a", typed: true);
+        True(document.IsModified);
+        document.Save();
+        document.Insert("b", typed: true);
+        True(document.IsModified);
+        document.Save();
+        True(!document.IsModified);
+        document.Insert(" more");
+        True(document.IsModified);
+        True(document.Buffer.Undo());
+        True(!document.IsModified);
+        True(document.Buffer.Undo());
+        Equal("text", document.Text);
+        True(document.IsModified);
+        True(document.Buffer.Redo());
+        True(!document.IsModified);
+    }
+    finally
+    {
+        File.Delete(path);
+    }
+}
+
+static void Words()
+{
+    var buffer = new EditorBuffer("var  name.First();\n  next");
+    Equal(5, buffer.WordBoundary(0, forward: true));
+    Equal(9, buffer.WordBoundary(5, forward: true));
+    Equal(5, buffer.WordBoundary(9, forward: false));
+    Equal(0, buffer.WordBoundary(5, forward: false));
+    Equal(18, buffer.WordBoundary(19, forward: false));
+    Equal((5, 9), buffer.WordAt(7));
+    Equal((5, 9), buffer.WordAt(9));
+    buffer.Select(9, 9);
+    True(buffer.DeleteWord(forward: false));
+    Equal("var  .First();\n  next", buffer.Text);
+    True(buffer.Undo());
+    Equal(9, buffer.Caret);
 }
 
 static void True(bool value)

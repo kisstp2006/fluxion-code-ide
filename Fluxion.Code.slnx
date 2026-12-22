@@ -21,5 +21,6 @@
   </Folder>
   <Folder Name="/Tools/">
     <Project Path="Tools/Bench/Fluxion.Code.EditorCore.Bench.csproj" />
+    <Project Path="Tools/FrameBench/Fluxion.Code.Frame.Bench.csproj" />
   </Folder>
 </Solution>

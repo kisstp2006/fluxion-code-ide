@@ -4,6 +4,9 @@ using System.Text;
 
 namespace Fluxion.Code.EditorCore.Text;
 
+/// <summary>One replacement: where it starts, how many characters went and how many came.</summary>
+public readonly record struct TextChange(int Start, int Removed, int Inserted);
+
 /// <summary>Mutable text with UTF-16 offsets and a bounded edit history.</summary>
 public sealed class EditorBuffer
 {
@@ -11,6 +14,7 @@ public sealed class EditorBuffer
     private readonly EditorBufferOptions _options;
     private readonly List<Edit> _undo = [];
     private readonly Stack<Edit> _redo = new();
+    private readonly LineIndex _lines;
     private char[] _storage;
     private int _gapStart;
     private int _gapEnd;
@@ -19,6 +23,10 @@ public sealed class EditorBuffer
     private int _caret;
     private long _historyBytes;
     private DateTimeOffset _lastTypingAt;
+    private long _state;
+    private long _baseState;
+    private long _lastState;
+    private int _longestLine = -1;
 
     public EditorBuffer(string text = "", EditorBufferOptions? options = null)
     {
@@ -28,6 +36,7 @@ public sealed class EditorBuffer
         _gapStart = text.Length;
         _gapEnd = _storage.Length;
         text.AsSpan().CopyTo(_storage);
+        _lines = new LineIndex(text);
         _snapshot = text;
         _anchor = _caret = text.Length;
     }
@@ -41,16 +50,34 @@ public sealed class EditorBuffer
     public long HistoryBytes => _historyBytes;
     public string Text => _snapshot ??= Materialize();
 
+    /// <summary>Names the text as the history knows it: undoing back to a state gives its number again.</summary>
+    public long State => _state;
+    public int LineCount => _lines.Count;
+    public int LongestLine => _longestLine < 0 ? _longestLine = _lines.LongestLine(Length) : _longestLine;
+    public char this[int offset] => GetCharAt(offset);
+
+    public event Action<TextChange>? Changed;
+
+    public int LineAt(int offset) => _lines.LineAt(Math.Clamp(offset, 0, Length));
+    public int LineStart(int line) => _lines.StartOf(line);
+    public int LineEnd(int line) => line + 1 < _lines.Count ? _lines.StartOf(line + 1) - 1 : Length;
+    public void CopyTo(int start, Span<char> destination) => CopyRange(start, destination);
+    public string SelectedText => GetRange(Math.Min(_anchor, _caret), Math.Abs(_caret - _anchor));
+
     public void SetText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        var previousLength = Length;
         _storage = new char[checked(text.Length + _options.InitialGapCapacity)];
         text.AsSpan().CopyTo(_storage);
         _gapStart = text.Length;
         _gapEnd = _storage.Length;
+        _lines.Reset(text);
+        _longestLine = -1;
         _snapshot = text;
         _anchor = _caret = text.Length;
         ClearHistory();
+        Changed?.Invoke(new TextChange(0, previousLength, text.Length));
     }
 
     /// <summary>Reconciles text supplied by an external view without duplicating its undo history.</summary>
@@ -68,24 +95,6 @@ public sealed class EditorBuffer
         _snapshot = text;
         _anchor = _caret = Math.Clamp(_caret, 0, Length);
         ClearHistory();
-        return true;
-    }
-
-    internal bool ApplyViewEdit(string text, int anchor, int caret, bool typed)
-    {
-        var current = Text;
-        if (string.Equals(current, text, StringComparison.Ordinal)) return false;
-        var start = CommonPrefixLength(current, text);
-        var suffix = CommonSuffixLength(current, text, start);
-        var removed = current.Substring(start, current.Length - start - suffix);
-        var inserted = text.Substring(start, text.Length - start - suffix);
-        var beforeAnchor = _anchor;
-        var beforeCaret = _caret;
-        ReplaceRange(start, removed.Length, inserted);
-        _snapshot = text;
-        _anchor = Math.Clamp(anchor, 0, Length);
-        _caret = Math.Clamp(caret, 0, Length);
-        RecordEdit(start, removed, inserted, beforeAnchor, beforeCaret, typed);
         return true;
     }
 
@@ -133,6 +142,61 @@ public sealed class EditorBuffer
         return Replace(_caret, NextTextElement(_caret) - _caret, string.Empty, false);
     }
 
+    public bool DeleteWord(bool forward)
+    {
+        if (HasSelection) return Insert(string.Empty);
+        var to = WordBoundary(_caret, forward);
+        return to != _caret && Replace(Math.Min(to, _caret), Math.Abs(to - _caret), string.Empty, false);
+    }
+
+    /// <summary>Replaces a range as one step to undo, and leaves the selection where it is told.</summary>
+    public bool Replace(int start, int length, string text, int anchor, int caret)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(start, Length - length);
+        if (length == 0 && text.Length == 0) return false;
+        BreakTypingGroup();
+        return Replace(start, length, text, false, anchor, caret);
+    }
+
+    /// <summary>The far side of the word, or the run of marks, next to an offset.</summary>
+    public int WordBoundary(int offset, bool forward)
+    {
+        var at = Math.Clamp(offset, 0, Length);
+        if (forward)
+        {
+            if (at < Length && GetCharAt(at) == '\n') return at + 1;
+            var kind = at < Length ? KindOf(GetCharAt(at)) : CharacterKind.Space;
+            while (at < Length && KindOf(GetCharAt(at)) == kind && GetCharAt(at) != '\n') at++;
+            while (at < Length && KindOf(GetCharAt(at)) == CharacterKind.Space && GetCharAt(at) != '\n') at++;
+        }
+        else
+        {
+            if (at > 0 && GetCharAt(at - 1) == '\n') return at - 1;
+            while (at > 0 && KindOf(GetCharAt(at - 1)) == CharacterKind.Space && GetCharAt(at - 1) != '\n') at--;
+            var kind = at > 0 ? KindOf(GetCharAt(at - 1)) : CharacterKind.Space;
+            while (at > 0 && KindOf(GetCharAt(at - 1)) == kind && GetCharAt(at - 1) != '\n') at--;
+        }
+
+        return ClampTextElementBoundary(at);
+    }
+
+    public (int Start, int End) WordAt(int offset)
+    {
+        offset = Math.Clamp(offset, 0, Length);
+        var line = _lines.LineAt(offset);
+        var (first, last) = (LineStart(line), LineEnd(line));
+        if (first == last) return (offset, offset);
+        var kind = KindOf(GetCharAt(Math.Min(offset, last - 1)));
+        if (offset > first && kind != CharacterKind.Word && KindOf(GetCharAt(offset - 1)) == CharacterKind.Word) kind = CharacterKind.Word;
+        var (start, end) = (offset, offset);
+        while (start > first && KindOf(GetCharAt(start - 1)) == kind) start--;
+        while (end < last && KindOf(GetCharAt(end)) == kind) end++;
+        return (start, end);
+    }
+
     public void MoveLeft(bool extendSelection = false)
     {
         MoveTo(HasSelection && !extendSelection ? Math.Min(_anchor, _caret) : PreviousTextElement(_caret), extendSelection);
@@ -143,19 +207,9 @@ public sealed class EditorBuffer
         MoveTo(HasSelection && !extendSelection ? Math.Max(_anchor, _caret) : NextTextElement(_caret), extendSelection);
     }
 
-    public void MoveHome(bool extendSelection = false)
-    {
-        var lineStart = _caret;
-        while (lineStart > 0 && GetCharAt(lineStart - 1) != '\n') lineStart--;
-        MoveTo(lineStart, extendSelection);
-    }
+    public void MoveHome(bool extendSelection = false) => MoveTo(LineStart(_lines.LineAt(_caret)), extendSelection);
 
-    public void MoveEnd(bool extendSelection = false)
-    {
-        var lineEnd = _caret;
-        while (lineEnd < Length && GetCharAt(lineEnd) != '\n') lineEnd++;
-        MoveTo(lineEnd, extendSelection);
-    }
+    public void MoveEnd(bool extendSelection = false) => MoveTo(LineEnd(_lines.LineAt(_caret)), extendSelection);
 
     public bool Undo()
     {
@@ -163,6 +217,7 @@ public sealed class EditorBuffer
         var index = _undo.Count - 1;
         var edit = _undo[index];
         _undo.RemoveAt(index);
+        _state = index > 0 ? _undo[index - 1].State : _baseState;
         ReplaceRange(edit.Start, edit.Inserted.Length, edit.Removed);
         _anchor = edit.BeforeAnchor;
         _caret = edit.BeforeCaret;
@@ -175,6 +230,7 @@ public sealed class EditorBuffer
     {
         if (_redo.Count == 0) return false;
         var edit = _redo.Pop();
+        _state = edit.State;
         ReplaceRange(edit.Start, edit.Removed.Length, edit.Inserted.ToString());
         _anchor = edit.AfterAnchor;
         _caret = edit.AfterCaret;
@@ -183,7 +239,7 @@ public sealed class EditorBuffer
         return true;
     }
 
-    private void MoveTo(int offset, bool extendSelection)
+    public void MoveTo(int offset, bool extendSelection = false)
     {
         _caret = ClampTextElementBoundary(offset);
         if (!extendSelection) _anchor = _caret;
@@ -198,7 +254,7 @@ public sealed class EditorBuffer
         return offset;
     }
 
-    private int PreviousTextElement(int offset)
+    public int PreviousTextElement(int offset)
     {
         if (offset <= 0) return 0;
         var index = PreviousScalarStart(offset);
@@ -249,7 +305,7 @@ public sealed class EditorBuffer
             character.Value is >= 0xE0100 and <= 0xE01EF || character.Value is >= 0xE0020 and <= 0xE007F;
     }
 
-    private int NextTextElement(int offset)
+    public int NextTextElement(int offset)
     {
         if (offset >= Length) return Length;
         var first = GetRuneAt(offset);
@@ -277,15 +333,22 @@ public sealed class EditorBuffer
         inserted.AsSpan().CopyTo(_storage.AsSpan(_gapStart));
         _gapStart += inserted.Length;
         _snapshot = null;
+        _lines.Replace(start, removeLength, inserted);
+        _longestLine = -1;
+        Changed?.Invoke(new TextChange(start, removeLength, inserted.Length));
     }
 
-    private bool Replace(int start, int removeLength, string inserted, bool typed)
+    private bool Replace(int start, int removeLength, string inserted, bool typed) =>
+        Replace(start, removeLength, inserted, typed, start + inserted.Length, start + inserted.Length);
+
+    private bool Replace(int start, int removeLength, string inserted, bool typed, int anchor, int caret)
     {
         var beforeAnchor = _anchor;
         var beforeCaret = _caret;
         var removed = GetRange(start, removeLength);
         ReplaceRange(start, removeLength, inserted);
-        _anchor = _caret = start + inserted.Length;
+        _anchor = ClampTextElementBoundary(anchor);
+        _caret = ClampTextElementBoundary(caret);
         RecordEdit(start, removed, inserted, beforeAnchor, beforeCaret, typed);
         return true;
     }
@@ -377,6 +440,7 @@ public sealed class EditorBuffer
     {
         var now = DateTimeOffset.UtcNow;
         ClearRedo();
+        _state = ++_lastState;
         var canCoalesce = typed && removed.Length == 0 && inserted.Length == 1 && IsIdentifierPart(inserted[0]) &&
             _undo.Count > 0 && _undo[^1].Removed.Length == 0 && _undo[^1].Start + _undo[^1].Inserted.Length == start &&
             _undo[^1].Inserted.Length > 0 && IsIdentifierPart(_undo[^1].Inserted[^1]) &&
@@ -388,6 +452,7 @@ public sealed class EditorBuffer
             _undo[^1].Inserted.Append(inserted);
             _undo[^1].AfterAnchor = _anchor;
             _undo[^1].AfterCaret = _caret;
+            _undo[^1].State = _state;
             _historyBytes += _undo[^1].EstimatedBytes - previousSize;
             _lastTypingAt = now;
             TrimHistory();
@@ -395,7 +460,7 @@ public sealed class EditorBuffer
             return;
         }
 
-        var edit = new Edit(start, removed, inserted, beforeAnchor, beforeCaret, _anchor, _caret);
+        var edit = new Edit(start, removed, inserted, beforeAnchor, beforeCaret, _anchor, _caret) { State = _state };
         AddToUndo(edit);
         _lastTypingAt = now;
     }
@@ -413,6 +478,7 @@ public sealed class EditorBuffer
         {
             if (_undo.Count == 0) break;
             _historyBytes -= _undo[0].EstimatedBytes;
+            _baseState = _undo[0].State;
             _undo.RemoveAt(0);
         }
 
@@ -423,6 +489,7 @@ public sealed class EditorBuffer
     {
         _undo.Clear();
         _redo.Clear();
+        _state = _baseState = ++_lastState;
         _historyBytes = 0;
         BreakTypingGroup();
     }
@@ -434,6 +501,13 @@ public sealed class EditorBuffer
         foreach (var edit in _redo) _historyBytes -= edit.EstimatedBytes;
         _redo.Clear();
     }
+
+    private enum CharacterKind { Space, Word, Mark }
+
+    private static CharacterKind KindOf(char character) =>
+        char.IsWhiteSpace(character) ? CharacterKind.Space :
+        IsIdentifierPart(character) || char.IsSurrogate(character) || char.GetUnicodeCategory(character) is UnicodeCategory.NonSpacingMark ? CharacterKind.Word :
+        CharacterKind.Mark;
 
     private static bool IsIdentifierPart(char character) => char.IsLetterOrDigit(character) || character == '_';
 
@@ -466,6 +540,7 @@ public sealed class EditorBuffer
     private sealed class Edit(int start, string removed, string inserted, int beforeAnchor, int beforeCaret, int afterAnchor, int afterCaret)
     {
         public int Start { get; } = start;
+        public long State { get; set; }
         public string Removed { get; } = removed;
         public System.Text.StringBuilder Inserted { get; } = new(inserted);
         public int BeforeAnchor { get; } = beforeAnchor;

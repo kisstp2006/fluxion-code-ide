@@ -172,11 +172,13 @@ public sealed partial class Workbench : IDisposable
                 DrawPendingFrame();
                 if (_redrawRequested) continue;
 
-                var blinkInterval = _window.IsFocused && !_window.IsIconified && _editor.Interface.FocusedEdit(out _)
+                var blinkInterval = _window.IsFocused && !_window.IsIconified && TakesText
                     ? _context.CaretBlinkTimeMs
                     : 0;
                 _context.PumpWait(blinkInterval > 0 ? (int)Math.Min(blinkInterval, int.MaxValue) : -1);
                 if (blinkInterval > 0) _redrawRequested = true;
+                _editor.CaretBlink = TimeSpan.FromMilliseconds(blinkInterval);
+                _editor.CaretEnabled = _window.IsFocused;
                 while (_context.Poll(out var happened)) Handle(happened);
             }
         }
@@ -209,6 +211,7 @@ public sealed partial class Workbench : IDisposable
         _editor.UpdateDocumentStatus();
         _editor.BuildFrame(width, height, surfaceScale, seconds, _drawWorkbench);
         _graphics.DrawFrame();
+        if (_editor.Code.NeedsFrame) _redrawRequested = true;
         var pointer = _editor.Interface.PointerState();
         if (pointer.State is PointerState.PressedThisFrame or PointerState.ReleasedThisFrame)
             _editor.Interface.SetPointer(pointer.Position.X, pointer.Position.Y, _leftButtonDown);
@@ -328,7 +331,7 @@ public sealed partial class Workbench : IDisposable
         if (!compact) _editor.DrawIcon(ui, FolderIcon);
         if (ui.Button("toolbar-open-folder"u8, "Open Folder"u8)) RequestOpenFolder();
         if (!compact) _editor.DrawIcon(ui, SaveIcon);
-        if (!minimal && ui.Button("toolbar-save"u8, "Save All"u8, new ButtonOptions { Disabled = _documents.All(static tab => !tab.Document.IsModified) }))
+        if (!minimal && ui.Button("toolbar-save"u8, "Save All"u8, new ButtonOptions { Disabled = _documents.TrueForAll(static tab => !tab.Document.IsModified) }))
             SaveAll();
         if (_workspaceProject is not null && _tooling is not null)
         {
@@ -506,7 +509,7 @@ public sealed partial class Workbench : IDisposable
                 Height = Sizing.Grow(),
                 Padding = Padding.All(ui.Sizes.Tight),
             });
-            if (_editor.DrawEditorInput()) _redrawRequested = true;
+            _editor.DrawCode();
             ui.Close();
             ui.Close();
 
@@ -941,7 +944,6 @@ public sealed partial class Workbench : IDisposable
     private void ActivateDocument(OpenDocumentTab tab)
     {
         if (ReferenceEquals(_editor.Document, tab.Document)) return;
-        _editor.SynchronizeText();
         _editor.SetDocument(tab.Document);
         ClearLanguagePopup();
         CompleteNavigation();
@@ -953,7 +955,6 @@ public sealed partial class Workbench : IDisposable
 
     private void CloseDocument(OpenDocumentTab tab)
     {
-        if (ReferenceEquals(_editor.Document, tab.Document)) _editor.SynchronizeText();
         if (tab.Document.IsModified)
         {
             _notice = "Save this file before closing its tab.";
@@ -978,14 +979,12 @@ public sealed partial class Workbench : IDisposable
 
     private void SaveAll()
     {
-        _editor.SynchronizeText();
         foreach (var tab in _documents) SaveDocument(tab);
     }
 
     private void SaveDocument(OpenDocumentTab tab)
     {
         var document = tab.Document;
-        if (ReferenceEquals(_editor.Document, document)) _editor.SynchronizeText();
         if (!document.IsModified || !_savingPaths.Add(document.Path)) return;
         _workspaceStatus = "Saving…";
         UpdateWorkspaceStatus();
@@ -1139,11 +1138,15 @@ public sealed partial class Workbench : IDisposable
         }
     }
 
+    private bool TakesText => _editor.SourceFocused || _editor.Interface.FocusedEdit(out _);
+
+    private Box? CaretBox => _editor.SourceFocused ? _editor.Code.CaretBox : _editor.Interface.Caret(out var caret) ? caret : null;
+
     private void UpdateWindowTextState()
     {
-        var editing = _editor.Interface.FocusedEdit(out _);
+        var editing = TakesText;
         if (_window.TextInput != editing) _window.TextInput = editing;
-        if (editing && _editor.Interface.Caret(out var caret))
+        if (editing && CaretBox is { } caret)
         {
             var lineHeight = Math.Max(caret.Height, _editor.Interface.Sizes.FontSize);
             _window.SetTextInputArea((int)MathF.Floor(caret.X), (int)MathF.Floor(caret.Y),
@@ -1163,7 +1166,6 @@ public sealed partial class Workbench : IDisposable
         switch (happened.Kind)
         {
             case EventKind.Close:
-                _editor.SynchronizeText();
                 if (_documents.Any(static tab => tab.Document.IsModified))
                 {
                     _notice = "Save all modified files before closing.";
@@ -1186,6 +1188,7 @@ public sealed partial class Workbench : IDisposable
                 break;
             case EventKind.Cursor:
                 SetPointer(happened.Cursor.X, happened.Cursor.Y, _leftButtonDown);
+                if (_leftButtonDown) _editor.Code.DragTo((float)happened.Cursor.X, (float)happened.Cursor.Y);
                 UpdateLanguageHover((float)happened.Cursor.X, (float)happened.Cursor.Y);
                 break;
             case EventKind.MouseButton:
@@ -1193,11 +1196,11 @@ public sealed partial class Workbench : IDisposable
                     ? happened.Button.Action != KeyAction.Release
                     : _leftButtonDown;
                 SetPointer(happened.Button.X, happened.Button.Y, down);
+                HandleCodePointer(happened.Button);
                 if (down) UpdateLanguageHover((float)happened.Button.X, (float)happened.Button.Y);
                 break;
             case EventKind.Scroll:
-                _editor.Interface.ScrollHovered((float)happened.Scroll.X, (float)happened.Scroll.Y);
-                _redrawRequested = true;
+                HandleScroll((float)happened.Scroll.X, (float)happened.Scroll.Y);
                 break;
             case EventKind.Char when _editor.Interface.WantsKeyboard():
                 TypeCharacter(happened.Character.Codepoint);
@@ -1205,6 +1208,9 @@ public sealed partial class Workbench : IDisposable
                 break;
             case EventKind.Key:
                 HandleKey(happened.Key);
+                break;
+            case EventKind.Preedit:
+                ApplyPreedit();
                 break;
             case EventKind.TextEdited:
                 ApplyPlatformText();
@@ -1370,35 +1376,21 @@ public sealed partial class Workbench : IDisposable
         }
 
         if (!_editor.Interface.WantsKeyboard() || _documents.Count == 0) return;
-        _editor.CaptureSelection();
-        if (_editor.SourceFocused && _editor.Document.IsReadOnly &&
-            (key.Key is Key.Tab or Key.Backspace or Key.Delete or Key.Enter or Key.KpEnter ||
-             control && key.Key is Key.V or Key.X or Key.Z or Key.Y))
-            return;
-
-        if (control && _editor.SourceFocused && key.Key is Key.Z or Key.Y)
+        if (_editor.SourceFocused)
         {
-            _editor.StepHistory(undo: key.Key == Key.Z && !shift);
-            _redrawRequested = true;
+            if (!HandleCodeKey(key.Key, control, shift) && control) _redrawRequested = true;
             return;
         }
 
         if (key.Key == Key.Tab)
         {
-            var focusId = _editor.Interface.FocusId();
-            if (_quickOpenVisible || _commandPaletteVisible || focusId == Ui.Identify(QuickOpenId) ||
-                focusId == Ui.Identify(CommandSearchId) || focusId != Ui.Identify("source"u8))
-                _editor.Interface.Navigate((byte)(shift ? Way.Previous : Way.Next));
-            else if (shift) _editor.RemoveIndent(_options.IndentationWidth);
-            else _editor.InsertIndent(_options.IndentationWidth);
-            if (_editor.SourceFocused) _editor.SynchronizeText();
+            _editor.Interface.Navigate((byte)(shift ? Way.Previous : Way.Next));
             _redrawRequested = true;
             return;
         }
 
         if (control && HandleClipboardShortcut(key.Key))
         {
-            if (_editor.SourceFocused && key.Key != Key.C) _editor.SynchronizeText();
             _redrawRequested = true;
             return;
         }
@@ -1424,8 +1416,6 @@ public sealed partial class Workbench : IDisposable
         if (key.Key is Key.Enter or Key.KpEnter) _editor.Interface.TypeText("\n"u8);
         else if (action.Kind != byte.MaxValue) _editor.Interface.TextAction(action);
         else if (!control) return;
-        if (_editor.SourceFocused && key.Key is Key.Backspace or Key.Delete or Key.Enter or Key.KpEnter)
-            _editor.SynchronizeText();
         _redrawRequested = true;
     }
 
@@ -1450,24 +1440,26 @@ public sealed partial class Workbench : IDisposable
 
     private void TypeCharacter(uint codepoint)
     {
-        if (_editor.SourceFocused && _editor.Document.IsReadOnly) return;
         Span<byte> encoded = stackalloc byte[sizeof(int)];
         if (!Rune.IsValid((int)codepoint)) return;
         var rune = new Rune((int)codepoint);
+        if (_editor.SourceFocused)
+        {
+            if (Rune.IsControl(rune)) return;
+            _editor.Code.Insert(rune.ToString(), typed: true);
+            _editor.WakeCaret();
+            return;
+        }
+
         var length = rune.EncodeToUtf8(encoded);
-        _editor.CaptureSelection();
         _editor.Interface.TypeText(encoded[..length]);
-        if (_editor.SourceFocused) _editor.SynchronizeText(typed: true);
     }
 
     private void ApplyPlatformText()
     {
-        if (_editor.SourceFocused && _editor.Document.IsReadOnly) return;
         var edited = _context.EditedText;
         var bytes = Encoding.UTF8.GetBytes(edited.Text);
-        _editor.CaptureSelection();
         _editor.Interface.ReplaceFocusedText(bytes, edited.SelectionStart, edited.SelectionEnd);
-        if (_editor.SourceFocused) _editor.SynchronizeText();
     }
 
     private void SaveDocumentForPath(string path)

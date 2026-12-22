@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Security.Cryptography;
 using System.Text;
+using Fluxion.Code.EditorCore.Commands;
 using Fluxion.Code.EditorCore.Text;
 
 namespace Fluxion.Code.EditorCore.Documents;
@@ -8,13 +9,12 @@ namespace Fluxion.Code.EditorCore.Documents;
 public sealed class EditorDocument
 {
     private static long _versionClock;
-    private readonly TextLines _lines;
     private readonly Encoding _encoding;
     private readonly bool _hasByteOrderMark;
     private readonly string _lineEnding;
     private readonly EditorBuffer _buffer;
     private readonly object _saveGate = new();
-    private string _savedText;
+    private long _savedState;
     private byte[] _diskHash;
     private long _revision;
     private long _saveSequence;
@@ -28,8 +28,9 @@ public sealed class EditorDocument
         _buffer = new EditorBuffer(normalized);
         _encoding = encoding;
         _hasByteOrderMark = hasByteOrderMark;
-        _lines = new TextLines(normalized);
-        _savedText = normalized;
+        _buffer.Select(0, 0);
+        _buffer.Changed += _ => UpdateRevision();
+        _savedState = _buffer.State;
         _diskHash = diskHash;
         IsReadOnly = readOnly;
         UpdateRevision();
@@ -39,9 +40,9 @@ public sealed class EditorDocument
     public string Text => _buffer.Text;
     public EditorBuffer Buffer => _buffer;
     public bool IsReadOnly { get; }
-    public int LineCount => _lines.Count;
+    public int LineCount => _buffer.LineCount;
     public long Revision => Interlocked.Read(ref _revision);
-    public bool IsModified => !string.Equals(Text, Volatile.Read(ref _savedText), StringComparison.Ordinal);
+    public bool IsModified => _buffer.State != Interlocked.Read(ref _savedState);
 
     public static EditorDocument Open(string path)
     {
@@ -59,55 +60,81 @@ public sealed class EditorDocument
     {
         if (IsReadOnly) return false;
         var normalized = NormalizeLineEndings(text);
-        if (string.Equals(Text, normalized, StringComparison.Ordinal)) return false;
-
-        var previous = Text;
-        _lines.Update(previous, normalized);
-        _buffer.SynchronizeText(normalized);
-        UpdateRevision();
-        return true;
+        return _buffer.SynchronizeText(normalized);
     }
 
-    public bool ApplyViewEdit(string text, int anchor, int caret, bool typed)
+    /// <summary>Puts text where the selection is, as typed or as one paste.</summary>
+    public bool Insert(string text, bool typed = false) => !IsReadOnly && _buffer.Insert(NormalizeLineEndings(text), typed);
+
+    public bool Replace(int start, int length, string text)
     {
-        if (IsReadOnly) return false;
-        var previous = Text;
+        if (IsReadOnly || start < 0 || length < 0 || start > _buffer.Length - length) return false;
         var normalized = NormalizeLineEndings(text);
-        if (normalized.Length != text.Length)
+        return _buffer.Replace(start, length, normalized, start + normalized.Length, start + normalized.Length);
+    }
+
+    /// <summary>Does what needs no view. Moving by rows is the view's.</summary>
+    public bool Perform(EditorCommand command, bool extendSelection, int indentationWidth)
+    {
+        switch (command)
         {
-            anchor = NormalizeOffset(text, anchor);
-            caret = NormalizeOffset(text, caret);
+            case EditorCommand.Left: _buffer.MoveLeft(extendSelection); return true;
+            case EditorCommand.Right: _buffer.MoveRight(extendSelection); return true;
+            case EditorCommand.WordLeft: _buffer.MoveTo(_buffer.WordBoundary(_buffer.Caret, forward: false), extendSelection); return true;
+            case EditorCommand.WordRight: _buffer.MoveTo(_buffer.WordBoundary(_buffer.Caret, forward: true), extendSelection); return true;
+            case EditorCommand.LineStart: _buffer.MoveHome(extendSelection); return true;
+            case EditorCommand.LineEnd: _buffer.MoveEnd(extendSelection); return true;
+            case EditorCommand.TextStart: _buffer.MoveTo(0, extendSelection); return true;
+            case EditorCommand.TextEnd: _buffer.MoveTo(_buffer.Length, extendSelection); return true;
+            case EditorCommand.SelectAll: _buffer.SelectAll(); return true;
         }
-        return _buffer.ApplyViewEdit(normalized, anchor, caret, typed) && RecordChange(previous);
+
+        if (IsReadOnly) return false;
+        return command switch
+        {
+            EditorCommand.Backspace => _buffer.Backspace(),
+            EditorCommand.Delete => _buffer.Delete(),
+            EditorCommand.DeleteWordLeft => _buffer.DeleteWord(forward: false),
+            EditorCommand.DeleteWordRight => _buffer.DeleteWord(forward: true),
+            EditorCommand.NewLine => _buffer.Insert("\n"),
+            EditorCommand.Indent => Indent(indentationWidth),
+            EditorCommand.Unindent => Unindent(indentationWidth),
+            EditorCommand.Undo => _buffer.Undo(),
+            EditorCommand.Redo => _buffer.Redo(),
+            _ => false,
+        };
     }
 
-    public bool Undo() => StepHistory(undo: true);
-
-    public bool Redo() => StepHistory(undo: false);
-
-    private bool StepHistory(bool undo)
+    private bool Indent(int width)
     {
-        var previous = Text;
-        return (undo ? _buffer.Undo() : _buffer.Redo()) && RecordChange(previous);
+        var start = Math.Min(_buffer.Anchor, _buffer.Caret);
+        var column = 0;
+        for (var at = _buffer.LineStart(_buffer.LineAt(start)); at < start; at = _buffer.NextTextElement(at)) column++;
+        return _buffer.Insert(new string(' ', EditorIndentation.SpacesToNextStop(column, width)));
     }
 
-    private bool RecordChange(string previous)
+    private bool Unindent(int width)
     {
-        _lines.Update(previous, Text);
-        UpdateRevision();
-        return true;
+        var line = _buffer.LineAt(_buffer.Caret);
+        var start = _buffer.LineStart(line);
+        Span<char> leading = stackalloc char[Math.Min(width, _buffer.LineEnd(line) - start)];
+        _buffer.CopyTo(start, leading);
+        var removed = EditorIndentation.LeadingCharactersToRemove(leading, width);
+        return _buffer.Replace(start, removed, string.Empty, After(_buffer.Anchor), After(_buffer.Caret));
+
+        int After(int offset) => offset <= start ? offset : Math.Max(start, offset - removed);
     }
 
     private void UpdateRevision() => Interlocked.Exchange(ref _revision, Interlocked.Increment(ref _versionClock));
 
     public (int Line, int Column) PositionAt(int offset)
     {
-        offset = Math.Clamp(offset, 0, Text.Length);
-        var line = _lines.LineAt(offset);
-        var column = offset - _lines.StartOf(line);
-        for (var index = _lines.StartOf(line); index < offset; index++)
+        offset = Math.Clamp(offset, 0, _buffer.Length);
+        var line = _buffer.LineAt(offset);
+        var column = offset - _buffer.LineStart(line);
+        for (var index = _buffer.LineStart(line); index < offset; index++)
         {
-            if (char.IsLowSurrogate(Text[index])) column--;
+            if (char.IsLowSurrogate(_buffer[index])) column--;
         }
 
         return (line + 1, column + 1);
@@ -115,25 +142,26 @@ public sealed class EditorDocument
 
     public int OffsetAt(int line, int column)
     {
-        var index = Math.Clamp(line - 1, 0, _lines.Count - 1);
-        var start = _lines.StartOf(index);
-        var end = index + 1 < _lines.Count ? _lines.StartOf(index + 1) - 1 : Text.Length;
+        var index = Math.Clamp(line - 1, 0, _buffer.LineCount - 1);
+        var start = _buffer.LineStart(index);
+        var end = _buffer.LineEnd(index);
         return start + Math.Clamp(column - 1, 0, end - start);
     }
 
     public void Save()
     {
-        SaveSnapshot(Text, Interlocked.Increment(ref _saveSequence), CancellationToken.None);
+        SaveSnapshot(Text, _buffer.State, Interlocked.Increment(ref _saveSequence), CancellationToken.None);
     }
 
     public Task SaveAsync(CancellationToken cancellationToken = default)
     {
         var snapshot = Text;
+        var state = _buffer.State;
         var sequence = Interlocked.Increment(ref _saveSequence);
-        return Task.Run(() => SaveSnapshot(snapshot, sequence, cancellationToken), cancellationToken);
+        return Task.Run(() => SaveSnapshot(snapshot, state, sequence, cancellationToken), cancellationToken);
     }
 
-    private void SaveSnapshot(string snapshot, long sequence, CancellationToken cancellationToken)
+    private void SaveSnapshot(string snapshot, long state, long sequence, CancellationToken cancellationToken)
     {
         if (IsReadOnly) throw new InvalidOperationException("Generated source is read-only.");
         cancellationToken.ThrowIfCancellationRequested();
@@ -163,7 +191,7 @@ public sealed class EditorDocument
                 File.Move(temporaryPath, Path, overwrite: true);
                 _diskHash = newHash;
                 _committedSave = sequence;
-                Volatile.Write(ref _savedText, snapshot);
+                Interlocked.Exchange(ref _savedState, state);
             }
         }
         finally
@@ -203,103 +231,4 @@ public sealed class EditorDocument
 
     private static string NormalizeLineEndings(string text) =>
         text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
-
-    private static int NormalizeOffset(string text, int offset)
-    {
-        offset = Math.Clamp(offset, 0, text.Length);
-        var normalized = offset;
-        for (var index = 1; index < offset; index++)
-            if (text[index] == '\n' && text[index - 1] == '\r') normalized--;
-        return normalized;
-    }
-
-    private sealed class TextLines
-    {
-        private readonly List<int> _starts = [0];
-
-        public TextLines(string text) => AddLineStarts(text, 0, text.Length, _starts);
-
-        public int Count => _starts.Count;
-
-        public int StartOf(int line) => _starts[line];
-
-        public int LineAt(int offset)
-        {
-            var low = 0;
-            var high = _starts.Count;
-            while (low < high)
-            {
-                var middle = low + (high - low) / 2;
-                if (_starts[middle] <= offset) low = middle + 1;
-                else high = middle;
-            }
-
-            return Math.Max(0, low - 1);
-        }
-
-        public void Update(string previous, string current)
-        {
-            var commonPrefix = CommonPrefixLength(previous, current);
-            var commonSuffix = CommonSuffixLength(previous, current, commonPrefix);
-            var oldChangedEnd = previous.Length - commonSuffix;
-            var newLengthDifference = current.Length - previous.Length;
-            var firstChangedLine = LineAt(commonPrefix);
-            var firstUnchangedLine = FirstLineStartAfter(oldChangedEnd);
-            var scanStart = _starts[firstChangedLine];
-            var oldBoundary = firstUnchangedLine < _starts.Count ? _starts[firstUnchangedLine] : previous.Length;
-            var newBoundary = Math.Clamp(oldBoundary + newLengthDifference, scanStart, current.Length);
-            var replacement = new List<int>();
-
-            AddLineStarts(current, scanStart, newBoundary, replacement);
-            if (firstUnchangedLine < _starts.Count && replacement.Count > 0 && replacement[^1] == newBoundary)
-                replacement.RemoveAt(replacement.Count - 1);
-
-            var removeStart = firstChangedLine + 1;
-            var removeCount = firstUnchangedLine - removeStart;
-            if (removeCount > 0) _starts.RemoveRange(removeStart, removeCount);
-            if (replacement.Count > 0) _starts.InsertRange(removeStart, replacement);
-
-            var shiftedSuffixStart = removeStart + replacement.Count;
-            for (var index = shiftedSuffixStart; index < _starts.Count; index++)
-                _starts[index] += newLengthDifference;
-        }
-
-        private int FirstLineStartAfter(int offset)
-        {
-            var low = 0;
-            var high = _starts.Count;
-            while (low < high)
-            {
-                var middle = low + (high - low) / 2;
-                if (_starts[middle] <= offset) low = middle + 1;
-                else high = middle;
-            }
-
-            return low;
-        }
-
-        private static int CommonPrefixLength(string left, string right)
-        {
-            var length = Math.Min(left.Length, right.Length);
-            var index = 0;
-            while (index < length && left[index] == right[index]) index++;
-            return index;
-        }
-
-        private static int CommonSuffixLength(string left, string right, int commonPrefix)
-        {
-            var length = Math.Min(left.Length, right.Length) - commonPrefix;
-            var index = 0;
-            while (index < length && left[left.Length - index - 1] == right[right.Length - index - 1]) index++;
-            return index;
-        }
-
-        private static void AddLineStarts(string text, int start, int end, List<int> destination)
-        {
-            for (var index = start; index < end; index++)
-            {
-                if (text[index] == '\n') destination.Add(index + 1);
-            }
-        }
-    }
 }
