@@ -40,6 +40,14 @@ internal static class SideTests
             desktop.Settle();
             desktop.Check(desktop.HasBox(first) != desktop.HasBox($"{first}:2") && desktop.HasBox(second) != desktop.HasBox($"{second}:2"), "The tabs of all sides are not in one.");
             desktop.Check(desktop.Path == desktop.FirstPath, "The file that was typed in is not in front.");
+
+            // The menu of a tab is about that tab, and not about the one in front.
+            var behind = desktop.HasBox(second) ? second : $"{second}:2";
+            desktop.RightClick(behind);
+            desktop.Settle();
+            desktop.Click("entry:view.splitDown");
+            desktop.Settle();
+            desktop.Check(desktop.Path == desktop.SecondPath && desktop.HasBox(behind), "Another tab than the one with the menu was split.");
         }),
         ("one editor has all the room until another one is gone to", desktop =>
         {

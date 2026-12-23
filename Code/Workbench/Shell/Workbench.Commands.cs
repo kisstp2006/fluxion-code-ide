@@ -55,8 +55,10 @@ public sealed partial class Workbench
         _commands.Add("file.closeOthers", () =>
         {
             var (side, tab) = TargetTab!.Value;
-            CloseTabs([.. side.Tabs.Where(other => other != tab).Select(other => (side, other))]);
+            CloseTabs([.. side.Tabs.Where(other => other != tab && !other.IsPinned).Select(other => (side, other))]);
         }, () => TargetTab is { Side.Tabs.Count: > 1 });
+        _commands.Add("file.pinTab", () => SwitchPin(TargetTab!.Value.Side, TargetTab.Value.Tab), () => TargetTab is not null, () => TargetTab?.Tab.IsPinned == true);
+        _commands.Add("file.keepOpen", () => TargetTab!.Value.Tab.IsPreview = false, () => TargetTab?.Tab.IsPreview == true);
         _commands.Add("file.copyPath", CopyTargetPath, hasTarget);
         _commands.Add("file.reveal", RevealTarget, hasTarget);
 

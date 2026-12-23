@@ -103,7 +103,7 @@ public sealed partial class Workbench
             if (node.IsDirectory) LaterToggle(node);
             // One click reads it, two open it as what it is.
             else if ((happened & NodeFlags.Double) != 0 && ProjectTarget.IsSupported(node.Path)) LaterOpenWorkspace(node.Path);
-            else if ((happened & NodeFlags.Clicked) != 0) LaterOpen(node.Path);
+            else if ((happened & NodeFlags.Clicked) != 0) LaterOpenClicked(node.Path, happened);
         }
 
         ui.VirtualListEnd();

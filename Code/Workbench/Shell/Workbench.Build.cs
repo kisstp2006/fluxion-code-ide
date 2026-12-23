@@ -246,6 +246,7 @@ public sealed partial class Workbench
         _build?.Cancel();
         _hoverTimer?.Dispose();
         _lexTimer?.Dispose();
+        _saveTimer?.Dispose();
         if (_host is { } session) _ = session.Host.DisposeAsync();
     }
 }

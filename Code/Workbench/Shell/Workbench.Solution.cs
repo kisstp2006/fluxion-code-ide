@@ -317,7 +317,7 @@ public sealed partial class Workbench
     private void LaterTouch(SolutionTree tree, SolutionNode node, int happened) => Later(() =>
     {
         // A file that others are under opens by its name, and them by its arrow.
-        if (node.Kind == SolutionNodeKind.File && (happened & NodeFlags.Clicked) != 0) RequestDocumentOpen(node.Path!);
+        if (node.Kind == SolutionNodeKind.File && (happened & NodeFlags.Clicked) != 0) OpenClicked(node.Path!, happened);
         else if (node.Kind == SolutionNodeKind.Package) ShowPackages(null, NameOf(node));
         else if (node.Children.Count > 0 || node.Kind == SolutionNodeKind.Project) tree.Toggle(node);
     });

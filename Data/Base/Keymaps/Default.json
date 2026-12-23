@@ -1,7 +1,7 @@
 {
   "global": {
     "Ctrl+N": "file.new", "Ctrl+Shift+N": "file.untitled", "Ctrl+O": "file.open", "Ctrl+Shift+O": "file.openSolution", "Ctrl+K Ctrl+O": "file.openFolder", "Ctrl+K F": "file.closeWorkspace", "Ctrl+S": "file.save", "Ctrl+Shift+S": "file.saveAll",
-    "Ctrl+W": "file.close", "Ctrl+F4": "file.close", "Ctrl+Tab": "view.nextTab", "Ctrl+Shift+Tab": "view.previousTab",
+    "Ctrl+W": "file.close", "Ctrl+K Enter": "file.keepOpen", "Ctrl+K Shift+Enter": "file.pinTab", "Ctrl+F4": "file.close", "Ctrl+Tab": "view.nextTab", "Ctrl+Shift+Tab": "view.previousTab",
     "Ctrl+P": "go.file", "Ctrl+Shift+P": "view.palette", "F1": "view.palette", "Ctrl+G": "go.line", "Ctrl+T": "go.symbol",
     "Alt+Left": "go.back", "Alt+Right": "go.forward", "F12": "go.definition", "Shift+F12": "code.references", "F2": "code.rename", "Shift+Alt+F": "code.format",
     "Ctrl+F": "find.show", "Ctrl+H": "find.replace", "F3": "find.next", "Shift+F3": "find.previous", "Alt+F5": "git.nextChange", "Shift+Alt+F5": "git.previousChange", "Ctrl+Shift+F": "find.inFiles",

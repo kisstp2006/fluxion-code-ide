@@ -30,7 +30,7 @@
   "welcome": ["file.newProject", "file.openSolution", "file.openFolder", "file.open", "file.untitled", "go.file", "view.palette", "app.settings"],
   "contextMenus": {
     "editor": ["go.definition", "code.references", "code.inspect", "-", "code.fixes", "code.rename", "code.format", "-", "text.cut", "text.copy", "text.paste", "-", "git.revertChange", "compare.commit", "text.toggleComment", "find.show", "find.inFiles", "-", "view.palette"],
-    "tab": ["file.close", "file.closeOthers", "file.closeAll", "-", "file.copyPath", "file.reveal"],
+    "tab": ["file.close", "file.closeOthers", "file.closeAll", "-", "file.pinTab", "file.keepOpen", "-", "view.split", "view.splitDown", "-", "file.copyPath", "file.reveal"],
     "tree": ["explorer.open", "-", "project.newItem", "explorer.newFile", "explorer.newFolder", "-", "explorer.rename", "explorer.delete", "-", "explorer.copyPath", "explorer.reveal", "explorer.terminal"],
     "workspace": ["file.newSolution", "file.newProject", "-", "file.openSolution", "file.openFolder", "file.open", "-", "file.closeWorkspace"],
     "solutionFile": ["explorer.openSolution", "explorer.open", "-", "explorer.newFile", "explorer.newFolder", "-", "explorer.rename", "explorer.delete", "-", "explorer.copyPath", "explorer.reveal", "explorer.terminal"],
@@ -72,7 +72,7 @@
   },
   "icons": {
     "file.newSolution": "solution", "file.newProject": "newProject", "file.new": "newFile", "file.untitled": "file", "file.openSolution": "solution", "file.openFolder": "folderOpen", "file.open": "open",
-    "file.save": "save", "file.saveAs": "save", "file.saveAll": "save", "file.reload": "refresh", "file.close": "close", "file.closeAll": "close", "file.closeWorkspace": "closeFolder", "file.copyPath": "copy", "file.reveal": "reveal",
+    "file.save": "save", "file.saveAs": "save", "file.saveAll": "save", "file.reload": "refresh", "file.close": "close", "file.pinTab": "pin", "file.closeAll": "close", "file.closeWorkspace": "closeFolder", "file.copyPath": "copy", "file.reveal": "reveal",
     "app.settings": "settings", "app.settingsFile": "values", "app.keymapFile": "keyboard", "app.about": "info", "app.exit": "exit",
     "text.undo": "undo", "text.redo": "redo", "text.cut": "cut", "text.copy": "copy", "text.paste": "paste", "text.pasteHistory": "history", "text.selectAll": "selectAll",
     "text.duplicateLines": "copy", "text.deleteLines": "delete", "text.moveLinesUp": "arrowUp", "text.moveLinesDown": "arrowDown",

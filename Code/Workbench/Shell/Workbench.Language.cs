@@ -273,11 +273,13 @@ public sealed partial class Workbench
             foreach (var side in window.Sides)
             {
                 if (side.FileTab is not { File: { } file } tab) continue;
+                if (file.Document.IsModified) tab.IsPreview = false;
                 QueueComparison(file, file.Committed, CommitCompared);
                 QueueComparison(file, tab.Compared?.Lines, TextCompared);
                 if (!file.HasCompilerColors && file.LexedRevision != file.Document.Revision && file.Language is { } language) QueueLexer(file, language);
             }
 
+        QueueSaving();
         if (_host is { } host && ActiveTab is { } active && IsCSharp(active.Document)) QueueCompiler(active, host);
     }
 

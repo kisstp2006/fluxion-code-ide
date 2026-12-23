@@ -54,6 +54,7 @@ public sealed partial class Workbench
             case EventKind.Focus:
                 EndGliding();
                 RefreshGit();
+                if (!happened.State.Value && _settings.Text("files.autoSave") == SavesWhenLeft) SaveUnasked();
                 break;
             case EventKind.FramebufferResize:
                 window.Graphics.Resize(happened.Size.Width, happened.Size.Height);
@@ -230,6 +231,12 @@ public sealed partial class Workbench
         if (key.Action == KeyAction.Release) return;
         _dropsCharacter = false;
         if (key.Key == Key.Escape && EndGliding()) return;
+        if (key.Key == Key.Escape && _pulledTab is { Moves: true })
+        {
+            _pulledTab = null;
+            return;
+        }
+
         if (Chord.Of(key) is not { } chord) return;
         _mouseHover = false;
         if (_waitingKey is { } first)

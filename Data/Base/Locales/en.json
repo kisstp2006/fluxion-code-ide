@@ -8,7 +8,7 @@
 
   "file.new": "New file…", "file.open": "Open file…", "file.openFolder": "Open folder…", "file.openSolution": "Open solution or project…", "file.closeWorkspace": "Close project, solution or folder", "file.save": "Save", "file.saveAll": "Save all",
   "file.untitled": "New untitled file", "file.saveAs": "Save as…", "file.untitledName": "Untitled-{0}",
-  "file.reload": "Reload from disk", "file.close": "Close tab", "file.closeAll": "Close all tabs", "file.closeOthers": "Close other tabs",
+  "file.reload": "Reload from disk", "file.close": "Close tab", "file.closeAll": "Close all tabs", "file.closeOthers": "Close other tabs", "file.pinTab": "Pin tab", "file.keepOpen": "Keep tab open",
   "file.copyPath": "Copy path", "file.reveal": "Show in File Explorer",
   "app.settings": "Settings", "app.exit": "Exit", "app.keymapFile": "Edit keyboard shortcuts", "app.settingsFile": "Edit settings file",
 
@@ -133,7 +133,7 @@
 
   "welcome.title": "Fluxion Code", "welcome.hint": "Open a folder or a file to start.", "welcome.recent": "Recent",
 
-  "tab.close": "Close", "tab.unsaved": "Unsaved changes",
+  "tab.close": "Close", "tab.unpin": "Unpin", "tab.unsaved": "Unsaved changes",
   "banner.changed": "{0} changed on disk, and you have unsaved edits.", "banner.reload": "Use disk version", "banner.keep": "Keep mine",
   "banner.notRestored": "Packages that the projects ask for are not here yet.",
   "banner.readOnly": "Generated source: read only",
@@ -204,6 +204,10 @@
   "settings.editing.completeWhileTyping": "Suggestions while typing", "settings.editing.completeWhileTyping.about": "Opens C# completions without a shortcut.",
   "settings.editing.completeWords": "Words from the file while typing", "settings.editing.completeWords.about": "In languages other than C#, from the third letter on.",
   "settings.editing.parameterHints": "Parameters while typing", "settings.editing.parameterHints.about": "Shows a call's parameters while its arguments are written.", "code.overload": "{0} of {1}",
+  "settings.files.autoSave": "Save by itself", "settings.files.autoSave.about": "When changed files are saved without being asked. Files that another program changed are left alone.",
+  "settings.files.autoSave.never": "Never", "settings.files.autoSave.rest": "After a rest", "settings.files.autoSave.leave": "When the window is left",
+  "settings.files.autoSaveRest": "Rest before saving", "settings.files.autoSaveRest.about": "How many seconds the keys rest before a file saves itself.",
+  "settings.files.previewTab": "One tab for looking", "settings.files.previewTab.about": "What is clicked in the explorer shows in the same tab, until it is changed or opened with two clicks.",
   "settings.files.restoreSession": "Reopen the last session", "settings.files.restoreSession.about": "Starts with the folder and files you had open.",
   "settings.files.watch": "Follow changes on disk", "settings.files.watch.about": "Reloads files that another program changed.",
   "settings.files.excluded": "Hidden folders", "settings.files.excluded.about": "Folder names left out of the explorer and of searches, with commas between them.",

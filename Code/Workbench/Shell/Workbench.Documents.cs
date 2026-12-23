@@ -16,7 +16,8 @@ namespace Fluxion.Code.Workbench.Shell;
 public sealed partial class Workbench
 {
     private const int MostPlaces = 100;
-    private readonly HashSet<string> _openingPaths = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The files that are being read, and whether each is only to be looked at.</summary>
+    private readonly Dictionary<string, bool> _openingPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _savingPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<SourceLocation> _placesBack = [];
     private readonly List<SourceLocation> _placesForward = [];
@@ -107,12 +108,26 @@ public sealed partial class Workbench
         else RequestOpen(selected);
     }
 
-    private void RequestDocumentOpen(string path)
+    /// <param name="isPreview">Whether it is only looked at: the next one that is takes its tab.</param>
+    private void RequestDocumentOpen(string path, bool isPreview = false)
     {
         path = Path.GetFullPath(path);
-        if (TabOf(path) is { } open) Activate(open);
-        else if (_openingPaths.Add(path)) OpenDocument(path);
+        if (TabOf(path) is { } open)
+        {
+            Activate(open);
+            if (!isPreview) Keep(open);
+        }
+        else if (_openingPaths.TryGetValue(path, out var wasPreview)) _openingPaths[path] = wasPreview && isPreview;
+        else
+        {
+            _openingPaths.Add(path, isPreview);
+            OpenDocument(path);
+        }
     }
+
+    /// <summary>Opens what was clicked in the explorer. Two clicks open it for good.</summary>
+    private void OpenClicked(string path, int happened) =>
+        RequestDocumentOpen(path, isPreview: (happened & NodeFlags.Double) == 0 && _settings.IsOn("files.previewTab"));
 
     private void OpenDocument(string path)
     {
@@ -121,10 +136,11 @@ public sealed partial class Workbench
         BeginActivity(activity);
         InBackground(() => EditorDocument.Open(path), document =>
         {
+            var isPreview = _openingPaths.GetValueOrDefault(path);
             EndOpening();
             if (turn != _workspaceTurn) return;
             if (TabOf(document.Path) is { } known) Activate(known);
-            else AddTab(document);
+            else AddTab(document, isPreview);
             Log("note.opened", document.Path);
         }, error =>
         {
@@ -255,6 +271,32 @@ public sealed partial class Workbench
             if (allSaved) then?.Invoke();
         }
     }
+
+    // What the settings say of when files save themselves.
+    private const string SavesAfterRest = "rest", SavesWhenLeft = "leave";
+    private Timer? _saveTimer;
+
+    /// <summary>Has the changed files saved once the keys rest, where that is wanted.</summary>
+    private void QueueSaving()
+    {
+        if (_settings.Text("files.autoSave") != SavesAfterRest) return;
+        var isNew = false;
+        foreach (var tab in _tabs)
+        {
+            if (tab.AwaitedRevision == tab.Document.Revision || !SavesByItself(tab)) continue;
+            tab.AwaitedRevision = tab.Document.Revision;
+            isNew = true;
+        }
+
+        if (!isNew) return;
+        _saveTimer ??= new Timer(_ => Post(SaveUnasked));
+        _saveTimer.Change(TimeSpan.FromSeconds(_settings.Number("files.autoSaveRest")), Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>Whether a file can be saved without a question: it has a name, and nobody else wrote it.</summary>
+    private static bool SavesByItself(DocumentTab tab) => tab.Document is { IsModified: true, IsUntitled: false, IsReadOnly: false } && !tab.HasChangedOnDisk;
+
+    private void SaveUnasked() => Save([.. _tabs.Where(SavesByItself)]);
 
     private void Reload(DocumentTab tab)
     {

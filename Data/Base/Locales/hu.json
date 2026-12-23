@@ -8,7 +8,7 @@
 
   "file.new": "Új fájl…", "file.open": "Fájl megnyitása…", "file.openFolder": "Mappa megnyitása…", "file.openSolution": "Megoldás vagy projekt megnyitása…", "file.closeWorkspace": "Projekt, megoldás vagy mappa bezárása", "file.save": "Mentés", "file.saveAll": "Összes mentése",
   "file.untitled": "Új névtelen fájl", "file.saveAs": "Mentés másként…", "file.untitledName": "Névtelen-{0}",
-  "file.reload": "Újratöltés lemezről", "file.close": "Lap bezárása", "file.closeAll": "Összes lap bezárása", "file.closeOthers": "Többi lap bezárása",
+  "file.reload": "Újratöltés lemezről", "file.close": "Lap bezárása", "file.closeAll": "Összes lap bezárása", "file.closeOthers": "Többi lap bezárása", "file.pinTab": "Lap kitűzése", "file.keepOpen": "Lap megtartása",
   "file.copyPath": "Útvonal másolása", "file.reveal": "Megjelenítés a Fájlkezelőben",
   "app.settings": "Beállítások", "app.exit": "Kilépés", "app.keymapFile": "Billentyűparancsok szerkesztése", "app.settingsFile": "Beállításfájl szerkesztése",
 
@@ -133,7 +133,7 @@
 
   "welcome.title": "Fluxion Code", "welcome.hint": "Kezdéshez nyiss meg egy mappát vagy egy fájlt.", "welcome.recent": "Legutóbbiak",
 
-  "tab.close": "Bezárás", "tab.unsaved": "Mentetlen módosítás",
+  "tab.close": "Bezárás", "tab.unpin": "Kitűzés megszüntetése", "tab.unsaved": "Mentetlen módosítás",
   "banner.changed": "A(z) {0} megváltozott a lemezen, és mentetlen módosításaid vannak.", "banner.reload": "Lemezen lévő változat", "banner.keep": "Az enyém marad",
   "banner.notRestored": "A projektek csomagjai még nincsenek itt.",
   "banner.readOnly": "Generált forrás: csak olvasható",
@@ -204,6 +204,10 @@
   "settings.editing.completeWhileTyping": "Javaslatok gépelés közben", "settings.editing.completeWhileTyping.about": "A C#-kiegészítések maguktól megnyílnak.",
   "settings.editing.completeWords": "Szavak a fájlból gépelés közben", "settings.editing.completeWords.about": "A C#-on kívüli nyelvekben, a harmadik betűtől.",
   "settings.editing.parameterHints": "Paraméterek gépelés közben", "settings.editing.parameterHints.about": "A hívás paramétereit mutatja, amíg az argumentumai íródnak.", "code.overload": "{0} / {1}",
+  "settings.files.autoSave": "Mentés magától", "settings.files.autoSave.about": "Mikor mentődnek a módosított fájlok kérdés nélkül. Amit más program is módosított, az marad.",
+  "settings.files.autoSave.never": "Soha", "settings.files.autoSave.rest": "Szünet után", "settings.files.autoSave.leave": "Az ablak elhagyásakor",
+  "settings.files.autoSaveRest": "Szünet mentés előtt", "settings.files.autoSaveRest.about": "Hány másodpercig pihennek a billentyűk, mielőtt egy fájl elmenti magát.",
+  "settings.files.previewTab": "Egy lap a nézelődéshez", "settings.files.previewTab.about": "Amire a fájlkezelőben kattintasz, ugyanazon a lapon látszik, amíg nem módosítod vagy két kattintással meg nem nyitod.",
   "settings.files.restoreSession": "Legutóbbi munkamenet megnyitása", "settings.files.restoreSession.about": "A legutóbbi mappával és fájlokkal indul.",
   "settings.files.watch": "Lemezen történt változások követése", "settings.files.watch.about": "Újratölti a más program által módosított fájlokat.",
   "settings.files.excluded": "Rejtett mappák", "settings.files.excluded.about": "A fájlkezelőből és a keresésből kihagyott mappanevek, vesszővel elválasztva.",

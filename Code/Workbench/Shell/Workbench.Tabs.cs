@@ -41,6 +41,8 @@ public sealed partial class Workbench
         /// <summary>Whether its colours are to be read once the keys rest.</summary>
         public bool AwaitsLexer { get; set; }
         public bool HasCompilerColors { get; set; }
+        /// <summary>The revision that is saved once the keys rest, or -1.</summary>
+        public long AwaitedRevision { get; set; } = -1;
         /// <summary>The text of the last commit, or null where the file is not in one.</summary>
         public LineComparison? Committed { get; set; }
     }
@@ -64,6 +66,10 @@ public sealed partial class Workbench
         public Page? Page { get; }
         public byte[] Id { get; }
         public byte[] CloseId { get; }
+        /// <summary>Whether it stays before the others, and open when they are closed.</summary>
+        public bool IsPinned { get; set; }
+        /// <summary>Whether the next file that is only looked at takes its place.</summary>
+        public bool IsPreview { get; set; }
         /// <summary>What the file is shown beside, if it is.</summary>
         public Comparison? Compared { get; set; }
         /// <summary>The changes that are shown, and are stepped through and reverted.</summary>
@@ -96,11 +102,15 @@ public sealed partial class Workbench
 
     // ---- In front
 
-    private DocumentTab AddTab(EditorDocument document)
+    /// <param name="isPreview">Whether it is only looked at, in the tab for that.</param>
+    private DocumentTab AddTab(EditorDocument document, bool isPreview = false)
     {
         var file = new DocumentTab(document, _data.LanguageOf(Path.GetFileName(document.Path)), _tree?.Root.Path);
         _tabs.Add(file);
-        Activate(file);
+        var side = _typed.Side;
+        var used = isPreview ? side.Tabs.Find(static tab => tab is { IsPreview: true, File.Document.IsModified: false }) : null;
+        Show(side, side.Add(new SideTab(side, file) { IsPreview = isPreview }, used is null ? null : side.Tabs.IndexOf(used)));
+        if (used is not null) TakeOut(side, used);
         return file;
     }
 
@@ -167,6 +177,19 @@ public sealed partial class Workbench
     {
         if (_here.Side.Front?.File is not null) _editor.FocusSource();
         else _editor.Interface.ClearFocus();
+    }
+
+    private void Keep(DocumentTab file)
+    {
+        foreach (var (_, tab) in PlacesOf(file)) tab.IsPreview = false;
+    }
+
+    private void SwitchPin(EditorSide side, SideTab tab)
+    {
+        side.Tabs.Remove(tab);
+        tab.IsPinned = !tab.IsPinned;
+        tab.IsPreview = false;
+        side.Add(tab, side.PinnedCount);
     }
 
     // ---- Closing
@@ -250,17 +273,23 @@ public sealed partial class Workbench
         BeginTab(ui, tab.Id, isShown, isActive);
         if (tab.File is { } file)
         {
-            var (icon, color) = FileIcon(ui, file.Name);
-            DrawIcon(ui, icon, _metrics.ToolIcon, color);
+            var (picture, color) = FileIcon(ui, file.Name);
+            DrawIcon(ui, picture, _metrics.ToolIcon, color);
         }
         else DrawIcon(ui, tab.Page!.Icon);
 
-        SayFitting(ui, tab.File?.Name ?? TitleOf(tab.Page!), ui.Ink((byte)(isActive ? Inks.Text : Inks.DimText)));
-        // The mark of unsaved text gives way to the cross under the pointer.
+        var ink = tab.IsPreview ? isActive ? Inks.DimText : Inks.DisabledText : isActive ? Inks.Text : Inks.DimText;
+        SayFitting(ui, tab.File?.Name ?? TitleOf(tab.Page!), ui.Ink((byte)ink));
+        // The mark of unsaved text gives way to the button under the pointer.
         var isModified = tab.File is { Document.IsModified: true } && !ui.IsPointerWithin(tab.Id);
-        if (IconButton(ui, tab.CloseId, isModified ? "dot" : "close", Word(isModified ? "tab.unsaved" : "tab.close"), side: ui.Sizes.TreeRow - ui.Sizes.Tight,
-                iconSize: ui.Sizes.SmallerSize)) LaterClose(side, tab);
-        else if (EndTab(ui)) LaterShow(side, tab);
+        var (icon, word) = isModified ? ("dot", "tab.unsaved") : tab.IsPinned ? ("pin", "tab.unpin") : ("close", "tab.close");
+        if (IconButton(ui, tab.CloseId, icon, Word(word), side: ui.Sizes.TreeRow - ui.Sizes.Tight, iconSize: ui.Sizes.SmallerSize))
+        {
+            if (tab.IsPinned) LaterUnpin(side, tab);
+            else LaterClose(side, tab);
+        }
+        else if (EndTab(ui)) LaterClick(side, tab);
+        PressTab(ui, side, tab);
         ui.Close();
     }
 
@@ -289,6 +318,17 @@ public sealed partial class Workbench
 
     private static bool EndTab(Ui ui) => ui.JustReleased();
 
-    private void LaterShow(EditorSide side, SideTab tab) => Later(() => Show(side, tab));
+    private (SideTab? Tab, TimeSpan At) _clicked;
+
+    /// <summary>Shows a tab. Two clicks have it stay.</summary>
+    private void LaterClick(EditorSide side, SideTab tab) => Later(() =>
+    {
+        var now = _clock.Elapsed;
+        if (_clicked.Tab == tab && (now - _clicked.At).TotalMilliseconds <= _context.DoubleClickTimeMs) tab.IsPreview = false;
+        _clicked = (tab, now);
+        Show(side, tab);
+    });
+
+    private void LaterUnpin(EditorSide side, SideTab tab) => Later(() => SwitchPin(side, tab));
     private void LaterClose(EditorSide side, SideTab tab) => Later(() => CloseTab(side, tab));
 }

@@ -33,10 +33,14 @@ public sealed partial class Workbench
 
         private static string NameOf(string name, int number) => number == First ? name : $"{name}:{number}";
 
-        /// <summary>Puts a tab after the one in front.</summary>
-        public SideTab Add(SideTab tab)
+        /// <summary>How many tabs are pinned. They are the first ones.</summary>
+        public int PinnedCount => Tabs.Count(static tab => tab.IsPinned);
+
+        /// <summary>Puts a tab after the one in front, or in a place of its own. Pinned ones stay before all others.</summary>
+        public SideTab Add(SideTab tab, int? place = null)
         {
-            Tabs.Insert(Front is null ? Tabs.Count : Tabs.IndexOf(Front) + 1, tab);
+            var at = place ?? (Front is null ? Tabs.Count : Tabs.IndexOf(Front) + 1);
+            Tabs.Insert(tab.IsPinned ? Math.Min(at, PinnedCount) : Math.Max(at, PinnedCount), tab);
             return tab;
         }
     }
@@ -50,8 +54,9 @@ public sealed partial class Workbench
     private void AddSideCommands()
     {
         var hasOthers = () => _here.Sides.Count > 1;
-        _commands.Add("view.split", () => Split(GridEdge.Right), () => IsEditorShown);
-        _commands.Add("view.splitDown", () => Split(GridEdge.Below), () => IsEditorShown);
+        var hasFile = () => TargetTab?.Tab.File is not null;
+        _commands.Add("view.split", () => Split(GridEdge.Right), hasFile);
+        _commands.Add("view.splitDown", () => Split(GridEdge.Below), hasFile);
         _commands.Add("view.otherSide", () => GoTo(_here.Sides[(_here.Sides.IndexOf(_here.Side) + 1) % _here.Sides.Count]), hasOthers);
         _commands.Add("view.joinSides", JoinSides, hasOthers);
         _commands.Add("view.evenSides", () => _here.Grid.Even(), hasOthers);
@@ -111,14 +116,14 @@ public sealed partial class Workbench
         return true;
     }
 
-    /// <summary>Shows the open file once more beside itself, scrolled as it is, and goes on there.</summary>
+    /// <summary>Shows a file once more beside itself, scrolled as it is, and goes on there.</summary>
     private void Split(GridEdge edge)
     {
-        var from = _typed.Side;
+        var (from, tab) = TargetTab!.Value;
         var side = AddSide(from, edge);
-        side.Code.Document = from.Code.Document;
-        side.Code.ScrollTo(from.Code);
-        Show(side, side.Add(new SideTab(side, from.Front!.File!)));
+        side.Code.TakeView(from.Code, tab.File!.Document);
+        Show(side, side.Add(new SideTab(side, tab.File)));
+        if (from.Front == tab) side.Code.ScrollTo(from.Code);
     }
 
     /// <summary>Puts the tabs of all sides into the one that is typed in.</summary>
@@ -131,18 +136,25 @@ public sealed partial class Workbench
         }
     }
 
-    /// <summary>Gives a tab to another side, which has it once if it had it already.</summary>
-    private SideTab MoveTab(EditorSide from, SideTab tab, EditorSide to)
+    /// <summary>Gives a tab to another side, which has it once if it had it already, or another place in its own.</summary>
+    /// <param name="place">Which one it becomes, of those that are there now. Without one it is the last.</param>
+    private SideTab MoveTab(EditorSide from, SideTab tab, EditorSide to, int? place = null)
     {
         var moved = to.Tabs.Find(other => other.Page == tab.Page && other.File == tab.File);
         if (moved is null)
         {
-            moved = tab.File is { } file ? new SideTab(to, file) { Compared = tab.Compared } : new SideTab(to, tab.Page!);
-            to.Tabs.Add(moved);
+            moved = tab.File is { } file ? new SideTab(to, file) { Compared = tab.Compared, IsPinned = tab.IsPinned } : new SideTab(to, tab.Page!) { IsPinned = tab.IsPinned };
+            to.Add(moved, place ?? to.Tabs.Count);
             if (tab.File is not null) to.Code.TakeView(from.Code, tab.File.Document);
         }
+        else if (place is { } wanted)
+        {
+            var index = to.Tabs.IndexOf(moved);
+            to.Tabs.RemoveAt(index);
+            to.Add(moved, wanted > index ? wanted - 1 : wanted);
+        }
 
-        TakeOut(from, tab);
+        if (from != to) TakeOut(from, tab);
         return moved;
     }
 
@@ -192,6 +204,7 @@ public sealed partial class Workbench
         (_splittersDrawn, _rowsDrawn) = (0, 0);
         if (_here.Enlarged is { } only) DrawSide(ui, only, Sizing.Grow(), Sizing.Grow());
         else DrawPart(ui, _here.Grid.Root, Sizing.Grow(), Sizing.Grow());
+        DragTab(ui);
     }
 
     private void DrawPart(Ui ui, SplitGrid<EditorSide>.Node node, Sizing width, Sizing height)
