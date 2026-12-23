@@ -104,7 +104,7 @@ internal static class ProjectEvaluator
             PackagesOf(values), [.. values["shared"].Distinct(StringComparer.OrdinalIgnoreCase)], [.. values["direct"].Distinct(StringComparer.OrdinalIgnoreCase)], FilesOf(values))
         {
             IsTest = bool.TrueString.Equals(values["test"].FirstOrDefault(), StringComparison.OrdinalIgnoreCase),
-            Namespace = values["namespace"].FirstOrDefault() ?? string.Empty, CentralVersions = values["central"].FirstOrDefault(),
+            Assets = values["assets"].FirstOrDefault(), Namespace = values["namespace"].FirstOrDefault() ?? string.Empty, CentralVersions = values["central"].FirstOrDefault(),
         };
     }
 

@@ -111,6 +111,7 @@ public sealed partial class Workbench
     {
         if (tab.Document.IsReadOnly) DrawBanner(ui, Word("banner.readOnly"), null);
         else if (tab.HasChangedOnDisk) DrawBanner(ui, _locale.Format("banner.changed", tab.Name), tab);
+        else if (_lacksPackages && _build is null && (IsCSharp(tab.Document) || HoldsPackages(tab.Document.Path))) DrawBanner(ui, Word("banner.notRestored"), null, "build.restore");
         DrawSides(ui, tab);
     }
 
@@ -131,20 +132,23 @@ public sealed partial class Workbench
     }
 
     /// <summary>Something to know about the open file, with what can be done about it.</summary>
-    private void DrawBanner(Ui ui, string message, DocumentTab? changed)
+    /// <param name="command">What helps, or null.</param>
+    private void DrawBanner(Ui ui, string message, DocumentTab? changed, string? command = null)
     {
         ui.Open(new Declaration
         {
             Width = Sizing.Grow(), Padding = Padding.Xy(ui.Sizes.Wide, ui.Sizes.Tight), Gap = ui.Sizes.Normal, AlignY = AlignY.CenterY,
             BackgroundColor = ui.Ink(Inks.Warning) with { A = 0.12f },
         });
-        DrawIcon(ui, "info", changed is null ? Inks.DimText : Inks.Warning);
+        DrawIcon(ui, "info", changed is null && command is null ? Inks.DimText : Inks.Warning);
         SayFitting(ui, message, ui.Ink(Inks.Text));
         if (changed is not null)
         {
             if (ui.Button("banner-reload"u8, _text[Word("banner.reload")])) LaterReload(changed);
             if (ui.Button("banner-keep"u8, _text[Word("banner.keep")])) LaterKeep(changed);
         }
+
+        if (command is not null && ui.Button("banner-help"u8, _text[Word(command)])) LaterRun(command);
 
         ui.Close();
     }

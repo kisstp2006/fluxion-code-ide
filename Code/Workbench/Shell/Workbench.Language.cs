@@ -39,6 +39,10 @@ public sealed partial class Workbench
     /// <summary>Whether the projects changed while they were being evaluated.</summary>
     private bool _refreshes, _refreshAgain;
     private CancellationTokenSource? _refreshStop;
+    /// <summary>Whether the last refresh was given up. The service may have ended it all the same, and would find nothing new in the next.</summary>
+    private bool _hasMissedRefresh;
+    /// <summary>Whether the projects are read again because of what the person just did, and not only to be sure.</summary>
+    private bool _awaitsProjects;
     private (string Path, string Framework)? _startup;
     private (string Path, int Stamp)? _analyzed;
     private CodeProblem[] _liveProblems = [];
@@ -109,6 +113,7 @@ public sealed partial class Workbench
         _lintProblems = (null, []);
         _buildProblems.Clear();
         _knownBuildProblems.Clear();
+        ForgetPackages();
         foreach (var tab in _tabs) tab.HasCompilerColors = false;
         UpdateProblems();
         ClearLanguagePopup();
@@ -160,7 +165,7 @@ public sealed partial class Workbench
         var stop = session.Token;
         var isRefresh = operation == LanguageOperation.Refresh;
         var givesWay = isRefresh ? Renew(ref _refreshStop, stop) : stop;
-        var request = new LanguageRequest(ToolingProtocol.Version, 0, operation, _workspaceProject!, Configuration, _framework, null, 0, []);
+        var request = new LanguageRequest(ToolingProtocol.Version, 0, operation, _workspaceProject!, Configuration, _framework, null, 0, []) { HasMissed = _hasMissedRefresh, IsAwaited = _awaitsProjects };
         _ = Task.Run(async () =>
         {
             try
@@ -176,9 +181,18 @@ public sealed partial class Workbench
                 {
                     EndActivity(activity);
                     if (stop.IsCancellationRequested) return;
+                    // One that was begun meanwhile is still waited for.
+                    if (!_refreshAgain) _awaitsProjects = false;
+                    _hasMissedRefresh = false;
                     var isNews = _projectsAreCurrent == reply.IsRemembered;
                     (_projectsAreCurrent, _projectMessages) = (!reply.IsRemembered, reply.Messages);
-                    if (!reply.IsUnchanged) TakeProjects(session, reply, sources, files);
+                    if (!reply.IsUnchanged)
+                    {
+                        TakeProjects(session, reply, sources, files);
+                        ListPackages(stop);
+                    }
+
+                    if (!reply.IsRemembered) ReadPackages();
                     if (isNews || !reply.IsUnchanged) BuildSolutionTree();
                     _refreshes = false;
                     // What was remembered is good to work with, and is looked at again meanwhile.
@@ -197,6 +211,7 @@ public sealed partial class Workbench
                     _refreshes = false;
                     if (givesWay.IsCancellationRequested)
                     {
+                        _hasMissedRefresh = true;
                         RefreshProjects();
                         return;
                     }
@@ -379,13 +394,16 @@ public sealed partial class Workbench
     private void UpdateProblems()
     {
         _problemsAreOld = false;
-        _problems = [.. _liveProblems.Concat(_lintProblems.Path == _active?.Document.Path ? _lintProblems.Found : []).Concat(_buildProblems).Distinct().OrderByDescending(problem => problem.Severity)
+        _problems = [.. _liveProblems.Concat(_lintProblems.Path == _active?.Document.Path ? _lintProblems.Found : []).Concat(_packageProblems).Concat(_buildProblems.Where(IsNews)).Distinct().OrderByDescending(problem => problem.Severity)
             .Select(problem => new ProblemRow(problem, problem.Location is { } at ? $"{Path.GetFileName(at.Path)}:{at.Line}" : string.Empty))];
         _errorCount = _problems.Count(row => row.Problem.Severity == ProblemSeverity.Error);
         _warningCount = _problems.Count(row => row.Problem.Severity == ProblemSeverity.Warning);
         (_errorText, _warningText) = (_errorCount.ToString(), _warningCount.ToString());
         UpdateMarks();
         _redrawRequested = true;
+
+        // A build says of packages what is known of them already.
+        bool IsNews(CodeProblem problem) => !Array.Exists(_packageProblems, known => known.Code == problem.Code && known.Message == problem.Message);
     }
 
     /// <summary>Underlines the open file's problems, each from its place to the end of the word there.</summary>

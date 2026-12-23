@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Code/Workbench/Fluxion.Code.Workbench.csproj" />
+    <Compile Include="../Common/*.cs" LinkBase="Common" />
     <None Include="../../Data/Base/**/*" LinkBase="Data/Base" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

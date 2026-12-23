@@ -48,6 +48,7 @@
   "words": { "Up": "list.previous", "Down": "list.next", "PageUp": "list.pageUp", "PageDown": "list.pageDown", "Tab": "list.accept", "Escape": "list.cancel" },
   "menu": { "Escape": "menu.close" },
   "dialog": { "Enter": "dialog.accept", "KpEnter": "dialog.accept", "Escape": "dialog.close" },
+  "packages": { "Down": "packages.next", "Up": "packages.previous" },
   "page": { "Enter": "page.accept", "KpEnter": "page.accept", "Ctrl+S": "page.accept" },
   "message": { "Ctrl+Enter": "git.commit", "Ctrl+KpEnter": "git.commit", "Enter": "field.newLine", "KpEnter": "field.newLine" },
   "find": { "Enter": "find.next", "KpEnter": "find.next", "Shift+Enter": "find.previous", "Escape": "find.close" },

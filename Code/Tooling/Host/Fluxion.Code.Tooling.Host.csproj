@@ -18,6 +18,8 @@
     <_RoslynLibrary Include="$(RoslynToolDirectory)/*.dll" Exclude="$(RoslynToolDirectory)/dotnet-format.dll;$(RoslynToolDirectory)/*.VisualBasic*.dll;$(RoslynToolDirectory)/*.Workspaces.MSBuild*.dll" />
     <Reference Include="@(_RoslynLibrary)" Exclude="@(_PortableRoslyn)" />
     <Reference Include="@(_PortableRoslyn)" Condition="'$(PrecompileRoslyn)' != 'true'" />
+    <!-- What the SDK itself asks its package sources with, and reads its restores by. -->
+    <Reference Include="$(MSBuildToolsPath)/NuGet.*.dll;$(MSBuildToolsPath)/Newtonsoft.Json.dll" Exclude="$(MSBuildToolsPath)/NuGet.Build*.dll;$(MSBuildToolsPath)/NuGet.CommandLine*.dll" />
     <None Include="Projects/*.targets" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup Condition="'$(PrecompileRoslyn)' == 'true'">

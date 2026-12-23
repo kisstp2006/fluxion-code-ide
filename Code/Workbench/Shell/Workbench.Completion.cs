@@ -4,6 +4,7 @@ using System.Text;
 using Fluxion.Code.EditorCore.Text;
 using Fluxion.Code.RendererCore.EditorView;
 using Fluxion.Code.Tooling.Contracts;
+using Fluxion.Code.Workbench.Workspace;
 using Fluxion.RendererCore.UI;
 
 namespace Fluxion.Code.Workbench.Shell;
@@ -28,6 +29,8 @@ public sealed partial class Workbench
     private int _completionCaret;
     /// <summary>Whether words came up unasked, and none was picked yet: Enter is then a line break.</summary>
     private bool _offersAsTyped;
+    /// <summary>Whether they are names or versions of packages.</summary>
+    private bool _offersPackages;
     /// <summary>A word that no other in the file begins with, by its place and as far as it was typed.</summary>
     private (int Start, string Typed)? _unlikeOthers;
     private CancellationTokenSource? _completionStop;
@@ -57,7 +60,7 @@ public sealed partial class Workbench
         _questionStop?.Cancel();
         _questionStop = null;
         _offered = null;
-        _offersAsTyped = false;
+        _offersAsTyped = _offersPackages = false;
         _completions = [];
         _completionIndex = 0;
         _detail = null;
@@ -120,7 +123,7 @@ public sealed partial class Workbench
         if (_active is not { } tab || _editor.Document.Buffer.HasSeveralCarets) return;
         if (_host is not { } host || !IsCSharp(tab.Document))
         {
-            if (!quietly) OfferWords(asTyped: false);
+            if (!quietly && !OfferPackages()) OfferWords(asTyped: false);
             return;
         }
 
@@ -176,7 +179,7 @@ public sealed partial class Workbench
         if (_offered is not var (list, reply)) return;
         var buffer = _editor.Document.Buffer;
         var word = buffer.Caret >= list.Start ? buffer.TextIn(list.Start, buffer.Caret - list.Start) : null;
-        if (word is null || !word.All(IsWordLetter))
+        if (word is null || !word.All(_offersPackages ? PackagePlace.IsLetter : IsWordLetter))
         {
             CloseCompletions();
             return;
@@ -190,7 +193,8 @@ public sealed partial class Workbench
         // There was more than was sent: the longer word may have others. What there is stays until they come.
         if (list.IsPartial && buffer.Caret != _completionCaret)
         {
-            if (reply == NoReply) OfferWords(_offersAsTyped);
+            if (_offersPackages) OfferPackages(SearchDelay);
+            else if (reply == NoReply) OfferWords(_offersAsTyped);
             else RequestCompletions(quietly: true);
         }
 

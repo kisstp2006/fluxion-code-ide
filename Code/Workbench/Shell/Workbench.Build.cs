@@ -31,19 +31,21 @@ public sealed partial class Workbench
 
     /// <param name="only">The project it is done with, or null for the whole solution and for what is started usually.</param>
     /// <param name="quietly">Whether it is a part of something else, and only worth a word when it fails.</param>
-    private void StartBuild(BuildOperation operation, string? only = null, bool quietly = false)
+    /// <param name="ended">Told whether it failed. Then it is told there and not here.</param>
+    /// <returns>Whether it was started.</returns>
+    private bool StartBuild(BuildOperation operation, string? only = null, bool quietly = false, Action<bool>? ended = null)
     {
-        if (_build is not null) return;
+        if (_build is not null) return false;
         if (_options.Tooling is null || _workspaceProject is not { } target || _tree is null)
         {
             Notify(Tones.Warning, "build.noProject");
-            return;
+            return false;
         }
 
         if (_savingPaths.Count > 0)
         {
             Notify(Tones.Warning, "build.saving");
-            return;
+            return false;
         }
 
         var framework = _framework;
@@ -52,7 +54,7 @@ public sealed partial class Workbench
             if ((only is null ? StartupProject : RunnableOf(only)) is not { } startup)
             {
                 Notify(Tones.Warning, "build.noRunnable");
-                return;
+                return false;
             }
 
             (target, framework) = (startup.Path, startup.Framework);
@@ -75,7 +77,8 @@ public sealed partial class Workbench
         var request = new BuildRequest(operation, target, Configuration, framework);
         var build = _build = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         var root = _tree.Root.Path;
-        var unsaved = operation == BuildOperation.Clean ? [] : _tabs.Where(tab => tab.Document.IsModified && (IsWithin(tab.Document.Path, root) ||
+        // What is a part of something else has what it needs on the disk.
+        var unsaved = operation == BuildOperation.Clean || quietly ? [] : _tabs.Where(tab => tab.Document.IsModified && (IsWithin(tab.Document.Path, root) ||
             _projects.Any(project => project.Documents.Contains(tab.Document.Path, StringComparer.OrdinalIgnoreCase)))).ToArray();
         _buildProblems.Clear();
         _knownBuildProblems.Clear();
@@ -87,8 +90,9 @@ public sealed partial class Workbench
         BeginActivity(activity);
         _ = _refreshStop?.CancelAsync();
         // A failed save leaves the build waiting for nothing: it is given up below.
-        Save(unsaved, () => _ = RunBuild(request, root, build, name, activity, quietly));
+        Save(unsaved, () => _ = RunBuild(request, root, build, name, activity, quietly, ended));
         if (unsaved.Length > 0) WatchSaves(unsaved, build, activity);
+        return true;
     }
 
     /// <summary>A project as Run starts it: under the framework that was picked, if it has that.</summary>
@@ -116,7 +120,7 @@ public sealed partial class Workbench
 
     private static readonly TimeSpan SavePoll = TimeSpan.FromMilliseconds(100);
 
-    private async Task RunBuild(BuildRequest request, string root, CancellationTokenSource build, string name, string activity, bool quietly)
+    private async Task RunBuild(BuildRequest request, string root, CancellationTokenSource build, string name, string activity, bool quietly, Action<bool>? ended)
     {
         var events = _buildEvents = new BuildEvents();
         var stop = build.Token;
@@ -148,9 +152,11 @@ public sealed partial class Workbench
             DrainBuildEvents();
             UpdateProblems();
             EndBuild(build, activity);
-            if (quietly && result.Tone == Tones.Good) Log(result.Word, result.Values);
+            var hasFailed = result.Tone == Tones.Bad;
+            if (quietly && (!hasFailed || ended is not null)) Log(result.Word, result.Values);
             else Notify(result.Tone, result.Word, result.Values);
-            if (_errorCount > 0 && result.Tone == Tones.Bad) ShowPanel(ProblemsPanel, toggles: false);
+            ended?.Invoke(hasFailed);
+            if (ended is null && _errorCount > 0 && result.Tone == Tones.Bad) ShowPanel(ProblemsPanel, toggles: false);
         });
     }
 
@@ -172,7 +178,13 @@ public sealed partial class Workbench
         _build = null;
         _buildEvents = null;
         build.Dispose();
-        if (!_refreshAgain || _refreshes) return;
+        if (_refreshes) return;
+        if (!_refreshAgain)
+        {
+            ReadPackages();
+            return;
+        }
+
         _refreshAgain = false;
         RefreshProjects();
     }

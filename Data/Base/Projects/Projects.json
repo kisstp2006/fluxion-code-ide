@@ -45,6 +45,14 @@
     { "id": "RepositoryUrl", "group": "package", "kind": "text", "default": "" },
     { "id": "PackageTags", "group": "package", "kind": "text", "default": "" }
   ],
+  // The rows of the page of packages. It draws them in places of its own.
+  "packages": [
+    { "id": "level", "group": "packages", "kind": "choice", "options": ["Newest", "SameMajor", "Patch"], "default": "Newest" },
+    { "id": "previews", "group": "packages", "kind": "toggle", "default": false },
+    { "id": "source", "group": "packages", "kind": "choice", "default": "" },
+    { "id": "sourceName", "group": "sources", "kind": "text", "default": "" },
+    { "id": "sourceAddress", "group": "sources", "kind": "text", "default": "" }
+  ],
   // What can be added to a project. One that needs a package is offered where the project has one of them.
   "items": [
     { "id": "class", "icon": "code", "name": "Class1", "text": "Class.cs" },

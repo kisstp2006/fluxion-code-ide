@@ -298,6 +298,7 @@ public sealed partial class Workbench
             var (icon, color) = node.Kind == SolutionNodeKind.File && !node.IsLinked ? FileIcon(ui, node.Name) : (node.IsLinked ? "link" : _layout.TreeIcons[node.Kind], ui.Ink(Inks.DimText));
             if (node.IsBroken || node.Kind == SolutionNodeKind.Note) color = ui.Ink(Inks.Warning);
             else if (node.Kind == SolutionNodeKind.Project && node.Path == startup) color = ui.Ink(Inks.Accent);
+            else if (node.Kind == SolutionNodeKind.Package && _badPackages.Contains(node.Name)) (icon, color) = ("warning", ui.Ink(Inks.Warning));
             var happened = ui.TreeNode(node.IdBytes, node.NameBytes, ref expanded, new TreeOptions
             {
                 // What a project holds may still be on its way.
@@ -316,6 +317,7 @@ public sealed partial class Workbench
     {
         // A file that others are under opens by its name, and them by its arrow.
         if (node.Kind == SolutionNodeKind.File && (happened & NodeFlags.Clicked) != 0) RequestDocumentOpen(node.Path!);
+        else if (node.Kind == SolutionNodeKind.Package) ShowPackages(null, NameOf(node));
         else if (node.Children.Count > 0 || node.Kind == SolutionNodeKind.Project) tree.Toggle(node);
     });
 
@@ -332,7 +334,7 @@ public sealed partial class Workbench
         // A reference is another project of the solution, and has that one's menu.
         if (!_layout.ContextMenus.ContainsKey(MenuOf(node.Kind))) return;
         _menuNode = node;
-        OpenContextMenu(MenuOf(node.Kind), node.Path);
+        OpenContextMenu(MenuOf(node.Kind), node.Path ?? node.Project);
 
         static string MenuOf(SolutionNodeKind kind) => kind switch
         {
@@ -340,6 +342,8 @@ public sealed partial class Workbench
             SolutionNodeKind.Folder => "solutionFolder",
             SolutionNodeKind.Project or SolutionNodeKind.Reference => "project",
             SolutionNodeKind.File or SolutionNodeKind.Directory => "tree",
+            SolutionNodeKind.Package => "package",
+            SolutionNodeKind.Group => "dependencies",
             _ => string.Empty,
         };
     }

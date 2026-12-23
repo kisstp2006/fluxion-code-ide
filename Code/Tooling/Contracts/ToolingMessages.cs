@@ -11,7 +11,7 @@ namespace Fluxion.Code.Tooling.Contracts;
 /// </summary>
 public static class ToolingProtocol
 {
-    public const int Version = 5;
+    public const int Version = 6;
     public const int MaximumMessageCharacters = 8 * 1024 * 1024;
 }
 
@@ -25,6 +25,8 @@ public enum LanguageOperation
     Solution,
     /// <summary>The changes of files that change what is in a solution.</summary>
     ChangeSolution,
+    /// <summary>A question about packages, which has its own kinds.</summary>
+    Packages,
     /// <summary>Files that are not open were written by another program.</summary>
     Reread,
     /// <summary>The compiler's problems and colours.</summary>
@@ -169,6 +171,11 @@ public sealed record LanguageRequest(int Version, long Id, LanguageOperation Ope
     /// <summary>The files to read again.</summary>
     public string[] Files { get; init; } = [];
     public SolutionChange[] Changes { get; init; } = [];
+    public PackageQuestion? Packages { get; init; }
+    /// <summary>Whether the answer to the last refresh was given up, so that the projects are to be told though they are as they were.</summary>
+    public bool HasMissed { get; init; }
+    /// <summary>Whether somebody waits for the refresh, so that it need not give way to whatever else runs.</summary>
+    public bool IsAwaited { get; init; }
 }
 
 public sealed record LanguageReply(int Version, long Id)
@@ -189,6 +196,7 @@ public sealed record LanguageReply(int Version, long Id)
     public int? Caret { get; init; }
     public CodeReference[] References { get; init; } = [];
     public FileChange[] Changes { get; init; } = [];
+    public PackageAnswer? Packages { get; init; }
     /// <summary>How many errors the changed files would have more than now.</summary>
     public int NewErrors { get; init; }
     public string[] Fixes { get; init; } = [];

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Code.Tooling.Contracts;
 using Fluxion.Code.Tooling.Host.Language;
+using Fluxion.Code.Tooling.Host.Packages;
 using Fluxion.Code.Tooling.Host.Projects;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.FindSymbols;
@@ -20,6 +21,7 @@ internal sealed class CSharpSession(ToolingMemory memory)
     private readonly Dictionary<string, (long Revision, SourceText Text)> _texts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Completer _completer = new();
     private readonly Fixer _fixer = new();
+    private readonly PackageFeeds _feeds = new();
     private (string Target, string Configuration) _identity;
     private Task<Opened>? _opening;
     private ProjectModel _model = ProjectModel.Empty;
@@ -48,6 +50,10 @@ internal sealed class CSharpSession(ToolingMemory memory)
 
         if (request.Operation == LanguageOperation.ChangeSolution)
             return async stop => new LanguageReply(ToolingProtocol.Version, request.Id) { Changes = await SolutionWriter.ChangeAsync(request.Target, request.Changes, stop).ConfigureAwait(false) };
+
+        // The sources know nothing of the projects, and need not wait for them.
+        if (request is { Operation: LanguageOperation.Packages, Packages: { Operation: not (PackageOperation.Used or PackageOperation.Ways) } question })
+            return async stop => new LanguageReply(ToolingProtocol.Version, request.Id) { Packages = await _feeds.AnswerAsync(question, Path.GetDirectoryName(request.Target)!, stop).ConfigureAwait(false) };
 
         lock (_gate)
         {
@@ -83,8 +89,9 @@ internal sealed class CSharpSession(ToolingMemory memory)
             case LanguageOperation.Open:
                 return reply with { Projects = ProjectsNow(), Messages = opened.Messages, IsRemembered = opened.IsRemembered };
             case LanguageOperation.Refresh:
-                var (isChanged, messages) = await RefreshAsync((request.Target, request.Configuration), stop).ConfigureAwait(false);
-                return isChanged ? reply with { Projects = ProjectsNow(), Messages = messages } : reply with { IsUnchanged = true };
+                var (isChanged, messages) = await RefreshAsync((request.Target, request.Configuration), request.IsAwaited, stop).ConfigureAwait(false);
+                return isChanged || request.HasMissed ? reply with { Projects = ProjectsNow(), Messages = messages } : reply with { IsUnchanged = true };
+            case LanguageOperation.Packages: return reply with { Packages = PackagesNow(request.Packages!) };
         }
 
         if (DocumentOf(views.Real, request.Path, request.Framework) is not { } document) return reply;
@@ -160,9 +167,9 @@ internal sealed class CSharpSession(ToolingMemory memory)
         return new Opened(false, evaluation.Messages);
     }
 
-    private async Task<(bool IsChanged, string[] Messages)> RefreshAsync((string Target, string Configuration) identity, CancellationToken stop)
+    private async Task<(bool IsChanged, string[] Messages)> RefreshAsync((string Target, string Configuration) identity, bool isAwaited, CancellationToken stop)
     {
-        var evaluation = await ProjectEvaluator.EvaluateAsync(identity.Target, identity.Configuration, isAwaited: false, stop).ConfigureAwait(false);
+        var evaluation = await ProjectEvaluator.EvaluateAsync(identity.Target, identity.Configuration, isAwaited, stop).ConfigureAwait(false);
         var isChanged = TakeOver(identity, evaluation.Projects);
         if (isChanged) memory.Keep(identity.Target, identity.Configuration, evaluation.Projects, ProjectJson.Default.ProjectDescriptionArray);
         return (isChanged, evaluation.Messages);
@@ -201,6 +208,16 @@ internal sealed class CSharpSession(ToolingMemory memory)
                 Packages = item.Description.Packages, Frameworks = item.Description.Frameworks, Files = item.Description.Files,
                 IsTest = item.Description.IsTest, Namespace = item.Description.Namespace, CentralVersions = item.Description.CentralVersions,
             })];
+    }
+
+    private PackageAnswer PackagesNow(PackageQuestion question)
+    {
+        ProjectDescription[] projects;
+        lock (_gate) projects = [.. _model.Projects.Values];
+        if (question.Operation == PackageOperation.Used)
+            return new PackageAnswer { Projects = RestoredPackages.Of(projects.OrderBy(static project => project.Path, StringComparer.OrdinalIgnoreCase).ThenBy(static project => project.Framework, StringComparer.OrdinalIgnoreCase)) };
+        var asked = projects.Where(project => question.Project is null || project.Path.Equals(question.Project, StringComparison.OrdinalIgnoreCase));
+        return new PackageAnswer { Ways = [.. asked.SelectMany(project => RestoredPackages.WaysTo(project, question.Names[0])).DistinctBy(static way => string.Join('\n', way))] };
     }
 
     // ---- The texts

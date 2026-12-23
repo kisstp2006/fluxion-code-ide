@@ -11,7 +11,7 @@ namespace Fluxion.Code.Workbench.Shell;
 
 public sealed partial class Workbench
 {
-    private const string GlobalKeys = "global", TextKeys = Keymap.CodeContext, ListKeys = "list", WordListKeys = "words", FieldKeys = "field", TerminalKeys = "terminal", FindKeys = "find", MenuKeys = "menu", MessageKeys = "message", DialogKeys = "dialog", PageKeys = "page";
+    private const string GlobalKeys = "global", TextKeys = Keymap.CodeContext, ListKeys = "list", WordListKeys = "words", FieldKeys = "field", TerminalKeys = "terminal", FindKeys = "find", MenuKeys = "menu", MessageKeys = "message", DialogKeys = "dialog", PageKeys = "page", PackageKeys = "packages";
 
     private bool TakesText => _editor.FocusedSurface is not null || _editor.Interface.FocusedEdit(out _);
 
@@ -26,9 +26,12 @@ public sealed partial class Workbench
         : _editor.Interface.IsFocused(_text[MessageField]) ? [MessageKeys, FieldKeys, GlobalKeys]
         : IsTerminalFocused ? [TerminalKeys]
         : _editor.Interface.IsFocused(_text[FindField]) || _editor.Interface.IsFocused(_text[ReplaceField]) ? [FindKeys, FieldKeys, GlobalKeys]
-        : _page?.Answer is not null ? [PageKeys, FieldKeys, GlobalKeys]
+        : _page is { Answer: not null } page && TakesPageKeys(page) ? page.Id == PackagesPage ? [PackageKeys, PageKeys, FieldKeys, GlobalKeys] : [PageKeys, FieldKeys, GlobalKeys]
         : _editor.Interface.FocusedEdit(out _) ? [FieldKeys, GlobalKeys]
         : [GlobalKeys];
+
+    /// <summary>An open list has a field of its own to look for something in, and Enter there is not about the page.</summary>
+    private bool TakesPageKeys(Page page) => !_editor.Interface.FocusedEdit(out _) || _editor.Interface.IsFocused(_text[page.Search]) || Array.Exists(page.Fields, field => _editor.Interface.IsFocused(_text[field.Key]));
 
     /// <summary>The first stroke of a shortcut of two, until the second one comes.</summary>
     private Chord? _waitingKey;

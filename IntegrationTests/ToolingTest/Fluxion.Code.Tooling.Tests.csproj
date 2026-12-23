@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Code/Tooling/Client/Fluxion.Code.Tooling.Client.csproj" />
+    <Compile Include="../Common/*.cs" LinkBase="Common" />
   </ItemGroup>
 </Project>

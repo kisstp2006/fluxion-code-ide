@@ -27,5 +27,6 @@
   { "id": "terminal.fontSize", "group": "terminal", "kind": "number", "default": 13, "minimum": 8, "maximum": 40 },
   { "id": "terminal.history", "group": "terminal", "kind": "number", "default": 5000, "minimum": 1000, "maximum": 100000, "step": 1000 },
   { "id": "build.configuration", "group": "build", "kind": "choice", "options": ["Debug", "Release"], "default": "Debug" },
-  { "id": "build.showOutput", "group": "build", "kind": "toggle", "default": true }
+  { "id": "build.showOutput", "group": "build", "kind": "toggle", "default": true },
+  { "id": "packages.lookForUpdates", "group": "build", "kind": "toggle", "default": false }
 ]

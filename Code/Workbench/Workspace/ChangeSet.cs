@@ -14,6 +14,8 @@ public sealed class ChangeSet(ChangedFile[] files)
 {
     public ChangedFile[] Files { get; } = files;
     public bool IsUndone { get; set; }
+    /// <summary>What follows when it was undone or done again.</summary>
+    public Action? Stepped { get; set; }
 
     /// <summary>Whether undoing, or doing again, the last thing in a document is doing so to all of this.</summary>
     public bool IsNextIn(EditorDocument document, bool undo) => IsUndone != undo &&

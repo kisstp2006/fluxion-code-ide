@@ -19,6 +19,7 @@ public sealed partial class Workbench
         AddSolutionCommands();
         AddNewProjectCommands();
         AddProjectCommands();
+        AddPackageCommands();
         AddTextCommands();
         AddMacroCommands();
         AddFindCommands();
@@ -68,6 +69,7 @@ public sealed partial class Workbench
         _commands.Add("explorer.refresh", () =>
         {
             RefreshWorkspace();
+            _awaitsProjects = true;
             RefreshProjects();
         }, hasWorkspace);
         _commands.Add("explorer.collapse", () =>
@@ -187,7 +189,8 @@ public sealed partial class Workbench
             RequestOutline();
             OpenQuickPick(PrefixOf("symbols"));
         }, hasLanguage);
-        _commands.Add("go.definition", () => RequestLanguage(LanguageOperation.Definition), hasLanguage);
+        // In a project's file a package is what is gone to.
+        _commands.Add("go.definition", () => { if (_page is null && PackageAtHand is { } package) ShowPackages(null, package); else RequestLanguage(LanguageOperation.Definition); }, hasLanguage);
         _commands.Add("code.inspect", () => RequestLanguage(LanguageOperation.Inspect), hasLanguage);
         _commands.Add("code.signature", () => RequestCall(quietly: false), hasLanguage);
         _commands.Add("code.complete", () => RequestCompletions(quietly: false), () => CanEdit);

@@ -7,7 +7,7 @@
     "panelHeight": 220, "panelMinimumHeight": 90, "editorMinimumHeight": 120,
     "searchWidth": 380, "quickWidth": 620, "quickRows": 14, "quickRowHeight": 28, "popupWidth": 460, "popupRows": 10, "callWidth": 640,
     "menuWidth": 310, "findWidth": 400, "dialogWidth": 420, "settingsWidth": 820,
-    "settingsNavigationWidth": 190, "settingsControlWidth": 220, "templateListWidth": 260, "dragDistance": 6, "welcomeWidth": 380, "foldWidth": 14, "accentLine": 2,
+    "settingsNavigationWidth": 190, "settingsControlWidth": 220, "templateListWidth": 260, "packageListWidth": 420, "packageRowHeight": 46, "dragDistance": 6, "welcomeWidth": 380, "foldWidth": 14, "accentLine": 2,
     "windowWidth": 1440, "windowHeight": 900, "windowMinimumWidth": 640, "windowMinimumHeight": 400, "windowScreenShare": 0.87,
     "wideToolbar": 1080, "narrowToolbar": 760, "menuBarToolbar": 1240
   },
@@ -20,7 +20,7 @@
     { "id": "go", "items": ["go.back", "go.forward", "-", "go.file", "go.line", "go.symbol", "go.definition", "code.references", "text.matchingBracket", "-", "view.nextTab", "view.previousTab"] },
     { "id": "git", "items": ["view.changes", "-", "git.stageAll", "git.unstageAll", "git.commit", "-", "git.nextChange", "git.previousChange", "git.revertChange", "-", "compare.commit", "compare.saved", "compare.file", "compare.close", "-", "git.refresh"] },
     { "id": "terminal", "items": ["terminal.new", "terminal.next", "terminal.previous", "-", "terminal.clear", "terminal.close"] },
-    { "id": "build", "items": ["build.run", "build.stop", "-", "build.build", "build.rebuild", "build.clean", "build.restore", "build.test", "-", "project.build", "project.test", "-", "build.startup", "build.configuration", "build.framework", "build.reload"] },
+    { "id": "build", "items": ["build.run", "build.stop", "-", "build.build", "build.rebuild", "build.clean", "build.restore", "build.test", "-", "packages.manage", "-", "project.build", "project.test", "-", "build.startup", "build.configuration", "build.framework", "build.reload"] },
     { "id": "help", "items": ["code.inspect", "code.signature", "code.complete", "-", "app.keymapFile", "app.settingsFile"] }
   ],
   // What a picker shows for the first letter typed in it; without one of these it finds files.
@@ -32,9 +32,11 @@
     "tree": ["explorer.open", "-", "project.newItem", "explorer.newFile", "explorer.newFolder", "-", "explorer.rename", "explorer.delete", "-", "explorer.copyPath", "explorer.reveal", "explorer.terminal"],
     "workspace": ["file.newSolution", "file.newProject", "-", "file.openSolution", "file.openFolder", "file.open", "-", "file.closeWorkspace"],
     "solutionFile": ["explorer.openSolution", "explorer.open", "-", "explorer.newFile", "explorer.newFolder", "-", "explorer.rename", "explorer.delete", "-", "explorer.copyPath", "explorer.reveal", "explorer.terminal"],
-    "solution": ["solution.newProject", "solution.addProject", "solution.newFolder", "-", "build.build", "build.rebuild", "build.clean", "build.restore", "build.test", "-", "solution.migrate", "project.edit", "explorer.copyPath", "explorer.reveal", "explorer.terminal"],
+    "solution": ["solution.newProject", "solution.addProject", "solution.newFolder", "-", "build.build", "build.rebuild", "build.clean", "build.restore", "build.test", "-", "packages.manage", "solution.migrate", "project.edit", "explorer.copyPath", "explorer.reveal", "explorer.terminal"],
     "solutionFolder": ["solution.newProject", "solution.addProject", "solution.newFolder", "-", "solution.renameFolder", "solution.removeFolder"],
-    "project": ["project.build", "project.rebuild", "project.clean", "project.test", "-", "project.run", "project.startup", "-", "project.newItem", "explorer.newFile", "explorer.newFolder", "-", "project.references", "project.properties", "project.rename", "solution.removeProject", "-", "project.edit", "explorer.copyPath", "explorer.reveal", "explorer.terminal"],
+    "project": ["project.build", "project.rebuild", "project.clean", "project.test", "-", "project.run", "project.startup", "-", "project.newItem", "explorer.newFile", "explorer.newFolder", "-", "packages.ofProject", "project.references", "project.properties", "project.rename", "solution.removeProject", "-", "project.edit", "explorer.copyPath", "explorer.reveal", "explorer.terminal"],
+    "package": ["packages.show", "-", "packages.ofProject", "project.edit"],
+    "dependencies": ["packages.ofProject", "project.references", "-", "project.edit"],
     "terminal": ["terminal.copy", "terminal.paste", "terminal.selectAll", "-", "terminal.clear", "-", "terminal.new", "terminal.close"]
   },
   "toolbar": {
@@ -68,6 +70,7 @@
   "icons": {
     "file.openSolution": "solution", "file.closeWorkspace": "close", "explorer.solution": "solution", "explorer.openSolution": "solution", "project.build": "build", "project.rebuild": "build", "project.test": "test", "project.run": "run", "project.startup": "project", "project.edit": "code",
     "file.newSolution": "solution", "file.newProject": "project", "solution.newProject": "plus", "solution.addProject": "open", "solution.newFolder": "newFolder", "solution.renameFolder": "rename", "solution.removeFolder": "close", "solution.removeProject": "close", "solution.migrate": "refresh",
+    "packages.manage": "package", "packages.ofProject": "package", "packages.show": "package", "build.restore": "refresh",
     "project.newItem": "newFile", "project.references": "references", "project.properties": "settings", "project.rename": "rename",
     "file.new": "newFile", "file.untitled": "newFile", "file.saveAs": "save", "find.replaceInFiles": "replace", "changes.undo": "undo", "view.split": "split", "compare.commit": "split", "compare.saved": "split", "compare.file": "split", "compare.close": "close", "file.open": "open", "file.openFolder": "folderOpen", "file.save": "save", "file.saveAll": "save",
     "file.reload": "refresh", "app.settings": "settings", "text.undo": "undo", "text.redo": "redo", "text.cut": "cut",

@@ -47,6 +47,8 @@ public sealed record LayoutMetrics
     public float SettingsNavigationWidth { get; init; }
     public float SettingsControlWidth { get; init; }
     public float TemplateListWidth { get; init; }
+    public float PackageListWidth { get; init; }
+    public float PackageRowHeight { get; init; }
     /// <summary>How far something is pulled before it comes along.</summary>
     public float DragDistance { get; init; }
     public float WelcomeWidth { get; init; }
@@ -114,6 +116,8 @@ public sealed record ProjectPages
     public required string[] UsualTemplates { get; init; }
     public required SettingDefinition[] Properties { get; init; }
     public required ItemTemplate[] Items { get; init; }
+    /// <summary>What the page of packages asks beside its lists.</summary>
+    public required SettingDefinition[] Packages { get; init; }
 }
 
 /// <summary>Letters of the icon font, as hexadecimal code points.</summary>

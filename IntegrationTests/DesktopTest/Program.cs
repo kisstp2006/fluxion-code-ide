@@ -1172,6 +1172,209 @@ if (args.Length == 2)
                 desktop.Key(Key.Enter);
             }
         }),
+        ("a package goes into projects with common versions and one without, is updated, made one and removed, each with one undo", desktop =>
+        {
+            var projects = desktop.WritePackageSolution(out var versions);
+            var (one, two, tool) = (projects[0], projects[1], projects[2]);
+            string[] files = [.. projects, versions];
+            var untouched = Texts();
+            desktop.Run("packages.manage");
+            desktop.WaitFor(() => desktop.HasBox("packages:browse"), "The page of packages did not open.");
+            desktop.Click("packages:browse");
+            desktop.Fill("packages-search", "alp");
+            desktop.WaitFor(() => desktop.HasBox("package:Alpha"), "The package was not found.");
+            desktop.Key(Key.Down);
+            desktop.WaitFor(() => desktop.HasBox($"package-user:{tool}") && desktop.HasBox("packages-version"), "The package does not show the projects.");
+            PickVersion(2);
+            foreach (var project in projects) desktop.Click($"package-user:{project}");
+            Accept("Alpha was not installed.", () => Has(tool, "\"Alpha\" Version=\"1.0.0\"") && Has(versions, "\"Alpha\" Version=\"1.0.0\""));
+            desktop.Check(Has(one, "<PackageReference Include=\"Alpha\" />") && Has(two, "<PackageReference Include=\"Alpha\" />"), "A project with common versions says one itself, or has not the package.");
+            desktop.Check(!File.ReadAllText(one).Contains("Version=", StringComparison.Ordinal), "A project with common versions says one itself.");
+            var installed = Texts();
+            UndoTo(untouched, "Installing");
+
+            foreach (var project in projects) desktop.Click($"package-user:{project}");
+            PickVersion(2);
+            Accept("Alpha was not installed again.", () => Texts() == installed);
+
+            desktop.Click("packages:updates");
+            desktop.WaitFor(() => desktop.HasBox("package:Alpha") && desktop.HasBox("packages-accept"), "The update is not offered.");
+            desktop.Click("packages-accept");
+            Settle("The packages were not updated.", () => Has(tool, "Version=\"1.1.0\"") && Has(versions, "Version=\"1.1.0\""));
+            UndoTo(installed, "Updating");
+
+            // One project gets another version than the others have.
+            File.WriteAllText(tool, File.ReadAllText(tool).Replace("1.0.0", "1.1.0", StringComparison.Ordinal));
+            desktop.Click("packages:several");
+            desktop.WaitFor(() => desktop.HasBox("package:Alpha"), "The different versions were not noticed.", DesktopFixture.BuildLimit);
+            desktop.Turn(TimeSpan.FromMilliseconds(200));
+            desktop.WaitFor(() => !desktop.IsReadingProjects && desktop.HasQuietPackages, "The packages were not read again.", DesktopFixture.BuildLimit);
+            desktop.Check(desktop.HasBox("package:Alpha"), "The different versions are told only until the last restore is read.");
+            var different = Texts();
+            desktop.Click("package:Alpha");
+            desktop.WaitFor(() => desktop.CanRun("page.accept"), "The versions cannot be made one.");
+            Accept("The versions were not made one.", () => Has(versions, "Version=\"1.1.0\""));
+            UndoTo(different, "Making the versions one");
+
+            desktop.Click("packages:installed");
+            desktop.WaitFor(() => desktop.HasBox("package:Alpha"), "The package is not listed.");
+            desktop.Click("package:Alpha");
+            desktop.WaitFor(() => desktop.HasBox($"package-user:{tool}"), "The package does not show its projects.");
+            foreach (var project in projects) desktop.Click($"package-user:{project}");
+            Accept("The package was not removed.", () => files.All(file => !Has(file, "Alpha")));
+            UndoTo(different, "Removing");
+
+            // What it needs comes along, and the page says why.
+            desktop.WaitFor(() => desktop.HasBox("package:Beta"), "What Alpha needs is not listed.", DesktopFixture.BuildLimit);
+
+            string Texts() => string.Join('|', files.Select(Read));
+            bool Has(string file, string text) => Read(file).Contains(text, StringComparison.Ordinal);
+
+            // It may be being written just now.
+            static string Read(string file)
+            {
+                try { return File.ReadAllText(file); }
+                catch (IOException) { return string.Empty; }
+            }
+
+            void PickVersion(int index)
+            {
+                desktop.WaitFor(() => desktop.HasBox("packages-version"), "There is no choice of versions.");
+                desktop.Click("packages-version");
+                desktop.WaitFor(() => desktop.HasBox($"packages-version-item{index}"), "The version is not offered.");
+                desktop.Click($"packages-version-item{index}");
+            }
+
+            void Accept(string error, Func<bool> isDone)
+            {
+                desktop.WaitFor(() => desktop.CanRun("page.accept"), $"{error} It cannot be accepted.");
+                desktop.Key(Key.Enter);
+                Settle(error, isDone);
+            }
+
+            void UndoTo(string texts, string what)
+            {
+                desktop.Run("changes.undo");
+                Settle($"{what} was not undone.", () => Texts() == texts);
+            }
+
+            void Settle(string error, Func<bool> isDone)
+            {
+                desktop.WaitFor(isDone, error);
+                // What follows the files begins a moment after they are written.
+                desktop.Turn(TimeSpan.FromMilliseconds(200));
+                desktop.WaitFor(() => !desktop.IsBuilding && !desktop.IsReadingProjects && desktop.HasQuietPackages, $"{error} It did not come to an end.", DesktopFixture.BuildLimit);
+            }
+        }),
+        ("a package that cannot be had is taken back, and what is missing or has a hole is told", desktop =>
+        {
+            using var server = desktop.ServePackages();
+            var projects = desktop.WritePackageSolution(out var versions, server.Address, """<ItemGroup><PackageReference Include="Gamma" Version="1.0.0" /></ItemGroup>""");
+            var tool = projects[2];
+            desktop.Open(Path.Combine(Path.GetDirectoryName(tool)!, "Tool.cs"));
+            desktop.WaitFor(() => desktop.HasBox("banner-help"), "Missing packages are not told.", DesktopFixture.BuildLimit);
+            desktop.Click("banner-help");
+            desktop.WaitFor(() => !desktop.HasBox("banner-help") && !desktop.IsBuilding && desktop.HasQuietPackages, "The packages were not restored.", DesktopFixture.BuildLimit);
+            desktop.Click("panel:problems");
+            desktop.WaitFor(() => desktop.HasBox("problem:0"), "The hole of a package is no problem.", DesktopFixture.BuildLimit);
+            desktop.Check(!desktop.HasBox("problem:1"), "The hole of a package is told twice.");
+            desktop.Click("problem:0");
+            desktop.WaitFor(() => desktop.Path == tool && desktop.Text.Split('\n')[desktop.Position.Line - 1].Contains("Gamma", StringComparison.Ordinal), "The problem does not lead to the package.");
+
+            desktop.Run("go.definition");
+            desktop.WaitFor(() => desktop.HasBox("packages:browse") && desktop.HasBox($"package-user:{tool}"), "The page does not show the package at the caret.");
+            var before = File.ReadAllText(tool);
+            desktop.Click("packages:browse");
+            desktop.Fill("packages-search", "delt");
+            desktop.WaitFor(() => desktop.HasBox("package:Delta"), "The package was not found.");
+            desktop.Click("package:Delta");
+            desktop.WaitFor(() => desktop.HasBox($"package-user:{tool}"), "The package does not show the projects.");
+            desktop.Click($"package-user:{tool}");
+            desktop.WaitFor(() => desktop.CanRun("page.accept"), "The package cannot be installed.");
+            desktop.Click("packages-accept");
+            desktop.WaitFor(() => desktop.Output.Any(static line => line.Contains("taken back", StringComparison.Ordinal) && line.Contains("Missing", StringComparison.Ordinal)), "It was not told why the package cannot be had.", DesktopFixture.BuildLimit);
+            desktop.WaitFor(() => File.ReadAllText(tool) == before && !desktop.IsBuilding && !desktop.IsReadingProjects, "The change was not taken back.", DesktopFixture.BuildLimit);
+
+            // Without the network the rest goes on: what is asked is asked beside it.
+            server.IsSilent = true;
+            desktop.Fill("packages-search", "gam");
+            desktop.Turn(TimeSpan.FromSeconds(1));
+            var frame = Stopwatch.StartNew();
+            desktop.Click("packages:installed");
+            desktop.WaitFor(() => desktop.HasBox("package:Gamma"), "What is there is not shown while a source is silent.", TimeSpan.FromSeconds(2));
+            desktop.Check(frame.Elapsed < TimeSpan.FromSeconds(2), "A silent source holds the page up.");
+            desktop.Open(Path.Combine(Path.GetDirectoryName(tool)!, "Tool.cs"));
+            desktop.Type('x');
+            desktop.Check(desktop.Text.StartsWith('x'), "Nothing can be typed while a source is silent.");
+        }),
+        ("updates are offered though one of the sources is gone", desktop =>
+        {
+            var own = PackageFeed.PersonsOwn;
+            desktop.Run("app.settings");
+            desktop.WaitFor(() => desktop.HasBox("settings-search"), "The settings did not open.");
+            desktop.Fill("settings-search", "newer packages");
+            desktop.WaitFor(() => desktop.HasBox("packages.lookForUpdates"), "Looking for newer packages cannot be switched on.");
+            desktop.Click("packages.lookForUpdates");
+            var tool = desktop.WritePackageSolution(out _, own: """<ItemGroup><PackageReference Include="Alpha" Version="1.0.0" /></ItemGroup>""", hasGone: true)[2];
+            desktop.WaitFor(() => desktop.Output.Any(static line => line.Contains("newer versions of 1", StringComparison.Ordinal)), "Newer packages are not told of.", DesktopFixture.BuildLimit);
+            desktop.Run("packages.manage");
+            desktop.WaitFor(() => desktop.HasBox("packages:updates"), "The page of packages did not open.");
+            desktop.Click("packages:updates");
+            desktop.WaitFor(() => desktop.HasBox("package:Alpha"), "The update is not offered.");
+            desktop.Click("package:Alpha");
+            desktop.WaitFor(() => desktop.HasBox("packages-version"), "There is no choice of versions.");
+
+            // Enter where a version is looked for is about the version, and not about all of the page.
+            desktop.Click("packages:browse");
+            desktop.Fill("packages-search", "many");
+            desktop.WaitFor(() => desktop.HasBox("package:Many"), "The package was not found.");
+            desktop.Click("package:Many");
+            desktop.WaitFor(() => desktop.HasBox($"package-user:{tool}"), "The package does not show the projects.");
+            desktop.Click($"package-user:{tool}");
+            desktop.WaitFor(() => desktop.CanRun("page.accept") && desktop.HasBox("packages-accept"), "The package cannot be installed.");
+            var before = File.ReadAllText(tool);
+            desktop.Turn(TimeSpan.FromSeconds(1));
+            desktop.Click("packages-version");
+            desktop.WaitFor(() => desktop.HasBox("packages-version-item1"), "The versions are not offered.");
+            foreach (var letter in "1.3") desktop.Type(letter);
+            desktop.Draw();
+            desktop.Key(Key.Enter);
+            desktop.Turn(TimeSpan.FromSeconds(1));
+            desktop.Check(File.ReadAllText(tool) == before, "Enter in the list of versions changed the project.");
+
+            var settings = Path.Combine(Path.GetDirectoryName(tool)!, "..", "nuget.config");
+            desktop.Click("packages:sources");
+            desktop.WaitFor(() => desktop.HasBox("package-source:Gone"), "The sources are not listed.");
+            desktop.Fill("packages:sourceName", "Third");
+            desktop.Fill("packages:sourceAddress", Path.GetDirectoryName(tool)!);
+            desktop.Click("package-source-add");
+            desktop.WaitFor(() => desktop.HasBox("package-source:Third") && File.ReadAllText(settings).Contains("Third", StringComparison.Ordinal), "The source was not added.");
+            desktop.Click("source-remove:Gone");
+            desktop.WaitFor(() => desktop.HasBox("packages.sourceRemove"), "Removing a source is not asked about.");
+            desktop.Click("packages.sourceRemove");
+            desktop.WaitFor(() => !desktop.HasBox("package-source:Gone") && !File.ReadAllText(settings).Contains("\"Gone\"", StringComparison.Ordinal), "The source was not removed.");
+            desktop.Check(PackageFeed.PersonsOwn == own, "The settings of the person were changed.");
+        }),
+        ("names and versions of packages are offered in a project's file when they are asked for", desktop =>
+        {
+            var projects = desktop.WritePackageSolution(out var versions);
+            desktop.Open(projects[2]);
+            desktop.WaitFor(() => desktop.HasQuietPackages, "The packages were not read.", DesktopFixture.BuildLimit);
+            var place = desktop.Text.IndexOf("</Project>", StringComparison.Ordinal);
+            desktop.GoTo(desktop.Text[..place].Count(static letter => letter == '\n') + 1, 1);
+            desktop.Insert("""<ItemGroup><PackageReference Include="alp""");
+            desktop.Turn(TimeSpan.FromMilliseconds(400));
+            desktop.Check(!desktop.HasOffers, "Packages are offered though nobody asked.");
+            desktop.Run("code.complete");
+            desktop.WaitFor(() => desktop.HasOffers, "No name is offered.");
+            desktop.Key(Key.Enter);
+            desktop.Check(desktop.Text.Contains("Include=\"Alpha", StringComparison.Ordinal), $"The name was not taken: {desktop.Text}");
+            desktop.Insert("\" Version=\"1.");
+            desktop.Run("code.complete");
+            desktop.WaitFor(() => desktop.HasOffers, "No version is offered.");
+            desktop.Key(Key.Enter);
+            desktop.Check(desktop.Text.Contains("Version=\"1.1.0", StringComparison.Ordinal), $"The newest version is not the first: {desktop.Text}");
+        }),
     ];
     RunAll(languageTests, new ToolingPaths(Path.GetFullPath(args[0]), Path.GetFullPath(args[1])));
 }
@@ -1188,7 +1391,7 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
     private const int RgbaBytesPerPixel = 4;
     private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(20);
     /// <summary>A build starts several programs, which a busy computer takes long for.</summary>
-    public static readonly TimeSpan BuildLimit = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan BuildLimit = TimeSpan.FromSeconds(120);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(10);
 
     /// <summary>A program that was just stopped holds the folder it ran in a little longer.</summary>
@@ -1303,6 +1506,57 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
             return path;
         }
     }
+
+    /// <summary>Opens a solution of two projects that keep their versions together, and one that keeps its own.</summary>
+    /// <param name="versions">The file with the versions of the two.</param>
+    /// <param name="source">Where the packages are, or null for a folder.</param>
+    /// <param name="hasGone">Whether there is a source beside it that nobody answers for.</param>
+    /// <returns>The files of the projects, the one with its own versions last.</returns>
+    public string[] WritePackageSolution(out string versions, string? source = null, string own = "", bool hasGone = false)
+    {
+        var root = System.IO.Path.Combine(workspaceFolder, "Packs");
+        const string Properties = "<PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>";
+        versions = Write("Common/Directory.Packages.props", """
+            <Project>
+              <PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>
+            </Project>
+            """);
+        string[] projects =
+        [
+            Write("Common/One/One.csproj", $"<Project Sdk=\"Microsoft.NET.Sdk\">\n  {Properties}\n</Project>\n"), Write("Common/Two/Two.csproj", $"<Project Sdk=\"Microsoft.NET.Sdk\">\n  {Properties}\n</Project>\n"),
+            Write("Tool/Tool.csproj", $"<Project Sdk=\"Microsoft.NET.Sdk\">\n  {Properties}\n  {own}\n</Project>\n"),
+        ];
+        foreach (var project in projects) Write(System.IO.Path.ChangeExtension(project, ".cs"), $"class {System.IO.Path.GetFileNameWithoutExtension(project)} {{ }}");
+        var solution = Write("Packs.slnx", """<Solution><Project Path="Common/One/One.csproj" /><Project Path="Common/Two/Two.csproj" /><Project Path="Tool/Tool.csproj" /></Solution>""");
+        if (source is null) PackageFeed.Fill(FeedFolder);
+        PackageFeed.Name(root, source is null ? string.Empty : $"<packageSourceCredentials><Own><add key=\"Username\" value=\"{User}\" /><add key=\"ClearTextPassword\" value=\"{Password}\" /></Own></packageSourceCredentials>", [("Own", source ?? FeedFolder), .. hasGone ? [("Gone", "http://localhost:9/index.json")] : Array.Empty<(string, string)>()]);
+        Choose(solution);
+        WaitFor(() => HasLanguage && !IsReadingProjects && HasQuietPackages, "The solution with packages was not read.", BuildLimit);
+        return projects;
+
+        string Write(string name, string text)
+        {
+            var path = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, name));
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+            return path;
+        }
+    }
+
+    private const string User = "tester", Password = "only-here";
+    private string FeedFolder => System.IO.Path.Combine(workspaceFolder, "bin", "feed");
+
+    /// <summary>Has the packages come from the web, for somebody who signs in.</summary>
+    public PackageFeed.Server ServePackages()
+    {
+        PackageFeed.Fill(FeedFolder);
+        return new PackageFeed.Server(FeedFolder, User, Password);
+    }
+
+    public bool HasOffers => workbench.HasOffers;
+
+    /// <summary>Whether nothing about packages is being asked or changed.</summary>
+    public bool HasQuietPackages => workbench.HasQuietPackages;
 
     public string WorkspacePath => workspaceFolder;
     public string FolderPath { get; } = folderPath;

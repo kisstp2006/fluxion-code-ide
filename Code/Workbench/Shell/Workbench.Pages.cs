@@ -46,6 +46,11 @@ public sealed partial class Workbench
         /// <summary>What is beside the rows in place of their groups.</summary>
         public Action<Ui>? Side { get; init; }
         public PageAnswer? Answer { get; init; }
+        /// <summary>What it looks like where it is more than rows.</summary>
+        public Action<Ui>? Body { get; init; }
+        /// <summary>Told when something else is searched for.</summary>
+        public Action? Searched { get; init; }
+        public Action? Closed { get; set; }
         /// <summary>Whether a row can be set back to what it was before anybody set it.</summary>
         public bool CanReset { get; init; }
         /// <summary>Why it cannot be accepted, or null.</summary>
@@ -78,6 +83,7 @@ public sealed partial class Workbench
     private void ClosePage(Page page)
     {
         page.Turn++;
+        page.Closed?.Invoke();
         _pages.Remove(page);
         if (_page == page) _page = null;
         FocusEditor();
@@ -123,6 +129,7 @@ public sealed partial class Workbench
         if (Changed(page.Search, page.Query, out var query))
         {
             page.Query = query;
+            page.Searched?.Invoke();
             _redrawRequested = true;
         }
 
@@ -156,6 +163,12 @@ public sealed partial class Workbench
 
     private void DrawPage(Ui ui, Page page)
     {
+        if (page.Body is { } body)
+        {
+            body(ui);
+            return;
+        }
+
         ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), AlignX = AlignX.CenterX, Padding = Padding.All(ui.Sizes.Section) });
         ui.Open(new Declaration { Width = Sizing.Grow() with { Max = _metrics.SettingsWidth }, Height = Sizing.Grow(), Gap = ui.Sizes.Section });
         if (page.Side is { } side) side(ui);

@@ -21,6 +21,7 @@ var stop = limit.Token;
         ("solution changes", folder => Solutions.CheckChangesAsync(service, folder, stop)),
         ("solution of new projects", folder => Solutions.CheckNewProjectsAsync(service, logger, folder, stop)),
         ("solution platforms", folder => Solutions.CheckPlatformsAsync(service, logger, folder, stop)),
+        ("packages", folder => Packages.CheckAsync(service, logger, folder, stop)),
         ("build operations", folder => Builds.CheckOperationsAsync(logger, folder, stop)),
         ("build tests", folder => Builds.CheckTestsAsync(logger, folder, stop)),
         ("build frameworks", folder => Builds.CheckFrameworksAsync(service, logger, folder, stop)),

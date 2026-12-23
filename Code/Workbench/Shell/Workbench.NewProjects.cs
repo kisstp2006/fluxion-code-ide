@@ -24,7 +24,8 @@ public sealed partial class Workbench
         _commands.Add("file.newSolution", ShowNewSolution);
         _commands.Add("file.newProject", () => ShowNewProject(string.Empty), () => _options.Tooling is not null);
         _commands.Add("solution.newProject", () => ShowNewProject(TargetSolutionFolder), () => _options.Tooling is not null && HasSolution);
-        _commands.Add("page.accept", AcceptPage, () => _page is { CanAccept: true });
+        // Where a package is still to be picked, the first one is.
+        _commands.Add("page.accept", () => { if (IsPickingPackage) StepPackage(1); else AcceptPage(); }, () => _page is { CanAccept: true } || IsPickingPackage);
     }
 
     /// <summary>Where somebody's projects are most likely to be: beside the last one.</summary>

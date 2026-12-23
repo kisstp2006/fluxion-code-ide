@@ -26,6 +26,10 @@ var checks = new List<(string Name, Action Run)>
     ("a new file has the namespace of its folder", ProjectPlanning.Namespaces),
     ("the projects that refer to a renamed one follow it", ProjectPlanning.Renamed),
     ("a new solution comes with the files it is to have", ProjectPlanning.NewSolutions),
+    ("packages are changed where a project or the central file says them", PackagePlanning.AreMadeInTheFiles),
+    ("each package of a project is told once, over all its frameworks", PackagePlanning.InUse),
+    ("the package at a place of a project's file is found, written to the end or not", PackagePlanning.Places),
+    ("versions are in the order packages have", PackagePlanning.KnowWhatIsNewer),
     ("a form keeps what was filled in over what is suggested", ProjectPlanning.Forms),
     ("file search is bounded and skips generated folders", FileList),
     ("files are ranked by name before path", FileRanking),
@@ -283,7 +287,7 @@ static void DataIsWhole()
     var words = commands.Concat(layout.MenuBar.Select(menu => $"menu.{menu.Id}")).Concat(layout.Panels.Select(panel => $"view.{panel}")).Concat(layout.OpenFilters.Keys)
         .Concat(data.Settings.SelectMany(setting => (string[])[$"settings.{setting.Id}", $"settings.{setting.Id}.about", $"settings.group.{setting.Group}"]))
         .Concat(layout.SolutionFilters.Keys).Concat(layout.ProjectFilters.Keys)
-        .Concat(data.Projects.NewSolution.SelectMany(static field => WordsOf("newSolution", field))).Concat(data.Projects.NewProject.SelectMany(static field => WordsOf("newProject", field)))
+        .Concat(data.Projects.Packages.SelectMany(static field => WordsOf("packages", field))).Concat(data.Projects.NewSolution.SelectMany(static field => WordsOf("newSolution", field))).Concat(data.Projects.NewProject.SelectMany(static field => WordsOf("newProject", field)))
         .Concat(data.Projects.Properties.SelectMany(static field => (string[])[.. WordsOf("property", field), $"property.group.{field.Group}"])).Concat(data.Projects.Items.Select(static item => $"item.{item.Id}")).ToArray();
     foreach (var name in data.Projects.Items.Select(static item => item.Text).Concat(data.Projects.SolutionFiles.Keys.Select(static file => $"{file}.txt")).Append("Solution.sln").Append("Solution.slnx")) True(data.Template(name).Length > 0);
     foreach (var (name, locale) in data.Locales)

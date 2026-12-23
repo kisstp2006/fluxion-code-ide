@@ -19,7 +19,8 @@ public sealed partial class Workbench
     /// <param name="made">Told of how many places and files were changed.</param>
     /// <param name="written">Done when the files that are not open have their texts on the disk.</param>
     /// <param name="keepsUndo">Whether it can be undone as one.</param>
-    private void ApplyChanges(FileChange[] changes, Action<int, int> made, Action? written = null, bool keepsUndo = true)
+    /// <param name="failed">Told when none of it was made.</param>
+    private void ApplyChanges(FileChange[] changes, Action<int, int> made, Action? written = null, bool keepsUndo = true, Action? failed = null)
     {
         if (changes.Length == 0)
         {
@@ -41,12 +42,19 @@ public sealed partial class Workbench
             var stale = changes.FirstOrDefault(change => TabOf(change.Path) is { } tab
                 ? tab.Document.IsReadOnly || FileChange.Fingerprint(tab.Document.Text) != change.Before
                 : change.Before is not null && !read.ContainsKey(change.Path));
-            if (stale is not null) Notify(Tones.Bad, "changes.stale", Path.GetFileName(stale.Path));
-            else Apply(read);
+            if (stale is null)
+            {
+                Apply(read);
+                return;
+            }
+
+            Notify(Tones.Bad, "changes.stale", Path.GetFileName(stale.Path));
+            failed?.Invoke();
         }, error =>
         {
             EndActivity(activity);
             Notify(Tones.Bad, "changes.failed", error.Message);
+            failed?.Invoke();
         });
 
         void Apply(ConcurrentDictionary<string, EditorDocument> read)
@@ -75,8 +83,8 @@ public sealed partial class Workbench
             if (_changeSets.Count > MostChangeSets) _changeSets.RemoveAt(0);
             _editor.WakeCaret();
             _redrawRequested = true;
-            WriteClosed(closed, files, written);
             made(changes.Sum(change => change.Edits.Length), changes.Length);
+            WriteClosed(closed, files, written);
         }
     }
 
@@ -140,6 +148,7 @@ public sealed partial class Workbench
             foreach (var file in closed.Where(file => undo && file.Before is null && File.Exists(file.Path)).ToArray())
                 ChangeDisk(file.Path, () => Places.Trash(file.Path));
             foreach (var path in skipped.Concat(left)) Notify(Tones.Warning, "changes.kept", Path.GetFileName(path));
+            set.Stepped?.Invoke();
         }, error => Notify(Tones.Bad, "changes.failed", error.Message));
 
         bool Step(ChangedFile file)

@@ -100,30 +100,56 @@ public sealed partial class Workbench
 
     /// <summary>Changes files of the solution, on the disk too where they are open, and has the projects be what they say now.</summary>
     /// <param name="restores">Whether the projects have other packages or projects to find now.</param>
-    private void ApplyProjectChanges(FileChange[] changes, bool restores = false, Action? then = null, bool keepsUndo = true)
+    /// <param name="ended">Told when all of it is over. Where it is given, a change whose packages cannot be had is taken back.</param>
+    private void ApplyProjectChanges(FileChange[] changes, bool restores = false, Action? then = null, bool keepsUndo = true, Action? ended = null)
     {
+        ChangeSet? made = null;
+        // Where something was missing before, a restore that fails says nothing about the change.
+        var isToBlame = !_lacksPackages;
         if (changes.Length == 0) Finish();
-        else ApplyChanges(changes, static (_, _) => { }, () => Save([.. changes.Select(change => TabOf(change.Path)).OfType<DocumentTab>()], Finish), keepsUndo);
+        else ApplyChanges(changes, (_, _) =>
+        {
+            if (!keepsUndo) return;
+            made = _changeSets[^1];
+            made.Stepped = () => SaveChanged(() => ReadSolutionAgain(restores));
+        }, () => SaveChanged(Finish), keepsUndo, ended);
+
+        void SaveChanged(Action then) => Save([.. changes.Select(change => TabOf(change.Path)).OfType<DocumentTab>()], then);
 
         void Finish()
         {
-            ReadSolutionAgain(restores);
+            ReadSolutionAgain(restores, ended is null ? null : Restored);
             then?.Invoke();
+        }
+
+        void Restored(bool hasFailed)
+        {
+            if (hasFailed && isToBlame && made is { IsUndone: false })
+            {
+                Notify(Tones.Bad, "changes.takenBack", _buildProblems.Find(static problem => problem.Severity == ProblemSeverity.Error)?.Message ?? Word("changes.noRestore"));
+                _changeSets.Remove(made);
+                StepChanges(made, undo: true);
+            }
+
+            ended!();
         }
     }
 
-    private void ReadSolutionAgain(bool restores)
+    /// <param name="restored">Told whether finding the packages failed.</param>
+    private void ReadSolutionAgain(bool restores, Action<bool>? restored = null)
     {
         if (_startedHost is not { } host) return;
         LoadSolution(host);
+        _awaitsProjects = true;
         if (!restores || _build is not null)
         {
             RefreshProjects();
+            restored?.Invoke(false);
             return;
         }
 
         _refreshAgain = true;
-        StartBuild(BuildOperation.Restore, quietly: true);
+        if (!StartBuild(BuildOperation.Restore, quietly: true, ended: restored)) restored?.Invoke(false);
     }
 
     /// <summary>What is changed for the person is changed in what they wrote, saved or not: it is saved first.</summary>
