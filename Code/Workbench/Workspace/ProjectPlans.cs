@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Security;
 using System.Text;
+using System.Text.RegularExpressions;
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.Tooling.Client;
 using Fluxion.Code.Tooling.Contracts;
@@ -11,6 +12,8 @@ namespace Fluxion.Code.Workbench.Workspace;
 public static class ProjectPlans
 {
     public const string ProjectReference = "ProjectReference", Include = "Include";
+    /// <summary>What a template has the name of its file as, and the namespace of its folder.</summary>
+    public const string NameValue = "name", NamespaceValue = "namespace";
     private const char Mark = '$';
 
     /// <summary>The projects on the way from one back to another that is to refer to it, or null where a reference closes no circle.</summary>
@@ -113,6 +116,14 @@ public static class ProjectPlans
     /// <param name="values">What stands for each name between two marks.</param>
     public static FileChange[] NewSolution(string file, IEnumerable<(string Name, string Text)> files, IReadOnlyDictionary<string, string> values) =>
         [.. files.Select(made => FileChange.Made(Path.Combine(Path.GetDirectoryName(file)!, made.Name), Fill(made.Text, values)))];
+
+    /// <summary>Makes a template of a file: its own name and namespace are left to the files that are made of it.</summary>
+    /// <param name="name">The file's name without its ending.</param>
+    public static string AsTemplate(string text, string name)
+    {
+        text = Regex.Replace(text, @"(?<=^\s*namespace\s+)[\w.]+", $"$${NamespaceValue}$$", RegexOptions.Multiline);
+        return name.Length == 0 ? text : Regex.Replace(text, $@"(?<![\w$]){Regex.Escape(name)}(?![\w$])", $"$${NameValue}$$");
+    }
 
     /// <summary>Puts values in the place of their names. A name that is not known stays as it is.</summary>
     public static string Fill(string text, IReadOnlyDictionary<string, string> values)

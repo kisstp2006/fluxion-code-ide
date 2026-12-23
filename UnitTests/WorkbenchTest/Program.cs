@@ -29,6 +29,7 @@ var checks = new List<(string Name, Action Run)>
     ("the templates of the SDK are told once each, with the options of each framework", TemplateLists.Read),
     ("versions go to where the solution keeps them", TemplateLists.Central),
     ("a reference that closes a circle is told with its way round", ProjectPlanning.Circles),
+    ("a file becomes a template without its name and namespace", ProjectPlanning.Templates),
     ("a new file has the namespace of its folder", ProjectPlanning.Namespaces),
     ("the projects that refer to a renamed one follow it", ProjectPlanning.Renamed),
     ("a new solution comes with the files it is to have", ProjectPlanning.NewSolutions),

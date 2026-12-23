@@ -7,6 +7,8 @@
   "toolbar.menu": "Menu", "toolbar.search": "Search files, or type > for commands", "toolbar.target": "Startup project", "toolbar.noTarget": "No startup project",
 
   "file.new": "New file…", "file.open": "Open file…", "file.openFolder": "Open folder…", "file.openSolution": "Open solution or project…", "file.closeWorkspace": "Close project, solution or folder", "file.save": "Save", "file.saveAll": "Save all",
+  "scratch.new": "New scratch file…", "scratch.open": "Open scratch file…", "scratch.delete": "Delete scratch file", "note.noScratches": "There are no scratch files yet.", "quick.scratches": "Pick a scratch file", "quick.languages": "Pick a language",
+  "template.save": "Save as template…", "template.saveHint": "New files are made of it. Its name and namespace are left to them.", "template.edit": "Edit template…", "quick.templates": "Pick a template", "note.templateKept": "The template {0} was saved.",
   "file.untitled": "New untitled file", "file.saveAs": "Save as…", "file.untitledName": "Untitled-{0}",
   "file.reload": "Reload from disk", "file.close": "Close tab", "file.closeAll": "Close all tabs", "file.closeOthers": "Close other tabs", "file.pinTab": "Pin tab", "file.keepOpen": "Keep tab open",
   "file.copyPath": "Copy path", "file.reveal": "Show in File Explorer",

@@ -172,6 +172,7 @@ public sealed partial class Workbench
         _commands.Add("view.palette", () => OpenQuickPick(PrefixOf("commands")));
         AddSideBarCommands();
         AddFilterCommands();
+        AddTemplateCommands();
         AddPanelCommands();
         _commands.Add("view.theme", PickTheme);
         _commands.Add("view.language", PickLocale);

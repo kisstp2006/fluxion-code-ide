@@ -120,7 +120,12 @@ public sealed record WorkbenchLayout
 /// <param name="Name">What it is called unless it is told otherwise.</param>
 /// <param name="Text">The file its text is in.</param>
 /// <param name="Needs">Packages that it needs one of, or null.</param>
-public sealed record ItemTemplate(string Id, string Icon, string Name, string Text, string[]? Needs = null);
+/// <param name="Text">The file of its text among the templates.</param>
+public sealed record ItemTemplate(string Id, string Icon, string Name, string Text, string[]? Needs = null)
+{
+    /// <summary>Whether a person made it. It is called what its file is then.</summary>
+    [JsonIgnore] public bool IsOwn { get; init; }
+}
 
 /// <summary>What is asked and offered where solutions and projects are made and changed.</summary>
 public sealed record ProjectPages
@@ -208,12 +213,20 @@ public sealed class WorkbenchData
 
     public string LicenseText(Credit credit) => File.ReadAllText(Path.Combine(_directory, CreditFolder, credit.Text)).ReplaceLineEndings("\n").TrimEnd();
 
+    public const string TemplateFolder = "Templates";
+    private string GivenTemplate(string name) => Path.Combine(_directory, "Projects", TemplateFolder, name);
+
     /// <summary>The text of a new file. The person's own goes before the given one.</summary>
     public string Template(string name)
     {
-        var own = UserFile(Path.Combine("Templates", name));
-        return File.ReadAllText(own is not null && File.Exists(own) ? own : Path.Combine(_directory, "Projects", "Templates", name)).ReplaceLineEndings("\n");
+        var own = UserFile(Path.Combine(TemplateFolder, name));
+        return File.ReadAllText(own is not null && File.Exists(own) ? own : GivenTemplate(name)).ReplaceLineEndings("\n");
     }
+
+    /// <summary>The templates that a person made, but for those that only go before a given one.</summary>
+    public ItemTemplate[] OwnTemplates() => UserFile(TemplateFolder) is not { } folder || !Directory.Exists(folder) ? [] :
+        [.. Directory.GetFiles(folder).Select(static path => Path.GetFileName(path)).Where(name => !File.Exists(GivenTemplate(name))).Order(StringComparer.CurrentCultureIgnoreCase)
+            .Select(static name => new ItemTemplate(string.Empty, "template", Path.GetFileNameWithoutExtension(name), name) { IsOwn = true })];
 
     /// <summary>The font that the icons are letters of.</summary>
     public string IconFontFile => Path.Combine(_directory, "Icons", "Icons.ttf");

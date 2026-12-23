@@ -46,7 +46,6 @@ public sealed partial class Workbench
                 [new Answer("solution.remove", () => ChangeSolution([new SolutionChange(SolutionChangeKind.RemoveProject, project)]), IsPrimary: true)]));
         }, isInSolution);
         _commands.Add("solution.migrate", MigrateSolution, () => HasSolution && !Path.GetExtension(_workspaceProject.AsSpan()).Equals(NewSolutionExtension, StringComparison.OrdinalIgnoreCase));
-        _commands.Add("project.newItem", PickItem, () => OwnerOf(TargetPath) is not null);
         _commands.Add("project.rename", () =>
         {
             var project = TargetProject!;
@@ -217,40 +216,6 @@ public sealed partial class Workbench
     /// <summary>The project that a file or folder belongs to: the nearest one above it.</summary>
     private ProjectInfo? OwnerOf(string? path) => path is null ? null : _projects.Where(project => project.Path.Equals(path, StringComparison.OrdinalIgnoreCase) || IsWithin(path, Path.GetDirectoryName(project.Path)!))
         .MaxBy(static project => Path.GetDirectoryName(project.Path)!.Length);
-
-    private void PickItem()
-    {
-        var (project, path) = (OwnerOf(TargetPath)!, TargetPath!);
-        var folder = Directory.Exists(path) ? path : Path.GetDirectoryName(path)!;
-        var items = _data.Projects.Items.Where(item => item.Needs is null || project.Packages.Any(package => item.Needs.Contains(package.Name, StringComparer.OrdinalIgnoreCase)));
-        PickFrom("quick.items", items, item => (Word($"item.{item.Id}"), string.Empty), static _ => false, item =>
-            AskForText(Word($"item.{item.Id}"), _locale.Format("dialog.nameHint", folder), item.Name, "dialog.create", name => CheckName(folder, FileOf(name), string.Empty), name => AddItem(project, item, Path.Combine(folder, FileOf(name)))));
-
-        static string FileOf(string name) => name.Trim() is var trimmed && trimmed.EndsWith(CSharpExtension, StringComparison.OrdinalIgnoreCase) ? trimmed : trimmed + CSharpExtension;
-    }
-
-    private void AddItem(ProjectInfo project, ItemTemplate item, string path)
-    {
-        var values = new Dictionary<string, string>
-        {
-            ["name"] = ProjectPlans.NameOf(Path.GetFileNameWithoutExtension(path)),
-            ["namespace"] = ProjectPlans.NamespaceOf(project.Namespace.Length > 0 ? project.Namespace : ProjectPlans.NameOf(project.Name), Path.GetDirectoryName(project.Path)!, Path.GetDirectoryName(path)!),
-        };
-        InBackground(() =>
-        {
-            const string Caret = "$caret$";
-            var text = ProjectPlans.Fill(_data.Template(item.Text), values);
-            var before = text.AsSpan(0, Math.Max(0, text.IndexOf(Caret, StringComparison.Ordinal)));
-            ClosedFiles.Make(path, text.Replace(Caret, string.Empty, StringComparison.Ordinal));
-            return new SourceLocation(path, before.Count('\n') + 1, before.Length - before.LastIndexOf('\n'));
-        }, place =>
-        {
-            _filesAreFresh = false;
-            MoveInTree(null, path);
-            if (_watcher is null) RefreshProjects();
-            NavigateTo(place);
-        }, error => Notify(Tones.Bad, "note.failed", error.Message));
-    }
 
     // ---- A project's name
 

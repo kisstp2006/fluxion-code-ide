@@ -7,6 +7,8 @@
   "toolbar.menu": "Menü", "toolbar.search": "Fájl keresése, vagy > a parancsokhoz", "toolbar.target": "Indítandó projekt", "toolbar.noTarget": "Nincs indítandó projekt",
 
   "file.new": "Új fájl…", "file.open": "Fájl megnyitása…", "file.openFolder": "Mappa megnyitása…", "file.openSolution": "Megoldás vagy projekt megnyitása…", "file.closeWorkspace": "Projekt, megoldás vagy mappa bezárása", "file.save": "Mentés", "file.saveAll": "Összes mentése",
+  "scratch.new": "Új piszkozat…", "scratch.open": "Piszkozat megnyitása…", "scratch.delete": "Piszkozat törlése", "note.noScratches": "Még nincs piszkozat.", "quick.scratches": "Válassz piszkozatot", "quick.languages": "Válassz nyelvet",
+  "template.save": "Mentés sablonként…", "template.saveHint": "Új fájlok készülnek belőle. A nevét és a névterét azok adják.", "template.edit": "Sablon szerkesztése…", "quick.templates": "Válassz sablont", "note.templateKept": "A(z) {0} sablon elmentve.",
   "file.untitled": "Új névtelen fájl", "file.saveAs": "Mentés másként…", "file.untitledName": "Névtelen-{0}",
   "file.reload": "Újratöltés lemezről", "file.close": "Lap bezárása", "file.closeAll": "Összes lap bezárása", "file.closeOthers": "Többi lap bezárása", "file.pinTab": "Lap kitűzése", "file.keepOpen": "Lap megtartása",
   "file.copyPath": "Útvonal másolása", "file.reveal": "Megjelenítés a Fájlkezelőben",

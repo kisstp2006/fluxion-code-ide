@@ -34,6 +34,26 @@ internal static class ProjectPlanning
         Equal("Shop.App", ProjectPlans.NamespaceOf("Shop.App", $@"{Root}\App", $@"{Root}\Other"));
     }
 
+    public static void Templates()
+    {
+        Equal("using App;\n\nnamespace $namespace$;\n\nclass $name$ : IHome { $name$(HomePage page) { } }\n", ProjectPlans.AsTemplate("using App;\n\nnamespace Shop.App.Pages;\n\nclass Home : IHome { Home(HomePage page) { } }\n", "Home"));
+        Equal("# Home page\n", ProjectPlans.AsTemplate("# Home page\n", string.Empty));
+        // What is filled in again is what it was.
+        Equal("namespace A.B\n{\n}", ProjectPlans.Fill(ProjectPlans.AsTemplate("namespace A.B\n{\n}", "x"), new Dictionary<string, string> { [ProjectPlans.NamespaceValue] = "A.B" }));
+        var root = Directory.CreateTempSubdirectory("fluxion-code-templates-").FullName;
+        try
+        {
+            var data = WorkbenchData.Load(userDirectory: root);
+            Equal(0, data.OwnTemplates().Length);
+            ClosedFiles.Make(Path.Combine(root, WorkbenchData.TemplateFolder, "View model.cs"), "own\n");
+            ClosedFiles.Make(Path.Combine(root, WorkbenchData.TemplateFolder, "Class.cs"), "mine\n");
+            // One that goes before a given template is no other one.
+            Equal("View model|View model.cs", string.Join('|', data.OwnTemplates().Select(static item => $"{item.Name}|{item.Text}")));
+            Equal("mine\nown\n", data.Template("Class.cs") + data.Template("View model.cs"));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     public static void Renamed()
     {
         const string text = "<Project>\n  <ItemGroup>\n    <ProjectReference Include=\"..\\Library\\Library.csproj\" />\n    <ProjectReference Include=\"../Data/Data.csproj\" />\n  </ItemGroup>\n</Project>\n";

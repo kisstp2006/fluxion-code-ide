@@ -275,17 +275,17 @@ public sealed partial class Workbench
     }
 
     // What the settings say of when files save themselves.
-    private const string SavesAfterRest = "rest", SavesWhenLeft = "leave";
+    private const string SavesAfterRest = "rest", SavesWhenLeft = "leave", NeverSaves = "never";
     private Timer? _saveTimer;
 
     /// <summary>Has the changed files saved once the keys rest, where that is wanted.</summary>
     private void QueueSaving()
     {
-        if (_settings.Text("files.autoSave") != SavesAfterRest) return;
+        var isWanted = _settings.Text("files.autoSave") == SavesAfterRest;
         var isNew = false;
         foreach (var tab in _tabs)
         {
-            if (tab.AwaitedRevision == tab.Document.Revision || !SavesByItself(tab)) continue;
+            if (tab.AwaitedRevision == tab.Document.Revision || !SavesByItself(tab) || !isWanted && !IsScratch(tab.Document.Path)) continue;
             tab.AwaitedRevision = tab.Document.Revision;
             isNew = true;
         }
@@ -298,7 +298,11 @@ public sealed partial class Workbench
     /// <summary>Whether a file can be saved without a question: it has a name, and nobody else wrote it.</summary>
     private static bool SavesByItself(DocumentTab tab) => tab.Document is { IsModified: true, IsUntitled: false, IsReadOnly: false } && !tab.HasChangedOnDisk;
 
-    private void SaveUnasked() => Save([.. _tabs.Where(SavesByItself)]);
+    private void SaveUnasked()
+    {
+        var isWanted = _settings.Text("files.autoSave") != NeverSaves;
+        Save([.. _tabs.Where(tab => SavesByItself(tab) && (isWanted || IsScratch(tab.Document.Path)))]);
+    }
 
     private void Reload(DocumentTab tab)
     {

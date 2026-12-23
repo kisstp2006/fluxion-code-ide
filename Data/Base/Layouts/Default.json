@@ -12,7 +12,7 @@
     "wideToolbar": 1080, "narrowToolbar": 760, "menuBarToolbar": 1240
   },
   "menuBar": [
-    { "id": "file", "items": ["file.newSolution", "file.newProject", "file.new", "file.untitled", "-", "file.openSolution", "file.openFolder", "file.open", "-", "file.save", "file.saveAs", "file.saveAll", "file.reload", "-", "file.close", "file.closeAll", "file.closeWorkspace", "-", "app.settings", "app.exit"] },
+    { "id": "file", "items": ["file.newSolution", "file.newProject", "file.new", "project.newItem", "file.untitled", "scratch.new", "scratch.open", "-", "file.openSolution", "file.openFolder", "file.open", "-", "file.save", "file.saveAs", "file.saveAll", "file.reload", "-", "template.save", "template.edit", "-", "file.close", "file.closeAll", "file.closeWorkspace", "-", "app.settings", "app.exit"] },
     { "id": "edit", "items": ["text.undo", "text.redo", "-", "text.cut", "text.copy", "text.paste", "text.pasteHistory", "-", "find.show", "find.replace", "find.inFiles", "find.replaceInFiles", "changes.undo", "-", "text.toggleComment", "code.fixes", "code.rename", "code.format", "code.indentation", "-", "macro.record", "macro.play", "macro.pick", "macro.save", "macro.file"] },
     { "id": "selection", "items": ["text.selectAll", "text.growSelection", "text.shrinkSelection", "-", "text.selectNextOccurrence", "text.selectAllOccurrences", "text.caretAbove", "text.caretBelow", "-", "text.blockStart", "text.blockEnd"] },
     { "id": "lines", "items": ["text.completeWord", "-", "text.lineAbove", "text.lineBelow", "text.joinLines", "text.duplicateLines", "text.moveLinesUp", "text.moveLinesDown", "text.deleteLines", "-", "text.swapWords", "text.deleteSpaces", "-", "text.upperCase", "text.lowerCase", "text.camelCase", "text.pascalCase", "text.snakeCase"] },
@@ -61,7 +61,7 @@
     "right": ["position", "indentation", "encoding", "lineEnding", "language", "framework", "sdk"]
   },
   // What stands out among the quiet icons and entries: good, warning, bad or accent.
-  "tints": { "build.run": "good", "project.run": "good", "build.stop": "bad", "explorer.delete": "bad" },
+  "tints": { "build.run": "good", "project.run": "good", "build.stop": "bad", "explorer.delete": "bad", "scratch.delete": "bad" },
   "openFilters": { "dialog.allFiles": ["*"], "dialog.sourceFiles": ["cs", "csx", "csproj", "slnx", "sln"] },
   "solutionFilters": { "dialog.solutions": ["slnx", "sln", "slnf", "csproj"] },
   "projectFilters": { "dialog.projects": ["csproj", "fsproj", "vbproj", "vcxproj", "shproj"] },
@@ -70,7 +70,7 @@
     "Framework": "framework", "Directory": "folder", "File": "file", "Note": "warning"
   },
   "icons": {
-    "file.newSolution": "solution", "file.newProject": "newProject", "file.new": "newFile", "file.untitled": "file", "file.openSolution": "solution", "file.openFolder": "folderOpen", "file.open": "open",
+    "file.newSolution": "solution", "file.newProject": "newProject", "file.new": "newFile", "file.untitled": "file", "scratch.new": "scratch", "scratch.open": "scratch", "scratch.delete": "delete", "template.save": "template", "template.edit": "template", "file.openSolution": "solution", "file.openFolder": "folderOpen", "file.open": "open",
     "file.save": "save", "file.saveAs": "save", "file.saveAll": "save", "file.reload": "refresh", "file.close": "close", "file.pinTab": "pin", "file.closeAll": "close", "file.closeWorkspace": "closeFolder", "file.copyPath": "copy", "file.reveal": "reveal",
     "app.settings": "settings", "app.settingsFile": "values", "app.keymapFile": "keyboard", "app.about": "info", "app.exit": "exit",
     "text.undo": "undo", "text.redo": "redo", "text.cut": "cut", "text.copy": "copy", "text.paste": "paste", "text.pasteHistory": "history", "text.selectAll": "selectAll",
