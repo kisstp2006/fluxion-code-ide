@@ -33,7 +33,7 @@ public sealed partial class Workbench
     private Action<string>? _dialogPicked;
     private int _untitledCount;
 
-    private enum DialogPurpose { File, Folder, Solution, Compare, Project, Pick }
+    private enum DialogPurpose { File, Folder, Solution, Compare, Project, Pick, Profile }
 
     /// <summary>Reads the indentation of the open files again, after what tells it changed.</summary>
     private void ReadStyles()
@@ -77,6 +77,7 @@ public sealed partial class Workbench
             DialogPurpose.Pick => ("dialog.pickFolder", []),
             DialogPurpose.Project => ("dialog.addProject", _layout.ProjectFilters),
             DialogPurpose.Solution => ("dialog.openSolution", _layout.SolutionFilters),
+            DialogPurpose.Profile => ("profile.import", _layout.ProfileFilters),
             _ => ("dialog.openFile", _layout.OpenFilters),
         };
         try
@@ -392,9 +393,15 @@ public sealed partial class Workbench
         if (changes.Folders.Count > 0) _filesAreFresh = false;
         foreach (var folder in changes.Folders)
             if (tree.Find(folder) is { IsLoaded: true, IsLoading: false } node) LoadFolder(node);
+        CheckDisk(path => changes.Everything || changes.Files.Contains(path));
+    }
+
+    /// <summary>Reads files again that somebody else wrote, but for those with changes of their own.</summary>
+    private void CheckDisk(Func<string, bool> isMeant)
+    {
         foreach (var tab in _tabs)
         {
-            if (tab.Document.IsReadOnly || !changes.Everything && !changes.Files.Contains(tab.Document.Path)) continue;
+            if (tab.Document.IsReadOnly || !isMeant(tab.Document.Path)) continue;
             InBackground(tab.Document.HasChangedOnDisk, changed =>
             {
                 if (!changed) return;

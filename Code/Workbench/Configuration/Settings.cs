@@ -52,7 +52,10 @@ public sealed class Settings : IFieldValues
     /// <summary>Why the person's file could not be read. It is then never written over.</summary>
     public string? Problem { get; private set; }
 
-    public event Action<string>? Changed;
+    /// <summary>Whether the file is being changed by someone else. Nothing can be set until it is read again.</summary>
+    public bool IsHeld { get; set; }
+
+    public event Action? Changed;
 
     public bool IsOn(string id) => Value(id).GetBoolean();
     public int Number(string id) => (int)Math.Round(Value(id).GetDouble());
@@ -65,7 +68,7 @@ public sealed class Settings : IFieldValues
 
     public void Reset(string id)
     {
-        if (_own.Remove(id)) Store(id);
+        if (!IsHeld && _own.Remove(id)) Store();
     }
 
     /// <summary>Reads the file again after it was edited by hand.</summary>
@@ -74,8 +77,7 @@ public sealed class Settings : IFieldValues
         var before = _definitions.Keys.ToDictionary(id => id, id => Value(id).GetRawText());
         _own.Clear();
         Problem = Load();
-        foreach (var (id, value) in before)
-            if (Value(id).GetRawText() != value) Changed?.Invoke(id);
+        if (before.Any(pair => Value(pair.Key).GetRawText() != pair.Value)) Changed?.Invoke();
     }
 
     private JsonElement Value(string id) => _own.TryGetValue(id, out var own) ? own : _definitions[id].Default;
@@ -83,16 +85,16 @@ public sealed class Settings : IFieldValues
     private void Set(string id, JsonElement value)
     {
         var definition = _definitions[id];
-        if (Valid(definition, value) is not { } valid || valid.GetRawText() == Value(id).GetRawText()) return;
+        if (IsHeld || Valid(definition, value) is not { } valid || valid.GetRawText() == Value(id).GetRawText()) return;
         if (valid.GetRawText() == definition.Default.GetRawText()) _own.Remove(id);
         else _own[id] = valid;
-        Store(id);
+        Store();
     }
 
-    private void Store(string id)
+    private void Store()
     {
         if (_path is not null && Problem is null) UserFile.Write(_path, _own, DataJson.Default.DictionaryStringJsonElement);
-        Changed?.Invoke(id);
+        Changed?.Invoke();
     }
 
     private string? Load()
@@ -125,11 +127,13 @@ public sealed class Settings : IFieldValues
 internal static class UserFile
 {
     /// <summary>Writes beside the file and then takes its place, so a crash leaves the old one whole.</summary>
-    public static void Write<T>(string path, T value, JsonTypeInfo<T> type)
+    public static void Write(string path, Action<Stream> write)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var fresh = path + ".new";
-        File.WriteAllBytes(fresh, JsonSerializer.SerializeToUtf8Bytes(value, type));
+        using (var file = File.Create(fresh)) write(file);
         File.Move(fresh, path, overwrite: true);
     }
+
+    public static void Write<T>(string path, T value, JsonTypeInfo<T> type) => Write(path, file => JsonSerializer.Serialize(file, value, type));
 }

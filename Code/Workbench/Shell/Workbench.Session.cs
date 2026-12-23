@@ -8,7 +8,7 @@ namespace Fluxion.Code.Workbench.Shell;
 /// <summary>What was open when the program was last closed, and comes back with it.</summary>
 public sealed partial class Workbench
 {
-    internal void RestoreLayout(Session session)
+    internal void RestoreLayout(SavedLayout session)
     {
         _redrawRequested = true;
         RestoreSideBars(session);
@@ -98,7 +98,20 @@ public sealed partial class Workbench
     internal void SaveSession()
     {
         foreach (var window in _windows) KeepBounds(window);
-        var session = _session with
+        try
+        {
+            SessionNow().Save(_data);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Log("note.failed", error.Message);
+        }
+    }
+
+    /// <summary>What the next start is to have.</summary>
+    private Session SessionNow()
+    {
+        return _session with
         {
             Workspace = _tree?.Root.Path, Project = _workspaceProject, ExplorerShowsFiles = _showsFiles,
             SideView = _firstBar.View, SideBarShown = _firstBar.IsShown, SideWidth = _firstBar.Width,
@@ -107,14 +120,6 @@ public sealed partial class Workbench
             Windows = [.. _windows.Select(window => new SavedWindow { Bounds = window.Bounds, ActiveSide = window.Sides.IndexOf(window.Side), Grid = window.Grid.Keep(Keep) })],
             ActiveWindow = _windows.IndexOf(_typed),
         };
-        try
-        {
-            session.Save(_data);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            Log("note.failed", error.Message);
-        }
 
         static SavedSide Keep(EditorSide side) => new()
         {

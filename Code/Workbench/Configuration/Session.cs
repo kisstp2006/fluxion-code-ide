@@ -44,9 +44,31 @@ public sealed record SavedWindow
 /// <summary>What was picked for a solution: what it starts, and how it is built.</summary>
 public sealed record SolutionState(string Path, string? Startup, string? Framework, string? Configuration);
 
-/// <summary>What was open when the program was last closed.</summary>
+/// <summary>Where the bars and the panel are, and what they show.</summary>
 /// <remarks>The JSON reader keeps a default only where it can set the property later, so these are not init-only.</remarks>
-public sealed record Session
+public record SavedLayout
+{
+    public bool ExplorerShowsFiles { get; set; }
+    public string? SideView { get; set; }
+    public bool SideBarShown { get; set; } = true;
+    public float? SideWidth { get; set; }
+    /// <summary>The views in the second side bar, or null for those the layout names.</summary>
+    public string[]? SecondViews { get; set; }
+    public string? SecondView { get; set; }
+    public bool SecondBarShown { get; set; }
+    public float? SecondWidth { get; set; }
+    public string? PanelView { get; set; }
+    public bool PanelShown { get; set; } = true;
+    public GridEdge PanelEdge { get; set; } = GridEdge.Below;
+    public float? PanelHeight { get; set; }
+    public float? PanelWidth { get; set; }
+
+    /// <summary>The same without what else a session has.</summary>
+    public SavedLayout LayoutOnly() => new(this);
+}
+
+/// <summary>What was open when the program was last closed.</summary>
+public sealed record Session : SavedLayout
 {
     private const string FileName = "session.json";
     private const int MostRecent = 8;
@@ -63,20 +85,6 @@ public sealed record Session
     public string[] RecentWorkspaces { get; set; } = [];
     /// <summary>Those something was picked for, the latest first.</summary>
     public SolutionState[] Solutions { get; set; } = [];
-    public bool ExplorerShowsFiles { get; set; }
-    public string? SideView { get; set; }
-    public bool SideBarShown { get; set; } = true;
-    public float? SideWidth { get; set; }
-    /// <summary>The views in the second side bar, or null for those the layout names.</summary>
-    public string[]? SecondViews { get; set; }
-    public string? SecondView { get; set; }
-    public bool SecondBarShown { get; set; }
-    public float? SecondWidth { get; set; }
-    public string? PanelView { get; set; }
-    public bool PanelShown { get; set; } = true;
-    public GridEdge PanelEdge { get; set; } = GridEdge.Below;
-    public float? PanelHeight { get; set; }
-    public float? PanelWidth { get; set; }
 
     /// <summary>The last session, or an empty one where there is none that can be read.</summary>
     public static Session Load(WorkbenchData data)

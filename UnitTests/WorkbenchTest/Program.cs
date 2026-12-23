@@ -54,6 +54,9 @@ var checks = new List<(string Name, Action Run)>
     ("a macro keeps what was done, and not what was undone", RecordedMacro),
     ("macros are kept in a file, and their keys go over the others", KeptMacros),
     ("a session comes back as it was saved", SavedSession),
+    ("a profile is kept, and another put in its place", Profiles.AreSwitched),
+    ("a profile goes elsewhere in a file", Profiles.AreTakenElsewhere),
+    ("a file with more than a profile in it is refused", Profiles.AreRefused),
     ("editors divide the room into rows and columns", SplitGrids.AreDivided),
     ("the room of an editor that goes is the others'", SplitGrids.AreJoined),
     ("editors are sized without pushing others away", SplitGrids.AreSized),
@@ -390,7 +393,7 @@ static void OwnSettings() => WithWorkspace(root =>
     var settings = new Settings(data.Settings, path);
     var given = settings.Number("editor.tabSize");
     var heard = 0;
-    settings.Changed += _ => heard++;
+    settings.Changed += () => heard++;
     settings.Set("editor.tabSize", 2);
     settings.Set("editor.tabSize", 1000);
     Equal(2, heard);
@@ -402,7 +405,10 @@ static void OwnSettings() => WithWorkspace(root =>
     Equal(given, again.Number("editor.tabSize"));
     // What a setting cannot be is passed over.
     File.WriteAllText(path, """{ "editor.wordWrap": "sometimes", "editor.whitespace": "always", "editor.tabSize": "wide" }""");
+    var read = 0;
+    again.Changed += () => read++;
     again.Reload();
+    Equal(1, read);
     Equal(("never", "always", given), (again.Text("editor.wordWrap"), again.Text("editor.whitespace"), again.Number("editor.tabSize")));
     File.WriteAllText(path, "{ broken");
     again.Reload();

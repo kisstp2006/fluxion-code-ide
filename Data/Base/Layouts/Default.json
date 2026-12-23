@@ -12,7 +12,7 @@
     "wideToolbar": 1080, "narrowToolbar": 760, "menuBarToolbar": 1240
   },
   "menuBar": [
-    { "id": "file", "items": ["file.newSolution", "file.newProject", "file.new", "project.newItem", "file.untitled", "scratch.new", "scratch.open", "-", "file.openSolution", "file.openFolder", "file.open", "-", "file.save", "file.saveAs", "file.saveAll", "file.reload", "-", "template.save", "template.edit", "-", "file.close", "file.closeAll", "file.closeWorkspace", "-", "app.settings", "app.exit"] },
+    { "id": "file", "items": ["file.newSolution", "file.newProject", "file.new", "project.newItem", "file.untitled", "scratch.new", "scratch.open", "-", "file.openSolution", "file.openFolder", "file.open", "-", "file.save", "file.saveAs", "file.saveAll", "file.reload", "-", "template.save", "template.edit", "-", "file.close", "file.closeAll", "file.closeWorkspace", "-", "app.settings", "profile.pick", "app.exit"] },
     { "id": "edit", "items": ["text.undo", "text.redo", "-", "text.cut", "text.copy", "text.paste", "text.pasteHistory", "-", "find.show", "find.replace", "find.inFiles", "find.replaceInFiles", "changes.undo", "-", "text.toggleComment", "code.fixes", "code.rename", "code.format", "code.indentation", "-", "macro.record", "macro.play", "macro.pick", "macro.save", "macro.file"] },
     { "id": "selection", "items": ["text.selectAll", "text.growSelection", "text.shrinkSelection", "-", "text.selectNextOccurrence", "text.selectAllOccurrences", "text.caretAbove", "text.caretBelow", "-", "text.blockStart", "text.blockEnd"] },
     { "id": "lines", "items": ["text.completeWord", "-", "text.lineAbove", "text.lineBelow", "text.joinLines", "text.duplicateLines", "text.moveLinesUp", "text.moveLinesDown", "text.deleteLines", "-", "text.swapWords", "text.deleteSpaces", "-", "text.upperCase", "text.lowerCase", "text.camelCase", "text.pascalCase", "text.snakeCase"] },
@@ -64,13 +64,15 @@
   "tints": { "build.run": "good", "project.run": "good", "build.stop": "bad", "explorer.delete": "bad", "scratch.delete": "bad" },
   "openFilters": { "dialog.allFiles": ["*"], "dialog.sourceFiles": ["cs", "csx", "csproj", "slnx", "sln"] },
   "solutionFilters": { "dialog.solutions": ["slnx", "sln", "slnf", "csproj"] },
+  "profileFilters": { "dialog.profiles": ["zip"] },
+  "profileCommands": ["profile.save", "profile.export", "profile.import", "profile.delete"],
   "projectFilters": { "dialog.projects": ["csproj", "fsproj", "vbproj", "vcxproj", "shproj"] },
   "treeIcons": {
     "Solution": "solution", "Folder": "folder", "Project": "project", "Group": "references", "Package": "package", "Reference": "project",
     "Framework": "framework", "Directory": "folder", "File": "file", "Note": "warning"
   },
   "icons": {
-    "file.newSolution": "solution", "file.newProject": "newProject", "file.new": "newFile", "file.untitled": "file", "scratch.new": "scratch", "scratch.open": "scratch", "scratch.delete": "delete", "template.save": "template", "template.edit": "template", "file.openSolution": "solution", "file.openFolder": "folderOpen", "file.open": "open",
+    "file.newSolution": "solution", "file.newProject": "newProject", "file.new": "newFile", "file.untitled": "file", "scratch.new": "scratch", "scratch.open": "scratch", "scratch.delete": "delete", "template.save": "template", "profile.pick": "profile", "profile.save": "profile", "profile.export": "profile", "profile.import": "profile", "profile.delete": "delete", "template.edit": "template", "file.openSolution": "solution", "file.openFolder": "folderOpen", "file.open": "open",
     "file.save": "save", "file.saveAs": "save", "file.saveAll": "save", "file.reload": "refresh", "file.close": "close", "file.pinTab": "pin", "file.closeAll": "close", "file.closeWorkspace": "closeFolder", "file.copyPath": "copy", "file.reveal": "reveal",
     "app.settings": "settings", "app.settingsFile": "values", "app.keymapFile": "keyboard", "app.about": "info", "app.exit": "exit",
     "text.undo": "undo", "text.redo": "redo", "text.cut": "cut", "text.copy": "copy", "text.paste": "paste", "text.pasteHistory": "history", "text.selectAll": "selectAll",

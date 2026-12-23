@@ -8,6 +8,9 @@
 
   "file.new": "New file…", "file.open": "Open file…", "file.openFolder": "Open folder…", "file.openSolution": "Open solution or project…", "file.closeWorkspace": "Close project, solution or folder", "file.save": "Save", "file.saveAll": "Save all",
   "scratch.new": "New scratch file…", "scratch.open": "Open scratch file…", "scratch.delete": "Delete scratch file", "note.noScratches": "There are no scratch files yet.", "quick.scratches": "Pick a scratch file", "quick.languages": "Pick a language",
+  "profile.pick": "Profiles…", "profile.save": "Save as profile…", "profile.export": "Export profile…", "profile.import": "Import profile…", "profile.delete": "Delete profile…", "profile.default": "Default", "dialog.profiles": "Profiles", "quick.profiles": "Pick a profile", "quick.deleteProfile": "Pick the profile to delete",
+  "profile.saveHint": "It has your settings, keys, macros, templates and bars as they are now, and is in use from now on.", "profile.useTitle": "Use {0} now?", "profile.useHint": "The profile in use is kept, and you can go back to it at any time.", "profile.use": "Use it",
+  "note.profile": "Profile in use: {0}", "note.profileExported": "The profile was saved to {0}.", "note.noProfile": "This file is not a profile. {0}", "note.noOtherProfiles": "There is no profile to delete. The one in use and the default one stay.",
   "template.save": "Save as template…", "template.saveHint": "New files are made of it. Its name and namespace are left to them.", "template.edit": "Edit template…", "quick.templates": "Pick a template", "note.templateKept": "The template {0} was saved.",
   "file.untitled": "New untitled file", "file.saveAs": "Save as…", "file.untitledName": "Untitled-{0}",
   "file.reload": "Reload from disk", "file.close": "Close tab", "file.closeAll": "Close all tabs", "file.closeOthers": "Close other tabs", "file.pinTab": "Pin tab", "file.keepOpen": "Keep tab open",

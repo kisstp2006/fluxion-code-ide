@@ -79,7 +79,7 @@ public sealed partial class Workbench
 
     private string? FirstOf(SideBar bar) => Array.Find(SideViews, view => BarOf(view) == bar);
 
-    private void RestoreSideBars(Session session)
+    private void RestoreSideBars(SavedLayout session)
     {
         _secondViews.Clear();
         _secondViews.UnionWith(session.SecondViews ?? _layout.SecondSideBar);

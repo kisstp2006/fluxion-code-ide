@@ -88,7 +88,7 @@ public sealed partial class Workbench : IDisposable
         SetIcons(_editor.Interface);
         foreach (var view in CodeViews) view.SetSyntax(data.Syntax);
         ApplySettings();
-        _settings.Changed += _ => ApplySettings();
+        _settings.Changed += ApplySettings;
         TellProblems();
 
         RestoreLayout(_session);

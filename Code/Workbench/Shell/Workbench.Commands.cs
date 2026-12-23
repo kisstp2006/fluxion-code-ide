@@ -173,6 +173,7 @@ public sealed partial class Workbench
         AddSideBarCommands();
         AddFilterCommands();
         AddTemplateCommands();
+        AddProfileCommands();
         AddPanelCommands();
         _commands.Add("view.theme", PickTheme);
         _commands.Add("view.language", PickLocale);

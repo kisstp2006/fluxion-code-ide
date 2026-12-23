@@ -112,6 +112,9 @@ public sealed record WorkbenchLayout
     public required Dictionary<string, string[]> OpenFilters { get; init; }
     public required Dictionary<string, string[]> SolutionFilters { get; init; }
     public required Dictionary<string, string[]> ProjectFilters { get; init; }
+    public required Dictionary<string, string[]> ProfileFilters { get; init; }
+    /// <summary>What the list of profiles offers below them.</summary>
+    public required string[] ProfileCommands { get; init; }
     /// <summary>The icon of each kind of entry in the tree of a solution.</summary>
     public required Dictionary<SolutionNodeKind, string> TreeIcons { get; init; }
 }
@@ -282,6 +285,7 @@ public sealed class WorkbenchData
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, ReadCommentHandling = JsonCommentHandling.Skip,
     AllowTrailingCommas = true, WriteIndented = true, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(WorkbenchLayout))]
+[JsonSerializable(typeof(SavedLayout))]
 [JsonSerializable(typeof(ProjectPages))]
 [JsonSerializable(typeof(IconFont))]
 [JsonSerializable(typeof(CreditList))]
