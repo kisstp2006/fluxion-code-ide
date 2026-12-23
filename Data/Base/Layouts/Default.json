@@ -1,13 +1,13 @@
 {
   "metrics": {
-    "gap": 6, "toolbarHeight": 40, "statusHeight": 24, "activityWidth": 44, "activityButton": 34, "activityIcon": 17,
-    "toolButton": 28, "toolIcon": 14, "tabHeight": 34, "tabMinimumWidth": 90, "tabMaximumWidth": 240, "headerHeight": 34,
+    "gap": 6, "toolbarHeight": 40, "statusHeight": 24, "activityWidth": 44, "activityButton": 34, "activityIcon": 20,
+    "toolButton": 28, "toolIcon": 17, "tabHeight": 34, "tabMinimumWidth": 90, "tabMaximumWidth": 240, "headerHeight": 34,
     "breadcrumbHeight": 24, "rowHeight": 24, "panelRadius": 8, "tabRadius": 7,
     "sideWidth": 270, "sideMinimumWidth": 180, "sideMaximumWidth": 640, "editorMinimumWidth": 320,
     "panelHeight": 220, "panelMinimumHeight": 90, "editorMinimumHeight": 120,
     "searchWidth": 380, "quickWidth": 620, "quickRows": 14, "quickRowHeight": 28, "popupWidth": 460, "popupRows": 10, "callWidth": 640,
     "menuWidth": 310, "findWidth": 400, "dialogWidth": 420, "settingsWidth": 820,
-    "settingsNavigationWidth": 190, "settingsControlWidth": 220, "templateListWidth": 260, "packageListWidth": 420, "packageRowHeight": 46, "dragDistance": 6, "welcomeWidth": 380, "welcomePicture": 56, "foldWidth": 14, "accentLine": 2,
+    "settingsNavigationWidth": 190, "settingsControlWidth": 220, "templateListWidth": 260, "packageListWidth": 420, "packageRowHeight": 46, "dragDistance": 6, "welcomeWidth": 380, "welcomePicture": 56, "aboutPicture": 72, "creditListWidth": 330, "factWidth": 80, "foldWidth": 14, "accentLine": 2,
     "windowWidth": 1440, "windowHeight": 900, "windowMinimumWidth": 640, "windowMinimumHeight": 400, "windowScreenShare": 0.87,
     "wideToolbar": 1080, "narrowToolbar": 760, "menuBarToolbar": 1240
   },
@@ -21,11 +21,11 @@
     { "id": "git", "items": ["view.changes", "-", "git.stageAll", "git.unstageAll", "git.commit", "-", "git.nextChange", "git.previousChange", "git.revertChange", "-", "compare.commit", "compare.saved", "compare.file", "compare.close", "-", "git.refresh"] },
     { "id": "terminal", "items": ["terminal.new", "terminal.next", "terminal.previous", "-", "terminal.clear", "terminal.close"] },
     { "id": "build", "items": ["build.run", "build.stop", "-", "build.build", "build.rebuild", "build.clean", "build.restore", "build.test", "-", "packages.manage", "-", "project.build", "project.test", "-", "build.startup", "build.configuration", "build.framework", "build.reload"] },
-    { "id": "help", "items": ["code.inspect", "code.signature", "code.complete", "-", "app.keymapFile", "app.settingsFile"] }
+    { "id": "help", "items": ["code.inspect", "code.signature", "code.complete", "-", "app.keymapFile", "app.settingsFile", "-", "app.about"] }
   ],
   // What a picker shows for the first letter typed in it; without one of these it finds files.
   "quickPrefixes": { ">": "commands", ":": "lines", "@": "symbols" },
-  "welcomePicture": "Logo.png",
+  "logo": "Logo.png",
   "welcome": ["file.newProject", "file.openSolution", "file.openFolder", "file.open", "file.untitled", "go.file", "view.palette", "app.settings"],
   "contextMenus": {
     "editor": ["go.definition", "code.references", "code.inspect", "-", "code.fixes", "code.rename", "code.format", "-", "text.cut", "text.copy", "text.paste", "-", "git.revertChange", "compare.commit", "text.toggleComment", "find.show", "find.inFiles", "-", "view.palette"],
@@ -69,20 +69,27 @@
     ".Designer.cs": ".cs", ".resx": ".cs", ".aspx.cs": ".aspx", ".*.resx": ".resx", ".*.json": ".json"
   },
   "icons": {
-    "file.openSolution": "solution", "file.closeWorkspace": "close", "explorer.solution": "solution", "explorer.openSolution": "solution", "project.build": "build", "project.rebuild": "build", "project.test": "test", "project.run": "run", "project.startup": "project", "project.edit": "code",
-    "file.newSolution": "solution", "file.newProject": "project", "solution.newProject": "plus", "solution.addProject": "open", "solution.newFolder": "newFolder", "solution.renameFolder": "rename", "solution.removeFolder": "close", "solution.removeProject": "close", "solution.migrate": "refresh",
-    "packages.manage": "package", "packages.ofProject": "package", "packages.show": "package", "build.restore": "refresh",
+    "file.newSolution": "solution", "file.newProject": "newProject", "file.new": "newFile", "file.untitled": "file", "file.openSolution": "solution", "file.openFolder": "folderOpen", "file.open": "open",
+    "file.save": "save", "file.saveAs": "save", "file.saveAll": "save", "file.reload": "refresh", "file.close": "close", "file.closeAll": "close", "file.closeWorkspace": "closeFolder", "file.copyPath": "copy", "file.reveal": "reveal",
+    "app.settings": "settings", "app.settingsFile": "values", "app.keymapFile": "keyboard", "app.about": "info", "app.exit": "exit",
+    "text.undo": "undo", "text.redo": "redo", "text.cut": "cut", "text.copy": "copy", "text.paste": "paste", "text.pasteHistory": "history", "text.selectAll": "selectAll",
+    "text.duplicateLines": "copy", "text.deleteLines": "delete", "text.moveLinesUp": "arrowUp", "text.moveLinesDown": "arrowDown",
+    "find.show": "search", "find.replace": "replace", "find.inFiles": "search", "find.replaceInFiles": "replace", "changes.undo": "undo",
+    "macro.record": "record", "macro.play": "run", "macro.save": "save",
+    "view.palette": "palette", "view.explorer": "files", "view.search": "search", "view.changes": "changes", "view.outline": "outline",
+    "view.problems": "problems", "view.references": "references", "view.output": "output", "view.terminal": "terminal",
+    "view.split": "split", "view.sideBar": "sideBar", "view.panel": "panel", "view.theme": "theme", "view.language": "language", "view.zoomIn": "zoomIn", "view.zoomOut": "zoomOut",
+    "go.back": "back", "go.forward": "forward", "go.file": "files", "go.line": "line", "go.symbol": "code", "go.definition": "definition",
+    "code.references": "references", "code.rename": "rename", "code.format": "format", "code.fixes": "fix", "code.inspect": "inspect", "code.foldAll": "fold", "code.unfoldAll": "unfold",
+    "git.commit": "check", "git.stageAll": "plus", "git.unstageAll": "minus", "git.nextChange": "arrowDown", "git.previousChange": "arrowUp", "git.revertChange": "undo", "git.refresh": "refresh",
+    "compare.commit": "compare", "compare.saved": "compare", "compare.file": "compare", "compare.close": "close",
+    "terminal.new": "plus", "terminal.close": "delete", "terminal.clear": "clear", "terminal.copy": "copy", "terminal.paste": "paste", "terminal.selectAll": "selectAll",
+    "build.run": "run", "build.stop": "stop", "build.build": "build", "build.rebuild": "build", "build.clean": "clean", "build.restore": "refresh", "build.reload": "refresh", "build.test": "test", "build.startup": "start",
+    "packages.manage": "package", "packages.ofProject": "package", "packages.show": "package",
+    "project.build": "build", "project.rebuild": "build", "project.clean": "clean", "project.test": "test", "project.run": "run", "project.startup": "start", "project.edit": "code",
     "project.newItem": "newFile", "project.references": "references", "project.properties": "settings", "project.rename": "rename",
-    "file.new": "newFile", "file.untitled": "newFile", "file.saveAs": "save", "find.replaceInFiles": "replace", "changes.undo": "undo", "view.split": "split", "compare.commit": "split", "compare.saved": "split", "compare.file": "split", "compare.close": "close", "file.open": "open", "file.openFolder": "folderOpen", "file.save": "save", "file.saveAll": "save",
-    "file.reload": "refresh", "app.settings": "settings", "text.undo": "undo", "text.redo": "redo", "text.cut": "cut",
-    "text.copy": "copy", "text.paste": "paste", "macro.record": "record", "macro.play": "run", "text.pasteHistory": "history", "find.show": "search", "find.replace": "replace", "find.inFiles": "search",
-    "view.explorer": "files", "view.search": "search", "view.outline": "outline", "view.problems": "problems", "view.output": "output", "view.references": "references", "view.terminal": "terminal", "view.changes": "changes", "git.commit": "check", "git.stageAll": "plus", "git.unstageAll": "minus", "git.nextChange": "arrowDown", "git.previousChange": "arrowUp", "git.revertChange": "undo", "git.refresh": "refresh", "terminal.new": "plus", "terminal.close": "delete", "terminal.clear": "close", "terminal.copy": "copy", "terminal.paste": "paste", "explorer.terminal": "terminal", "code.references": "references", "code.rename": "rename", "code.format": "format", "code.fixes": "fix",
-    "view.palette": "palette", "view.theme": "theme", "view.language": "language", "go.back": "back", "go.forward": "forward",
-    "go.file": "file", "go.symbol": "code", "go.definition": "code", "build.run": "run", "build.stop": "stop", "build.build": "build",
-    "build.rebuild": "build", "build.reload": "refresh", "build.test": "test", "build.startup": "project", "app.keymapFile": "key",
-    "app.settingsFile": "settings", "app.exit": "close", "view.sideBar": "sideBar", "view.panel": "output", "go.line": "forward", "file.closeAll": "close", "explorer.newFile": "newFile", "explorer.newFolder": "newFolder", "explorer.rename": "rename",
-    "explorer.delete": "delete", "explorer.refresh": "refresh", "explorer.collapse": "collapse", "explorer.open": "open",
-    "explorer.copyPath": "copy", "explorer.reveal": "folderOpen", "file.copyPath": "copy", "file.reveal": "folderOpen",
-    "text.duplicateLines": "copy", "text.deleteLines": "delete", "text.moveLinesUp": "arrowUp", "text.moveLinesDown": "arrowDown"
+    "solution.newProject": "newProject", "solution.addProject": "open", "solution.newFolder": "newFolder", "solution.renameFolder": "rename", "solution.removeFolder": "close", "solution.removeProject": "close", "solution.migrate": "refresh",
+    "explorer.solution": "solution", "explorer.openSolution": "solution", "explorer.open": "open", "explorer.newFile": "newFile", "explorer.newFolder": "newFolder", "explorer.rename": "rename", "explorer.delete": "delete",
+    "explorer.refresh": "refresh", "explorer.collapse": "fold", "explorer.copyPath": "copy", "explorer.reveal": "reveal", "explorer.terminal": "terminal"
   }
 }

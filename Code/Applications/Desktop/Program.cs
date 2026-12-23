@@ -19,8 +19,8 @@ internal static class Program
         var loading = Task.Run(() => WorkbenchData.Load(userDirectory: options.UserDirectory));
         var fontLoading = Task.Run(async () =>
         {
-            var files = (await loading.ConfigureAwait(false)).Fonts;
-            return InterfaceFonts.Load(files.Text, files.Strong, files.Icons, files.Code);
+            var data = await loading.ConfigureAwait(false);
+            return InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Code, data.IconFontFile);
         });
         using var context = Context.Create();
         var driver = new DriverLoading(context, fontLoading);

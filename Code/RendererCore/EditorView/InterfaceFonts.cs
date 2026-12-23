@@ -12,11 +12,12 @@ public sealed class InterfaceFonts(FontFace text, FontFace strong, FontFace icon
 
     public FontFace Code => Faces[CodeSlot];
 
-    /// <summary>Reads each face from the first of its files that the system has.</summary>
-    public static InterfaceFonts Load(string[] text, string[] strong, string[] icons, string[] code)
+    /// <summary>Reads each face of words from the first of its files that the system has.</summary>
+    /// <param name="icons">The program's own font of icons, with its folder.</param>
+    public static InterfaceFonts Load(string[] text, string[] strong, string[] code, string icons)
     {
         var folder = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-        return new InterfaceFonts(First(text), First(strong), First(icons), First(code));
+        return new InterfaceFonts(First(text), First(strong), new FontFace(File.ReadAllBytes(icons)), First(code));
 
         FontFace First(string[] files)
         {

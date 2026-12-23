@@ -224,6 +224,30 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         var (red, _, blue) = desktop.ColorIn("welcome-picture", 0.14f, 0.8f);
         desktop.Check(blue > red + 60, $"The picture is not to be seen: its red is {red} and its blue {blue}.");
     }),
+    ("every button at the side of the window has its icon", desktop =>
+    {
+        var buttons = WorkbenchData.Load().Layout.ActivityBar;
+        foreach (var command in buttons.Top.Concat(buttons.Bottom))
+            if (desktop.HasBox($"activity:{command}")) desktop.Check(desktop.HasPicture($"activity:{command}"), $"The button of {command} is empty.");
+        desktop.Check(desktop.HasBox("activity:app.settings"), "The settings have no button.");
+    }),
+    ("the About page tells the version, and whose work the program is made with", desktop =>
+    {
+        desktop.Check(desktop.Run("app.about"), "The page cannot be opened.");
+        desktop.WaitFor(() => desktop.HasBox("about-tab") && desktop.HasBox("about-logo"), "The page did not open with the program's picture.");
+        desktop.Check(desktop.HasPicture("about-logo"), "The picture is not to be seen.");
+        desktop.Click("about-copy");
+        desktop.Draw();
+        desktop.Check(desktop.Clipboard.Text.StartsWith("Fluxion Code 0.") && desktop.Clipboard.Text.Contains($".NET {Environment.Version}"), $"What was copied is {desktop.Clipboard.Text}.");
+        desktop.Check(desktop.HasBox("credit-license:fluxionCode"), "The program's own license is not shown at first.");
+        var part = WorkbenchData.Load().Credits.Parts[0].Id;
+        desktop.Click($"credit:{part}");
+        desktop.Draw();
+        desktop.Check(desktop.HasBox($"credit-license:{part}") && !desktop.HasBox("credit-license:fluxionCode"), "The license of a part is not shown when it is clicked.");
+        desktop.Click("about-close");
+        desktop.Draw();
+        desktop.Check(!desktop.HasBox("about-tab") && !desktop.HasBox("about-logo"), "The page did not close.");
+    }),
     ("a theme is shown while it is chosen, and dropped with Escape", desktop =>
     {
         var inks = new[] { Inks.Window, Inks.Panel, Inks.Field, Inks.Menu };
@@ -941,6 +965,12 @@ if (args.Length == 2)
 {
     (string Name, Action<DesktopFixture> Run)[] languageTests =
     [
+        ("what comes with the program for C# has its credits", desktop =>
+        {
+            var foreign = Directory.EnumerateFiles(Path.GetDirectoryName(args[0])!, "*.dll").Select(static file => Path.GetFileName(file)!).ToArray();
+            var uncredited = string.Join(", ", WorkbenchData.Load().Credits.Uncredited(foreign));
+            desktop.Check(foreign.Length > 20 && uncredited.Length == 0, $"Nobody is told to have made {uncredited}.");
+        }),
         ("project loading, definition, build and diagnostic navigation through the workbench", desktop =>
         {
             desktop.WaitFor(() => desktop.HasLanguage && desktop.HasBox($"project:{desktop.ProjectPath}"), "The evaluated C# project did not appear.");
@@ -1488,6 +1518,8 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
     private const uint WindowWidth = 1440;
     private const uint WindowHeight = 900;
     private const int RgbaBytesPerPixel = 4;
+    /// <summary>How far apart two shades are at least for one to be seen on the other.</summary>
+    private const int SeenDifference = 24;
     private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(20);
     /// <summary>A build starts several programs, which a busy computer takes long for.</summary>
     public static readonly TimeSpan BuildLimit = TimeSpan.FromSeconds(120);
@@ -1543,7 +1575,7 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
             // The shell that starts at once, and reads no profile.
             File.WriteAllText(System.IO.Path.Combine(user, "settings.json"), """{ "terminal.shell": "cmd.exe /q /k prompt $g" }""");
             var data = WorkbenchData.Load(userDirectory: user);
-            using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Icons, data.Fonts.Code);
+            using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Code, data.IconFontFile);
             using var editor = new EditorView(graphics, fonts, EditorDocument.Open(firstPath));
             var clipboard = new KeptClipboard();
             using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions { WorkspaceRoot = workspace.FullName, Tooling = tooling is null ? null : tooling with { Memory = MemoryOf(user) }, Scale = Scale, Clipboard = clipboard });
@@ -1956,6 +1988,18 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         var at = checked((int)((int)(box.Y + box.Height * down) * graphics.Width + (int)(box.X + box.Width * across)) * RgbaBytesPerPixel);
         var pixels = graphics.ReadPixels();
         return (pixels[at], pixels[at + 1], pixels[at + 2]);
+    }
+
+    /// <summary>Whether there is more to be seen in a part of the window than its ground.</summary>
+    public bool HasPicture(string id)
+    {
+        Draw();
+        Check(editor.Interface.BoxOf(Encoding.UTF8.GetBytes(id), out var box), $"Missing UI element '{id}'.");
+        var (pixels, ground) = (graphics.ReadPixels(), ColorIn(id, 0.5f, 0.1f));
+        for (var y = (int)(box.Y + box.Height * 0.2f); y < box.Y + box.Height * 0.8f; y++)
+            for (var x = (int)(box.X + box.Width * 0.2f); x < box.X + box.Width * 0.8f; x++)
+                if (Math.Abs(pixels[(y * (int)graphics.Width + x) * RgbaBytesPerPixel + 1] - ground.Green) > SeenDifference) return true;
+        return false;
     }
 
     public void RightClick(string id)

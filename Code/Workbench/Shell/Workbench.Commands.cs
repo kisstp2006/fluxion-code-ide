@@ -79,6 +79,7 @@ public sealed partial class Workbench
         }, hasWorkspace);
 
         _commands.Add("app.settings", ShowSettings, isOn: () => _page is not null && _page == _settingsPage);
+        _commands.Add("app.about", ShowAbout, isOn: () => _page is not null && _page == _aboutPage);
         _commands.Add("app.settingsFile", () => OpenUserFile(Settings.FileName, "{\n}\n"), () => _data.UserDirectory is not null);
         _commands.Add("app.keymapFile", () => OpenUserFile(Keymap.FileName, "{\n  \"global\": {\n  },\n  \"text\": {\n  }\n}\n"), () => _data.UserDirectory is not null);
         _commands.Add("app.exit", RequestExit);

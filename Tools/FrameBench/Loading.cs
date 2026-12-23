@@ -24,7 +24,7 @@ internal static class Loading
         var (width, height) = window.FramebufferSize;
         using var graphics = GraphicsDevice.ForWindow((nint)window.NativeHandle, width, height, capture: true);
         var data = WorkbenchData.Load();
-        using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Icons, data.Fonts.Code);
+        using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Code, data.IconFontFile);
         using var editor = new EditorView(graphics, fonts, EditorDocument.Open(file));
         var clock = Stopwatch.StartNew();
         using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions

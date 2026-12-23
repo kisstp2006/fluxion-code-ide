@@ -1,0 +1,55 @@
+{
+  // Whose work the program is made with, as its About page shows it: those that ask for a credit first, by name, then what
+  // its author gave to everyone. "files" are the program's files that a part is, a star standing for any part of a name. What
+  // it is there for is in the words, as "about." and its id.
+  "program": {
+    "id": "fluxionCode", "name": "Fluxion Code", "author": "TIGames", "license": "MIT OR Apache-2.0", "link": "https://github.com/kisstp2006/fluxion-code-ide",
+    "text": "FluxionCode.txt", "files": ["Fluxion*.dll", "fluxion_*.dll", "Fluxion*.exe"]
+  },
+  "parts": [
+    {
+      "id": "dotnet", "name": ".NET", "author": ".NET Foundation and Contributors", "license": "MIT", "link": "https://github.com/dotnet/dotnet", "text": "DotNet.txt",
+      "files": [
+        "System.dll", "System.*.dll", "Microsoft.CSharp.dll", "Microsoft.VisualBasic*.dll", "Microsoft.Win32.*.dll", "Microsoft.Bcl.*.dll", "Microsoft.Extensions.*.dll", "Microsoft.DotNet.*.dll",
+        "Microsoft.DiaSymReader.Native.*.dll", "mscor*.dll", "netstandard.dll", "WindowsBase.dll", "clr*.dll", "coreclr.dll", "host*.dll", "msquic.dll", "createdump.exe"
+      ]
+    },
+    {
+      "id": "fidelityFx", "name": "AMD FidelityFX SDK", "author": "Advanced Micro Devices", "license": "MIT", "link": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK",
+      "text": "FidelityFX.txt", "files": ["amd_fidelityfx_*.dll"]
+    },
+    { "id": "clay", "name": "Clay", "author": "Nic Barker", "license": "zlib", "link": "https://github.com/nicbarker/clay", "text": "Clay.txt" },
+    {
+      "id": "shaderCompiler", "name": "DirectX Shader Compiler", "author": "Microsoft and the LLVM team", "license": "NCSA, MIT, Microsoft",
+      "link": "https://github.com/microsoft/DirectXShaderCompiler", "text": "DirectXShaderCompiler.txt", "files": ["dxcompiler.dll", "dxil.dll"]
+    },
+    {
+      "id": "elfie", "name": "Elfie", "author": ".NET Foundation and Contributors", "license": "MIT", "link": "https://github.com/microsoft/elfie-arriba", "text": "Elfie.txt",
+      "files": ["Microsoft.CodeAnalysis.Elfie.dll"]
+    },
+    { "id": "humanizer", "name": "Humanizer", "author": "Mehdi Khalili, Claire Novotny and others", "license": "MIT", "link": "https://github.com/Humanizr/Humanizer", "text": "Humanizer.txt", "files": ["Humanizer.dll"] },
+    {
+      "id": "newtonsoftJson", "name": "Json.NET", "author": "James Newton-King", "license": "MIT", "link": "https://github.com/JamesNK/Newtonsoft.Json", "text": "NewtonsoftJson.txt",
+      "files": ["Newtonsoft.Json.dll"]
+    },
+    {
+      "id": "msbuild", "name": "MSBuild", "author": ".NET Foundation and Contributors", "license": "MIT", "link": "https://github.com/dotnet/msbuild", "text": "MSBuild.txt",
+      "files": ["Microsoft.Build.dll", "Microsoft.Build.*.dll", "Microsoft.NET.StringTools.dll"]
+    },
+    { "id": "musl", "name": "musl", "author": "Rich Felker and others, and Sun Microsystems", "license": "MIT", "link": "https://musl.libc.org/", "text": "Musl.txt" },
+    { "id": "nuget", "name": "NuGet", "author": ".NET Foundation and Contributors", "license": "Apache-2.0", "link": "https://github.com/NuGet/NuGet.Client", "text": "NuGet.txt", "files": ["NuGet.*.dll"] },
+    { "id": "ply", "name": "Ply", "author": "RedDev", "license": "0BSD", "link": "https://github.com/TheRedDeveloper/ply-engine", "text": "Ply.txt" },
+    {
+      "id": "roslyn", "name": "Roslyn", "author": ".NET Foundation and Contributors", "license": "MIT", "link": "https://github.com/dotnet/roslyn", "text": "Roslyn.txt",
+      "files": ["Microsoft.CodeAnalysis.dll", "Microsoft.CodeAnalysis.*.dll", "Microsoft.DiaSymReader.dll"]
+    },
+    {
+      "id": "solutionPersistence", "name": "SolutionPersistence", "author": "Microsoft", "license": "MIT", "link": "https://github.com/microsoft/vs-solutionpersistence", "text": "SolutionPersistence.txt",
+      "files": ["Microsoft.VisualStudio.SolutionPersistence.dll"]
+    },
+    {
+      "id": "systemUIcons", "name": "System UIcons", "author": "Corey Ginnivan", "license": "Unlicense", "link": "https://systemuicons.com/", "text": "SystemUIcons.txt", "isPublicDomain": true,
+      "files": ["Icons.ttf"]
+    }
+  ]
+}

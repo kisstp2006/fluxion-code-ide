@@ -1,18 +1,22 @@
 {
-  // The kit's own icons, by its names, then the program's: letters of the icon font.
+  // Which drawing each icon is: the kit's own by its names, then the program's. The drawings are the files in the folders
+  // here, and the engine's Code/Tools/IconFontMaker makes the font of them: make-icon-font Data/Base/Icons --margin 2 --pen 1.25
   "kit": {
-    "check": "E73E", "chevronDown": "E70D", "chevronRight": "E76C", "chevronUp": "E70E", "chevronLeft": "E76B",
-    "close": "E711", "plus": "E710", "minus": "E738", "search": "E721", "info": "E946", "warning": "E7BA",
-    "error": "EA39", "dot": "EA3B", "menu": "E700", "more": "E712"
+    "check": "check", "chevronDown": "chevron_down", "chevronRight": "chevron_right", "chevronUp": "chevron_up", "chevronLeft": "chevron_left",
+    "close": "cross", "plus": "plus", "minus": "minus", "search": "search", "info": "info_circle", "warning": "warning_triangle",
+    "error": "cross_circle", "dot": "dot", "menu": "menu_hamburger", "more": "menu_horizontal"
   },
   "own": {
-    "file": "E8A5", "files": "E8B7", "folder": "E8B7", "folderOpen": "E838", "newFile": "E7C3", "newFolder": "E8F4",
-    "save": "E74E", "run": "E768", "stop": "E71A", "build": "E90F", "refresh": "E72C", "settings": "E713",
-    "code": "E943", "outline": "E8FD", "output": "E8A4", "terminal": "E756", "problems": "E7BA", "split": "E89F", "branch": "F003", "changes": "F003", "undo": "E7A7",
-    "redo": "E7A6", "cut": "E8C6", "copy": "E8C8", "paste": "E77F", "rename": "E8AC", "delete": "E74D",
-    "arrowUp": "E74A", "arrowDown": "E74B", "back": "E72B", "forward": "E72A", "replace": "E8AB", "theme": "E790",
-    "key": "E765", "open": "E8E5", "collapse": "E73F", "palette": "E945", "project": "F158", "solution": "E8F1", "link": "E71B", "package": "E7B8", "framework": "E950", "test": "E9D5",
-    "language": "E774", "keyboard": "E765", "sideBar": "E90C", "history": "E81C",
-    "references": "E71B", "record": "E7C8", "format": "E8E4", "fix": "E82F"
+    "file": "document", "files": "files_multi", "folder": "folder_closed", "folderOpen": "folder_open", "newFile": "file_add", "newFolder": "folder_add",
+    "open": "enter", "save": "floppy", "exit": "exit_right", "closeFolder": "folder_minus", "reveal": "external",
+    "solution": "versions", "project": "browser", "newProject": "component_add", "package": "box", "framework": "cube", "references": "hierarchy", "csharp": "csharp", "code": "code",
+    "run": "play", "stop": "stop", "build": "hammer", "clean": "trash_alt", "test": "flask", "refresh": "refresh", "start": "rocket",
+    "undo": "undo", "redo": "redo", "cut": "scissors", "copy": "replicate", "paste": "clipboard", "delete": "trash", "rename": "write", "replace": "retweet",
+    "selectAll": "marquee", "fold": "chevron_close", "unfold": "chevron_open", "format": "paragraph_left", "fix": "lightbulb", "definition": "target", "inspect": "question_circle", "record": "record",
+    "arrowUp": "arrow_up", "arrowDown": "arrow_down", "back": "arrow_left", "forward": "arrow_right", "line": "hash",
+    "branch": "git_branch", "changes": "git_branch", "compare": "reverse", "history": "clock",
+    "outline": "list", "output": "document_words", "problems": "warning_circle", "terminal": "terminal", "split": "split", "sideBar": "panel_left", "panel": "panel_bottom",
+    "clear": "no_sign", "palette": "lightning", "theme": "sun", "language": "translate", "keyboard": "keyboard", "settings": "settings", "values": "sliders",
+    "zoomIn": "zoom_in", "zoomOut": "zoom_out"
   }
 }

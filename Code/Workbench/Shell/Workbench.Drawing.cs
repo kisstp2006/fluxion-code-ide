@@ -117,6 +117,7 @@ public sealed partial class Workbench
         _indentationLabel.Forget();
         _problemsLabel.Forget();
         _sdkText.Forget();
+        _versionLabel.Forget();
         _searchSummary.Forget();
         _findCount.Forget();
         _callCount.Forget();

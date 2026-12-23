@@ -19,7 +19,7 @@
     <_ToolingProject Include="../../Tooling/Host/Fluxion.Code.Tooling.Host.csproj;../../Tooling/BuildLogger/Fluxion.Code.Tooling.BuildLogger.csproj" />
     <ProjectReference Include="@(_ToolingProject)" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true"
                       GlobalPropertiesToRemove="TargetFramework;OutDir;OutputPath" />
-    <None Include="../../../Data/Base/**/*" LinkBase="Data/Base" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../Data/Base/**/*" Exclude="../../../Data/Base/Icons/**/*.svg" LinkBase="Data/Base" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="GetDesktopToolingFiles">
     <MSBuild Projects="@(_ToolingProject)" Targets="GetToolingFiles" RemoveProperties="TargetFramework;OutDir;OutputPath" BuildInParallel="true">
@@ -33,6 +33,9 @@
     <ItemGroup>
       <ResolvedFileToPublish Include="@(_DesktopToolingFile)" RelativePath="Tooling/%(_DesktopToolingFile.ToolingPath)"
                              CopyToPublishDirectory="PreserveNewest" />
+      <!-- .NET comes along, and with it the notices of those who made parts of it. -->
+      <ResolvedFileToPublish Include="%(ResolvedRuntimePack.PackageDirectory)/THIRD-PARTY-NOTICES.TXT" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'"
+                             RelativePath="Data/Base/Credits/DotNetNotices.txt" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
 </Project>

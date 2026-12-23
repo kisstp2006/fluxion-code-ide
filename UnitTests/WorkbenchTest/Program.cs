@@ -37,6 +37,9 @@ var checks = new List<(string Name, Action Run)>
     ("files are ranked by name before path", FileRanking),
     ("text search reads files, unsaved text and leaves binaries out", TextInFiles),
     ("every layout, keymap and setting has its words in each language", DataIsWhole),
+    ("every icon is a drawing of the program's own font", IconsAreDrawn),
+    ("everything others made has its credit and its license", CreditsAreWhole),
+    ("the version tells its commit where it was built from one", VersionIsRead),
     ("settings keep only what was changed and survive a broken file", OwnSettings),
     ("a person's keys go over the given ones", OwnKeys),
     ("a shortcut can be two strokes, and the last one written wins over what it hides", ShortcutsOfTwo),
@@ -280,6 +283,52 @@ static void TextInFiles() => WithWorkspace(root =>
     True(WorkspaceTextSearch.Find([first], search, unsaved, new TextSearchLimits { MaximumMatches = 1 }, CancellationToken.None).IsTruncated);
 });
 
+static void IconsAreDrawn()
+{
+    var data = WorkbenchData.Load();
+    using var font = new Fluxion.RendererCore.Fonts.Font(File.ReadAllBytes(data.IconFontFile));
+    var icons = data.Icons.Kit.Concat(data.Icons.Own).ToDictionary();
+    foreach (var name in icons.Keys)
+    {
+        var glyph = font.Render(font.GlyphFor(data.LetterOf(name)[0]), font.ScaleFor(data.Layout.Metrics.ToolIcon));
+        if (!glyph.Pixels.Any(static pixel => pixel > 128)) throw new InvalidOperationException($"Nothing is to be seen of the icon {name}.");
+    }
+
+    True(Icon.Count + data.Icons.Own.Count <= Limits.MaxIcons);
+    Equal(string.Empty, string.Join(", ", data.Icons.Drawings.Except(icons.Values)));
+    var named = data.Layout.Icons.Values.Concat(data.Layout.TreeIcons.Values).Concat(data.Languages.Select(static language => language.Icon)).Concat(data.Projects.Items.Select(static item => item.Icon));
+    Equal(string.Empty, string.Join(", ", named.Distinct().Except(icons.Keys)));
+    foreach (var row in new[] { data.Layout.ActivityBar.Top.Concat(data.Layout.ActivityBar.Bottom), data.Layout.Welcome })
+        Equal(string.Empty, string.Join(", ", row.GroupBy(command => icons[data.Layout.Icons[command]]).Where(static same => same.Count() > 1).SelectMany(static same => same)));
+}
+
+static void CreditsAreWhole()
+{
+    var data = WorkbenchData.Load();
+    Credit[] all = [data.Credits.Program, .. data.Credits.Parts];
+    foreach (var credit in all)
+    {
+        True(credit.Name.Length > 0 && credit.Author.Length > 0 && credit.License.Length > 0 && Uri.TryCreate(credit.Link, UriKind.Absolute, out var link) && link.Scheme == Uri.UriSchemeHttps);
+        if (data.LicenseText(credit).Length < 100) throw new InvalidOperationException($"The license of {credit.Name} is not told.");
+    }
+
+    Equal(all.Length, all.Select(static credit => credit.Id).Distinct().Count());
+    True(data.Credits.Parts.SkipWhile(static credit => !credit.IsPublicDomain).All(static credit => credit.IsPublicDomain));
+    var folder = Path.Combine(AppContext.BaseDirectory, "Data", "Base");
+    Equal(string.Empty, string.Join(", ", Directory.EnumerateFiles(Path.Combine(folder, "Credits"), "*.txt").Select(Path.GetFileName).Except(all.Select(static credit => credit.Text))));
+    var foreign = Directory.EnumerateFiles(AppContext.BaseDirectory, "*.dll").Concat(Directory.EnumerateFiles(folder, "*.ttf", SearchOption.AllDirectories)).Select(static file => Path.GetFileName(file)!);
+    Equal(string.Empty, string.Join(", ", data.Credits.Uncredited(foreign)));
+    Equal("Other.dll", string.Join(", ", data.Credits.Uncredited(["Other.dll", "NuGet.Protocol.dll", "Fluxion.Core.dll"])));
+}
+
+static void VersionIsRead()
+{
+    Equal(new ProgramVersion("1.2.3", "9bccfc1"), ProgramVersion.Read("1.2.3+9bccfc1e5a0dd1b2"));
+    Equal(new ProgramVersion("1.2.3", null), ProgramVersion.Read("1.2.3"));
+    Equal(new ProgramVersion("1.2.3-beta", null), ProgramVersion.Read("1.2.3-beta+9b"));
+    True(ProgramVersion.Current.Number.Length > 0);
+}
+
 static void DataIsWhole()
 {
     var data = WorkbenchData.Load();
@@ -288,6 +337,7 @@ static void DataIsWhole()
         .Concat(layout.ActivityBar.Top).Concat(layout.ActivityBar.Bottom).Where(item => item != WorkbenchLayout.Separator).Distinct().ToArray();
     var words = commands.Concat(layout.MenuBar.Select(menu => $"menu.{menu.Id}")).Concat(layout.Panels.Select(panel => $"view.{panel}")).Concat(layout.OpenFilters.Keys)
         .Concat(data.Settings.SelectMany(setting => (string[])[$"settings.{setting.Id}", $"settings.{setting.Id}.about", $"settings.group.{setting.Group}"]))
+        .Concat(data.Credits.Parts.Append(data.Credits.Program).Select(static credit => $"about.{credit.Id}"))
         .Concat(layout.SolutionFilters.Keys).Concat(layout.ProjectFilters.Keys)
         .Concat(data.Projects.Packages.SelectMany(static field => WordsOf("packages", field))).Concat(data.Projects.NewSolution.SelectMany(static field => WordsOf("newSolution", field))).Concat(data.Projects.NewProject.SelectMany(static field => WordsOf("newProject", field)))
         .Concat(data.Projects.Properties.SelectMany(static field => (string[])[.. WordsOf("property", field), $"property.group.{field.Group}"])).Concat(data.Projects.Items.Select(static item => $"item.{item.Id}")).ToArray();

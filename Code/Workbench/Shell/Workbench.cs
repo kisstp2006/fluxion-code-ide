@@ -279,14 +279,14 @@ public sealed partial class Workbench : IDisposable
             ["chevronLeft"] = Icon.ChevronLeft, ["close"] = Icon.Close, ["plus"] = Icon.Plus, ["minus"] = Icon.Minus, ["search"] = Icon.Search,
             ["info"] = Icon.Info, ["dot"] = Icon.Dot, ["warning"] = Icon.Warning, ["error"] = Icon.Error, ["menu"] = Icon.Menu, ["more"] = Icon.More,
         };
-        foreach (var (name, code) in _data.Icons.Kit) Set(name, kit[name], code);
+        foreach (var name in _data.Icons.Kit.Keys) Set(name, kit[name]);
         var next = Icon.Count;
-        foreach (var (name, code) in _data.Icons.Own) Set(name, next++, code);
+        foreach (var name in _data.Icons.Own.Keys) Set(name, next++);
 
-        void Set(string name, int slot, string code)
+        void Set(string name, int slot)
         {
             _icons[name] = (ushort)slot;
-            _editor.Interface.SetIcon((ushort)slot, _text[char.ConvertFromUtf32(Convert.ToInt32(code, 16))]);
+            _editor.Interface.SetIcon((ushort)slot, _text[_data.LetterOf(name)]);
         }
     }
 
@@ -304,8 +304,8 @@ public sealed partial class Workbench : IDisposable
         _editor.Interface.SetPace(_settings.IsOn("appearance.motion") ? 1 : 0);
         var options = _editor.Code.Options with
         {
-            OpenIcon = IconText("chevronDown"),
-            FoldedIcon = IconText("chevronRight"),
+            OpenIcon = _data.LetterOf("chevronDown"),
+            FoldedIcon = _data.LetterOf("chevronRight"),
             FontSize = (ushort)_settings.Number("editor.fontSize"),
             ShowLineNumbers = _settings.IsOn("editor.lineNumbers"),
             ShowIndentGuides = _settings.IsOn("editor.indentGuides"),
@@ -328,8 +328,6 @@ public sealed partial class Workbench : IDisposable
         _editor.Terminal.SetColors(theme.CodeColors);
         _redrawRequested = true;
     }
-
-    private string IconText(string name) => char.ConvertFromUtf32(Convert.ToInt32(_data.Icons.Kit[name], 16));
 
     private void ApplyEditingRules()
     {

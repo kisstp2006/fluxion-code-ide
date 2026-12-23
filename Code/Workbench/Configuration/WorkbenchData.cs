@@ -53,6 +53,10 @@ public sealed record LayoutMetrics
     public float DragDistance { get; init; }
     public float WelcomeWidth { get; init; }
     public float WelcomePicture { get; init; }
+    public float AboutPicture { get; init; }
+    public float CreditListWidth { get; init; }
+    /// <summary>The room for what a fact is called, beside the fact.</summary>
+    public float FactWidth { get; init; }
     public float FoldWidth { get; init; }
     public float AccentLine { get; init; }
     public uint WindowWidth { get; init; }
@@ -84,7 +88,7 @@ public sealed record WorkbenchLayout
     public required Dictionary<string, string> QuickPrefixes { get; init; }
     public required string[] Welcome { get; init; }
     /// <summary>The file of the picture beside the program's name.</summary>
-    public required string WelcomePicture { get; init; }
+    public required string Logo { get; init; }
     public required ToolbarLayout Toolbar { get; init; }
     public required ActivityBarLayout ActivityBar { get; init; }
     public required string[] Panels { get; init; }
@@ -123,32 +127,38 @@ public sealed record ProjectPages
     public required SettingDefinition[] Packages { get; init; }
 }
 
-/// <summary>Letters of the icon font, as hexadecimal code points.</summary>
+/// <summary>Which drawing of the icon font each icon is.</summary>
 public sealed record IconFont
 {
+    /// <summary>The kit's own, by its names.</summary>
     public required Dictionary<string, string> Kit { get; init; }
     public required Dictionary<string, string> Own { get; init; }
+    /// <summary>All that the font has, in the order of its letters.</summary>
+    [JsonIgnore] public string[] Drawings { get; init; } = [];
 }
 
-/// <summary>Font files, the best first.</summary>
-public sealed record FontChoices(string[] Text, string[] Strong, string[] Code, string[] Icons);
+/// <summary>Files of the system's fonts, the best first.</summary>
+public sealed record FontChoices(string[] Text, string[] Strong, string[] Code);
 
 public sealed class DataException(string file, Exception inner) : Exception($"{file}: {inner.Message}", inner);
 
 /// <summary>Everything of the program's look, words and keys that is not code: read once from its data files.</summary>
 public sealed class WorkbenchData
 {
-    private const string DefaultLocale = "en";
+    private const string DefaultLocale = "en", CreditFolder = "Credits";
+    /// <summary>The letter of the icon font's first drawing.</summary>
+    private const char FirstIcon = '\uF000';
 
     private readonly string _directory;
     private ProjectPages? _projects;
+    private CreditList? _credits;
 
     private WorkbenchData(string directory, string? userDirectory)
     {
         _directory = directory;
         UserDirectory = userDirectory;
         Layout = Read(Path.Combine(directory, "Layouts", "Default.json"), DataJson.Default.WorkbenchLayout);
-        Icons = Read(Path.Combine(directory, "Icons", "Icons.json"), DataJson.Default.IconFont);
+        Icons = Read(Path.Combine(directory, "Icons", "Icons.json"), DataJson.Default.IconFont) with { Drawings = File.ReadAllLines(Path.Combine(directory, "Icons", "Icons.txt")) };
         Fonts = Read(Path.Combine(directory, "Fonts", "Fonts.json"), DataJson.Default.FontChoices);
         Settings = Read(Path.Combine(directory, "Settings", "Settings.json"), DataJson.Default.SettingDefinitionArray);
         Languages = Read(Path.Combine(directory, "Languages", "Languages.json"), DataJson.Default.LanguageDefinitionArray);
@@ -183,11 +193,28 @@ public sealed class WorkbenchData
     /// <summary>Read when it is first asked for: a start has no use for it.</summary>
     public ProjectPages Projects => _projects ??= Read(Path.Combine(_directory, "Projects", "Projects.json"), DataJson.Default.ProjectPages);
 
+    /// <summary>Read when the About page is first opened.</summary>
+    public CreditList Credits => _credits ??= Read(Path.Combine(_directory, CreditFolder, "Credits.json"), DataJson.Default.CreditList);
+
+    public string LicenseText(Credit credit) => File.ReadAllText(Path.Combine(_directory, CreditFolder, credit.Text)).ReplaceLineEndings("\n").TrimEnd();
+
     /// <summary>The text of a new file. The person's own goes before the given one.</summary>
     public string Template(string name)
     {
         var own = UserFile(Path.Combine("Templates", name));
         return File.ReadAllText(own is not null && File.Exists(own) ? own : Path.Combine(_directory, "Projects", "Templates", name)).ReplaceLineEndings("\n");
+    }
+
+    /// <summary>The font that the icons are letters of.</summary>
+    public string IconFontFile => Path.Combine(_directory, "Icons", "Icons.ttf");
+
+    /// <summary>An icon as text in the icon font.</summary>
+    /// <param name="icon">Its name in the kit or in the program.</param>
+    public string LetterOf(string icon)
+    {
+        var drawing = Icons.Kit.GetValueOrDefault(icon) ?? Icons.Own[icon];
+        var place = Array.IndexOf(Icons.Drawings, drawing);
+        return place >= 0 ? ((char)(FirstIcon + place)).ToString() : throw new InvalidDataException($"The icon {icon} is the drawing {drawing}, which the font does not have.");
     }
 
     public string Picture(string name) => Path.Combine(_directory, "Pictures", name);
@@ -234,6 +261,7 @@ public sealed class WorkbenchData
 [JsonSerializable(typeof(WorkbenchLayout))]
 [JsonSerializable(typeof(ProjectPages))]
 [JsonSerializable(typeof(IconFont))]
+[JsonSerializable(typeof(CreditList))]
 [JsonSerializable(typeof(FontChoices))]
 [JsonSerializable(typeof(SettingDefinition[]))]
 [JsonSerializable(typeof(LanguageDefinition[]))]
