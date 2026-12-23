@@ -117,7 +117,7 @@ public sealed class Settings : IFieldValues
         SettingKind.Toggle => value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value : null,
         SettingKind.Number => value.ValueKind == JsonValueKind.Number
             ? JsonSerializer.SerializeToElement(Math.Clamp(value.GetDouble(), definition.Minimum, definition.Maximum), DataJson.Default.Double) : null,
-        _ => value.ValueKind == JsonValueKind.String ? value : null,
+        _ => value.ValueKind == JsonValueKind.String && definition.Options?.Contains(value.GetString()) != false ? value : null,
     };
 }
 

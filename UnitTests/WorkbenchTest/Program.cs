@@ -387,6 +387,10 @@ static void OwnSettings() => WithWorkspace(root =>
     True(!File.ReadAllText(path).Contains("appearance.theme"));
     again.Reset("editor.tabSize");
     Equal(given, again.Number("editor.tabSize"));
+    // What a setting cannot be is passed over.
+    File.WriteAllText(path, """{ "editor.wordWrap": "sometimes", "editor.whitespace": "always", "editor.tabSize": "wide" }""");
+    again.Reload();
+    Equal(("never", "always", given), (again.Text("editor.wordWrap"), again.Text("editor.whitespace"), again.Number("editor.tabSize")));
     File.WriteAllText(path, "{ broken");
     again.Reload();
     True(again.Problem is not null);
