@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Fluxion.Code.Tooling.Client;
 using Fluxion.Code.Tooling.Contracts;
+using Fluxion.Code.Workbench.Configuration;
 using Fluxion.RendererCore.UI;
 
 namespace Fluxion.Code.Workbench.Shell;
@@ -166,6 +167,7 @@ public sealed partial class Workbench
     internal bool Run(string command) => _commands.TryRun(command);
     internal bool CanRun(string command) => _commands.Find(command) is { IsEnabled: true };
 
+    internal Settings Settings => _settings;
     internal bool HasOffers => _completions.Length > 0;
     internal bool IsBuilding => _build is not null || _restoreNext is not null;
     internal bool IsReadingProjects => _refreshes;

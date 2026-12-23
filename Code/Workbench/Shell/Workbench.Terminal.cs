@@ -47,7 +47,7 @@ public sealed partial class Workbench
     /// <summary>Shows the terminal and goes to it, or hides it where it has the keys already.</summary>
     private void ShowTerminal()
     {
-        if (_panelShown && _panel == TerminalPanel && IsTerminalFocused)
+        if (!LeaveZen() && _panelShown && _panel == TerminalPanel && IsTerminalFocused)
         {
             _panelShown = false;
             FocusEditor();

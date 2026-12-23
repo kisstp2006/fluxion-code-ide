@@ -54,6 +54,11 @@ public sealed record LayoutMetrics
     public float WelcomeWidth { get; init; }
     public float WelcomePicture { get; init; }
     public float AboutPicture { get; init; }
+    /// <summary>How wide the code is when nothing else is in the window.</summary>
+    public float ZenWidth { get; init; }
+    /// <summary>How far apart the lines are of what is only read, in heights of a letter.</summary>
+    public float ReaderSpacing { get; init; }
+    public float PickerSize { get; init; }
     public float CreditListWidth { get; init; }
     /// <summary>The room for what a fact is called, beside the fact.</summary>
     public float FactWidth { get; init; }

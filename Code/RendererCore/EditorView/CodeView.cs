@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-using System.Buffers;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using System.Text;
 using Fluxion.Code.EditorCore.Commands;
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.EditorCore.Languages;
@@ -13,29 +11,9 @@ using FontFace = Fluxion.RendererCore.Fonts.Font;
 
 namespace Fluxion.Code.RendererCore.EditorView;
 
-public sealed record CodeViewOptions
-{
-    public ushort FontSize { get; init; } = 14;
-    public float LineSpacing { get; init; } = 1.2f;
-    public bool ShowLineNumbers { get; init; } = true;
-    public bool ShowIndentGuides { get; init; } = true;
-    public bool ShowCurrentLine { get; init; } = true;
-    public int WheelLines { get; init; } = 3;
-    public int MinimumLineNumberDigits { get; init; } = 3;
-    public float ScrollbarWidth { get; init; } = 12;
-    public float ScrollbarInset { get; init; } = 3;
-    public float MinimumThumbLength { get; init; } = 24;
-    public float CaretWidth { get; init; } = 2;
-    public float ChangeWidth { get; init; } = 3;
-    /// <summary>The letters of the icon font beside a line that can be folded, and one that is.</summary>
-    public string OpenIcon { get; init; } = string.Empty;
-    public string FoldedIcon { get; init; } = string.Empty;
-    public TimeSpan MultipleClickInterval { get; init; } = TimeSpan.FromMilliseconds(400);
-}
-
 /// <summary>
-/// A document drawn a row a line, and only the rows in view: a frame costs what the window shows, however long
-/// the file is. Places are in the surface's pixels. A view keeps its own scroll, folds and carets of each document;
+/// A document drawn in rows, and only those in view: a frame costs what the window shows, however long the file is.
+/// Places are in the surface's pixels. A view keeps its own scroll, folds and carets of each document;
 /// the colours are the document's, in all views of it.
 /// </summary>
 public sealed partial class CodeView : TextSurface
@@ -45,8 +23,6 @@ public sealed partial class CodeView : TextSurface
     private readonly CodeColors _colors = new();
     private IReadOnlyList<TextMatch> _matches = [];
     private int _currentMatch = -1;
-    private (EditorDocument Document, long State, int Caret) _bracketsAt;
-    private (int At, int Match)? _brackets;
     private EditorDocument _document;
     private DocumentView _view;
     private DocumentInks _inks;
@@ -74,7 +50,7 @@ public sealed partial class CodeView : TextSurface
         (_view, _inks) = (ViewOf(document), InksOf(document));
     }
 
-    private enum Drag { None, Text, Box, Rows, Columns }
+    private enum Drag { None, Text, Box, Rows, Columns, Map }
 
     /// <summary>Another view that is scrolled with this one.</summary>
     public CodeView? Partner { get; set; }
@@ -128,16 +104,19 @@ public sealed partial class CodeView : TextSurface
     public int FirstLine => Rows.NearestLineAt((int)_view.Top);
 
     private float TextLeft => Area.X + _gutter;
-    private float TextWidth => Math.Max(1, Area.Width - _gutter - Scaled(Options.ScrollbarWidth));
+    private float TextWidth => Math.Max(1, Area.Width - _gutter - _mapWidth - Scaled(Options.ScrollbarWidth));
     private float TextHeight => Math.Max(1, Area.Height - (MostLeft > 0 ? Scaled(Options.ScrollbarWidth) : 0));
     private float RowsInView => TextHeight / Math.Max(1, LineHeight);
     private float MostTop => Rows.RowCount - 1;
-    private float MostLeft => Math.Max(0, (_document.Buffer.LongestLine + 2) * CharacterWidth - TextWidth);
+    private float MostLeft => IsWrappedToWindow ? 0 : Math.Max(0, (LongestRow + 2) * CharacterWidth - TextWidth);
 
-    private DocumentView ViewOf(EditorDocument document) => _views.GetValue(document, static made => new DocumentView(made.Buffer));
+    // What is drawn from an edit is made before what is measured with it: both follow the text, in this order.
+    private DocumentView ViewOf(EditorDocument document) => _views.GetValue(document, static made => new DocumentView(made.Buffer, InksOf(made)));
     private static DocumentInks InksOf(EditorDocument document) => AllInks.GetValue(document, static made => new DocumentInks(made.Buffer));
 
-    public override bool IsOverText(float x, float y) => x >= TextLeft && x < TextLeft + TextWidth && y >= Area.Y && y < Area.Y + TextHeight;
+    public override bool IsOverText(float x, float y) => x >= TextLeft && x < TextLeft + TextWidth && y >= Area.Y && y < Area.Y + TextHeight && !IsOnHeader(x, y);
+
+    public override bool IsOverButton(float x, float y) => IsOnHeader(x, y) || ColorAt(x, y) is not null;
 
     public bool Perform(EditorCommand command, bool extendSelection = false)
     {
@@ -155,6 +134,7 @@ public sealed partial class CodeView : TextSurface
         if (rows == 0)
         {
             _view.WantedX = null;
+            if (command is EditorCommand.LineStart or EditorCommand.LineEnd && MoveInRows(command == EditorCommand.LineEnd, extendSelection)) return true;
             return _document.Perform(command, extendSelection, Rules);
         }
 
@@ -165,9 +145,9 @@ public sealed partial class CodeView : TextSurface
         var wanted = known ?? new float[count];
         buffer.AtEachCaret(index =>
         {
-            var line = buffer.LineAt(buffer.Caret);
-            if (known is null) wanted[index] = XInLine(line, buffer.Caret);
-            buffer.MoveTo(OffsetByRows(line, rows, wanted[index]), extendSelection);
+            var piece = PieceWith(buffer.Caret);
+            if (known is null) wanted[index] = XIn(piece, buffer.Caret);
+            buffer.MoveTo(OffsetByRows(piece.Row, rows, wanted[index]), extendSelection);
             return true;
         });
         _view.WantedX = wanted;
@@ -175,16 +155,15 @@ public sealed partial class CodeView : TextSurface
     }
 
     /// <summary>The place so many rows away. Beyond the first and the last row it is the text's start and end.</summary>
-    private int OffsetByRows(int line, int by, float wantedX)
+    private int OffsetByRows(int from, int by, float wantedX)
     {
-        var from = Rows.RowOf(line);
         var row = from + by;
         if (row < 0) return 0;
         if (row >= Rows.RowCount && from == Rows.RowCount - 1) return _document.Buffer.Length;
         row = Math.Min(row, Rows.RowCount - 1);
         // An empty row is passed over, down as well as up.
         while (by > 0 && row < Rows.RowCount - 1 && Rows.LineAt(row) is null) row++;
-        return OffsetInLine(Rows.NearestLineAt(row), wantedX, nearest: true);
+        return OffsetIn(NearestPiece(row), wantedX, nearest: true);
     }
 
     /// <summary>One more caret, a row above the highest or below the lowest.</summary>
@@ -193,9 +172,9 @@ public sealed partial class CodeView : TextSurface
         var buffer = _document.Buffer;
         CaretRange[] all = [buffer.MainCaret, .. buffer.OtherCarets];
         var outer = by < 0 ? all.MinBy(static caret => caret.Caret) : all.MaxBy(static caret => caret.Caret);
-        var line = buffer.LineAt(outer.Caret);
-        if (Rows.RowOf(line) + by is var row && (row < 0 || row >= Rows.RowCount)) return false;
-        var offset = OffsetByRows(line, by, XInLine(buffer.LineAt(all[0].Caret), all[0].Caret));
+        var from = PieceWith(outer.Caret).Row;
+        if (from + by < 0 || from + by >= Rows.RowCount) return false;
+        var offset = OffsetByRows(from, by, XOf(all[0].Caret));
         buffer.SetCarets(new CaretRange(offset, offset), all);
         _view.Reveal = true;
         return true;
@@ -242,8 +221,9 @@ public sealed partial class CodeView : TextSurface
     {
         _view.Folds.Clear();
         _view.Folds.AddRange(other._view.Folds);
-        RowsChanged();
-        (_view.Top, _view.Left) = (other._view.Top, other._view.Left);
+        _view.RowsChanged();
+        var row = (int)other._view.Top;
+        (_view.Top, _view.Left) = (PieceWith(other.NearestPiece(row).Start).Row + other._view.Top - row, other._view.Left);
     }
 
     /// <summary>Selects a place that was asked for from elsewhere, and leaves room around it.</summary>
@@ -271,8 +251,7 @@ public sealed partial class CodeView : TextSurface
     public void SetSyntax(IReadOnlyDictionary<string, string> colorNames) => _colors.SetSyntax(colorNames);
 
     public void SetClassifications(EditorDocument document, IEnumerable<SourceClassification> classifications) =>
-        InkRange.Read(classifications.Select(item => new InkRange(item.Start, item.Start + item.Length, _colors.SlotOf(item.Name))),
-            document.Buffer.Length, InksOf(document).Syntax);
+        InksOf(document).SetSyntax(classifications.Select(item => new InkRange(item.Start, item.Start + item.Length, _colors.SlotOf(item.Name))));
 
     /// <summary>Pieces of the document in the colours they are shown in, for other programs.</summary>
     public string HtmlOf(IReadOnlyList<(int Start, int End)> pieces, Color ground)
@@ -321,11 +300,11 @@ public sealed partial class CodeView : TextSurface
             return;
         }
 
-        if (PressFold(x, y)) return;
+        if (PressMap(x, y) || PressHeader(x, y) || PressFold(x, y)) return;
         if (addsCaret && extendSelection)
         {
             _drag = Drag.Box;
-            _boxStart = (XInLine(CaretLine, _document.Buffer.Caret), Rows.RowOf(CaretLine));
+            _boxStart = (XOf(_document.Buffer.Caret), PieceWith(_document.Buffer.Caret).Row);
             SelectBox();
             return;
         }
@@ -353,6 +332,10 @@ public sealed partial class CodeView : TextSurface
                 _view.Left = (x - _dragOffset - TextLeft) / Math.Max(1, TextWidth - thumb.Width) * MostLeft;
                 ClampScroll();
                 break;
+            case Drag.Map:
+                _view.Top = _map.TopFor(y - Area.Y - _dragOffset);
+                ClampScroll();
+                break;
             case Drag.Text:
                 SelectTo(NearestOffset(x, y), extendSelection: true);
                 break;
@@ -370,7 +353,7 @@ public sealed partial class CodeView : TextSurface
         var carets = new List<CaretRange>();
         for (var row = _boxStart.Row; ; row += Math.Sign(to - row))
         {
-            if (Rows.LineAt(row) is { } line) carets.Add(new CaretRange(OffsetInLine(line, _boxStart.X, nearest: true), OffsetInLine(line, x, nearest: true)));
+            if (PieceAt(row) is { } piece) carets.Add(new CaretRange(OffsetIn(piece, _boxStart.X, nearest: true), OffsetIn(piece, x, nearest: true)));
             if (row == to) break;
         }
 
@@ -383,8 +366,8 @@ public sealed partial class CodeView : TextSurface
     /// <summary>Where a character starts, whether or not it is in view.</summary>
     public (float X, float Y) PointAt(int offset)
     {
-        var line = _document.Buffer.LineAt(offset);
-        return (TextLeft + XInLine(line, offset) - _view.Left, Area.Y + (Rows.RowOf(line) - _view.Top) * LineHeight);
+        var piece = PieceWith(offset);
+        return (TextLeft + XIn(piece, offset) - _view.Left, Area.Y + (piece.Row - _view.Top) * LineHeight);
     }
 
     private int RowAt(float y) => (int)MathF.Floor((y - Area.Y) / LineHeight + _view.Top);
@@ -393,9 +376,9 @@ public sealed partial class CodeView : TextSurface
     public int? OffsetAtPoint(float x, float y)
     {
         if (LineHeight <= 0 || !IsOverText(x, y)) return null;
-        if (RowAt(y) is var row && row >= Rows.RowCount || Rows.LineAt(row) is not { } line) return null;
-        var offset = OffsetInLine(line, x - TextLeft + _view.Left, nearest: false);
-        return offset < _document.Buffer.LineEnd(line) ? offset : null;
+        if (RowAt(y) is var row && row >= Rows.RowCount || PieceAt(row) is not { } piece) return null;
+        var offset = OffsetIn(piece, x - TextLeft + _view.Left, nearest: false);
+        return offset < piece.End ? offset : null;
     }
 
     private void SelectTo(int offset, bool extendSelection)
@@ -431,79 +414,12 @@ public sealed partial class CodeView : TextSurface
         }
     }
 
-    private int NearestOffset(float x, float y)
-    {
-        var line = Rows.NearestLineAt(RowAt(y));
-        return OffsetInLine(line, x - TextLeft + _view.Left, nearest: true);
-    }
+    private int NearestOffset(float x, float y) => OffsetIn(NearestPiece(RowAt(y)), x - TextLeft + _view.Left, nearest: true);
 
     private void ClampScroll()
     {
         _view.Top = Math.Clamp(_view.Top, 0, MostTop);
         _view.Left = Math.Clamp(_view.Left, 0, MostLeft);
-    }
-
-    private int OffsetInLine(int line, float wanted, bool nearest)
-    {
-        var buffer = _document.Buffer;
-        var at = buffer.LineStart(line);
-        var end = buffer.LineEnd(line);
-        var x = 0f;
-        Span<char> element = stackalloc char[64];
-        while (at < end)
-        {
-            var next = Math.Min(buffer.NextTextElement(at), end);
-            var characters = element[..Math.Min(element.Length, next - at)];
-            buffer.CopyTo(at, characters);
-            var right = Advance(x, characters);
-            if (wanted < (nearest ? (x + right) / 2 : right)) return at;
-            (at, x) = (next, right);
-        }
-
-        return end;
-    }
-
-    private float XInLine(int line, int offset)
-    {
-        var start = _document.Buffer.LineStart(line);
-        var characters = ArrayPool<char>.Shared.Rent(Math.Max(1, offset - start));
-        var run = characters.AsSpan(0, offset - start);
-        _document.Buffer.CopyTo(start, run);
-        var x = Advance(0, run);
-        ArrayPool<char>.Shared.Return(characters);
-        return x;
-    }
-
-    /// <summary>Where a run that starts <paramref name="x"/> into its line ends: a tab reaches the next stop.</summary>
-    private float Advance(float x, ReadOnlySpan<char> run)
-    {
-        while (!run.IsEmpty)
-        {
-            var tab = run.IndexOf('\t');
-            var words = tab < 0 ? run : run[..tab];
-            if (!words.IsEmpty) x += WidthOf(words);
-            if (tab < 0) break;
-            x = NextTabStop(x);
-            run = run[(tab + 1)..];
-        }
-
-        return x;
-    }
-
-    private float NextTabStop(float x)
-    {
-        var stop = CharacterWidth * Rules.IndentationWidth;
-        return stop <= 0 ? x : (MathF.Floor((x + stop / 1000) / stop) + 1) * stop;
-    }
-
-    private float WidthOf(ReadOnlySpan<char> run)
-    {
-        var most = Encoding.UTF8.GetMaxByteCount(run.Length);
-        var rented = most > 512 ? ArrayPool<byte>.Shared.Rent(most) : null;
-        var bytes = rented ?? stackalloc byte[512];
-        var width = Face.Measure(FontScale, bytes[..Encoding.UTF8.GetBytes(run, bytes)]);
-        if (rented is not null) ArrayPool<byte>.Shared.Return(rented);
-        return width;
     }
 
     /// <summary>What the view keeps of one document.</summary>
@@ -521,32 +437,40 @@ public sealed partial class CodeView : TextSurface
         public readonly RowMap Rows = new();
         /// <summary>How many lines the rows are made for; nought has them made again.</summary>
         public int MappedLines;
+        /// <summary>Goes up when the lines come to be in other rows, but for an edit.</summary>
+        public long RowsVersion;
+        /// <summary>Where lines go on in the next row, or null while they do not.</summary>
+        public LineWraps? Wraps;
+        /// <summary>What they are wrapped for.</summary>
+        public WrapFit Fit;
+        /// <summary>The lines that look different since the map was drawn.</summary>
+        public (int First, int Last)? Repainted;
         public int LineCount;
         public IReadOnlyList<LineChange>? Compared;
         public bool IsOld;
 
-        public DocumentView(EditorBuffer buffer)
+        public DocumentView(EditorBuffer buffer, DocumentInks inks)
         {
             LineCount = buffer.LineCount;
+            inks.Recolored += Repaint;
+            inks.InsetsFound += (first, last) => Wraps?.Reread(first, last);
             buffer.Changed += change =>
             {
+                // All that is below moves where lines came or went.
+                Repaint(buffer.LineAt(change.Start), buffer.LineCount == LineCount ? buffer.LineAt(change.Start + change.Inserted) : int.MaxValue);
+                Wraps?.Follow(change);
                 FollowFolds(this, buffer, change);
                 for (var index = 0; index < Carets.Length; index++) Carets[index] = Carets[index].After(change);
             };
         }
-    }
 
-    /// <summary>What every view of a document shows in it.</summary>
-    private sealed class DocumentInks
-    {
-        public readonly List<InkRange> Syntax = [];
-        public readonly List<InkRange> Marks = [];
-        public IReadOnlyList<LineChange> Changes = [];
-
-        public DocumentInks(EditorBuffer buffer) => buffer.Changed += change =>
+        public void RowsChanged()
         {
-            InkRange.Follow(Syntax, change, extendsWord: change.Inserted > 0 && char.IsLetterOrDigit(buffer[change.Start]));
-            InkRange.Follow(Marks, change, extendsWord: false);
-        };
+            MappedLines = 0;
+            RowsVersion++;
+        }
+
+        private void Repaint(int first, int last) =>
+            Repainted = Repainted is var (from, until) ? (Math.Min(from, first), Math.Max(until, last)) : (first, last);
     }
 }

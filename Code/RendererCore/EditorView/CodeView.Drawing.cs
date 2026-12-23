@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-using Fluxion.Code.EditorCore.Commands;
 using Fluxion.Code.EditorCore.Text;
 using System.Runtime.InteropServices;
 using Fluxion.RendererCore.UI;
@@ -11,7 +10,7 @@ public sealed partial class CodeView
     private const int MostLineNumberDigits = 11;
     private const int MostOverviewMarks = 1000;
     private char[] _characters = [];
-    private Color _textColor;
+    private Color _textColor, _groundColor, _edgeColor;
     /// <summary>The rows of the frame, and where the first of them is.</summary>
     private int _firstRow, _lastRow;
     private float _firstY;
@@ -20,8 +19,15 @@ public sealed partial class CodeView
     protected override void Draw(Ui ui, bool isFocused, bool isCaretLit)
     {
         Measure();
+        _inks.Keep(Options, Rules);
+        NeedsFrame = !_inks.IsRead;
+        WrapForFrame();
+        GlideForFrame();
         ScrollForFrame();
         ReadColors(ui);
+        FindHeaders();
+        PlaceMap(ui);
+        ReadBrackets();
 
         _firstRow = (int)_view.Top;
         _firstY = Area.Y - MathF.Round((_view.Top - _firstRow) * LineHeight);
@@ -34,29 +40,33 @@ public sealed partial class CodeView
         Scissor(Area);
         DrawCompared();
         if (Options.ShowCurrentLine && main.IsEmpty && others.IsEmpty && _isActive && _view.Compared is null)
-            Rectangle(Area.X, YOf(caretLine), Area.Width, LineHeight, _colors.CurrentLine);
+            Rectangle(Area.X, YOf(caretLine), Area.Width, Rows.RowsOf(caretLine) * LineHeight, _colors.CurrentLine);
 
         Scissor(new Box { X = TextLeft, Y = Area.Y, Width = TextWidth, Height = TextHeight });
+        DrawRulers();
         if (Options.ShowIndentGuides) DrawIndentGuides();
+        DrawBracketLine();
         DrawMatches();
-        DrawBrackets(main.Caret);
+        DrawBrackets();
+        var composedRow = _preedit.Length > 0 ? PieceWith(main.Caret).Row : -1;
         for (var row = _firstRow; row <= _lastRow; row++)
         {
-            if (Rows.LineAt(row) is not { } line) continue;
-            var y = _firstY + (row - _firstRow) * LineHeight;
-            DrawSelection(main, line, y);
-            foreach (var other in others) DrawSelection(other, line, y);
-            DrawLine(line, y, line == caretLine);
-            DrawMarks(line, y);
-            DrawFoldMark(line, y);
+            if (PieceAt(row) is not { } piece) continue;
+            var y = RowY(row);
+            DrawSelection(main, piece, y);
+            foreach (var other in others) DrawSelection(other, piece, y);
+            DrawWhitespace(piece, y);
+            DrawLine(piece, TextLeft - _view.Left, TextLeft + TextWidth, y, row == composedRow ? main.Caret - piece.Start : -1);
+            DrawMarks(piece, y);
+            DrawFoldMark(piece, y);
         }
 
-        CaretBox = BoxOf(main.Caret, caretLine);
+        CaretBox = BoxOf(main.Caret);
         if (isFocused && isCaretLit)
         {
             Rectangle(CaretBox.X, CaretBox.Y, CaretBox.Width, CaretBox.Height, _textColor);
             foreach (var other in others)
-                if (BoxOf(other.Caret, _document.Buffer.LineAt(other.Caret)) is var box && box.Y >= _firstY && box.Y < Area.Y + Area.Height) Rectangle(box.X, box.Y, box.Width, box.Height, _textColor);
+                if (BoxOf(other.Caret) is var box && box.Y >= _firstY && box.Y < Area.Y + Area.Height) Rectangle(box.X, box.Y, box.Width, box.Height, _textColor);
         }
 
         EndScissor();
@@ -65,23 +75,28 @@ public sealed partial class CodeView
         var isInGutter = pointer.X >= Area.X && pointer.X < TextLeft && pointer.Y >= Area.Y && pointer.Y < Area.Y + Area.Height;
         for (var row = _firstRow; row <= _lastRow; row++)
         {
-            if (Rows.LineAt(row) is not { } line) continue;
-            var y = _firstY + (row - _firstRow) * LineHeight;
-            if (Options.ShowLineNumbers) DrawLineNumber(line, y, line == caretLine ? _colors.CurrentLineNumber : _colors.LineNumber);
-            if (_view.Compared is null) DrawFoldArrow(line, y, isInGutter);
+            if (PieceAt(row) is not { IsFirst: true, Line: var line }) continue;
+            if (Options.ShowLineNumbers) DrawLineNumber(line, RowY(row), line == caretLine ? _colors.CurrentLineNumber : _colors.LineNumber);
+            if (_view.Compared is null) DrawFoldArrow(line, RowY(row), isInGutter);
         }
 
         if (_view.Compared is null) DrawChanges();
+        DrawHeaders(caretLine);
+        DrawMap();
         if (RowsThumb() is { } rows) DrawThumb(rows, Scaled(Options.ScrollbarInset));
         if (ColumnsThumb() is { } columns) DrawThumb(columns, Scaled(Options.ScrollbarInset));
         DrawOverview();
+        DrawPreview();
+        DrawGlide();
         EndScissor();
     }
 
     private readonly List<CaretRange> _others = [];
 
     /// <summary>Where a line is; one that is folded away is where the line is that it is folded into.</summary>
-    private float YOf(int line) => _firstY + (Rows.RowOf(line) - _firstRow) * LineHeight;
+    private float YOf(int line) => RowY(Rows.RowOf(line));
+
+    private float RowY(int row) => _firstY + (row - _firstRow) * LineHeight;
 
     /// <summary>The ground of lines that are not in the other text, and of the rows it has more.</summary>
     private void DrawCompared()
@@ -97,7 +112,7 @@ public sealed partial class CodeView
             var from = end - rows;
             if (from > _lastRow) break;
             if (end <= _firstRow) continue;
-            var y = _firstY + (from - _firstRow) * LineHeight;
+            var y = RowY(from);
             Rectangle(Area.X, y, Area.Width, count * LineHeight, _view.IsOld ? _colors.OldLine : _colors.NewLine);
             Rectangle(Area.X, y + count * LineHeight, Area.Width, (rows - count) * LineHeight, _colors.MissingLine);
         }
@@ -108,15 +123,16 @@ public sealed partial class CodeView
         _others.Clear();
         if (!_isActive) _others.AddRange(KeptCarets);
         else _others.AddRange(_document.Buffer.OtherCarets);
-        MeasureFont(Options.FontSize, Options.LineSpacing);
+        // What is only read has more air, but not beside a text that has not.
+        MeasureFont(Options.FontSize, _document.IsReadOnly && _view.Compared is null && Partner is null && Options.ReaderSpacing is { } spacing ? spacing : Options.LineSpacing);
         var digits = Options.MinimumLineNumberDigits;
         for (var lines = _document.Buffer.LineCount; lines >= Math.Pow(10, digits);) digits++;
         _gutter = MathF.Ceiling(((Options.ShowLineNumbers ? digits + 2 : 1) + FoldColumns) * CharacterWidth);
+        MeasureMap();
     }
 
     private void ScrollForFrame()
     {
-        NeedsFrame = false;
         if (_drag is Drag.Text or Drag.Box && (_pointerY < Area.Y || _pointerY >= Area.Y + TextHeight ||
             _pointerX < TextLeft && _view.Left > 0 || _pointerX >= TextLeft + TextWidth && _view.Left < MostLeft))
         {
@@ -146,14 +162,18 @@ public sealed partial class CodeView
         _view.Reveal = false;
         var line = CaretLine;
         Uncover(line);
-        var row = Rows.RowOf(line);
-        var isInView = row >= _view.Top && row + 1 <= _view.Top + RowsInView;
+        var piece = PieceWith(MainCaret.Caret);
+        var row = piece.Row;
+        // The headers that stay at the top would cover it.
+        var covered = HeadersAbove(line);
+        var isInView = row >= _view.Top + covered && row + 1 <= _view.Top + RowsInView;
         if (_view.RevealInMiddle && !isInView) _view.Top = Math.Max(0, row - RowsInView / 3);
         _view.RevealInMiddle = false;
-        if (row < _view.Top) _view.Top = row;
+        if (row < _view.Top + covered) _view.Top = Math.Max(0, row - covered);
         else if (row + 1 > _view.Top + RowsInView) _view.Top = Math.Max(0, row + 1 - RowsInView);
 
-        var x = XInLine(line, MainCaret.Caret);
+        if (IsWrappedToWindow) return;
+        var x = XIn(piece, MainCaret.Caret);
         var room = CharacterWidth * 2;
         if (x < _view.Left + room) _view.Left = Math.Max(0, x - room);
         else if (x > _view.Left + TextWidth - room) _view.Left = x - TextWidth + room;
@@ -162,6 +182,8 @@ public sealed partial class CodeView
     private void ReadColors(Ui ui)
     {
         _textColor = ui.Ink((byte)Inks.Text);
+        _groundColor = ui.Ink((byte)Inks.Panel);
+        _edgeColor = ui.Ink((byte)Inks.Border);
         _markColors[(int)MarkKind.Info] = ui.Ink((byte)Inks.Accent);
         _markColors[(int)MarkKind.Warning] = ui.Ink((byte)Inks.Warning);
         _markColors[(int)MarkKind.Error] = ui.Ink((byte)Inks.Bad);
@@ -169,32 +191,33 @@ public sealed partial class CodeView
 
     private void ReserveText()
     {
-        var buffer = _document.Buffer;
         var (longest, characters) = (0, _preedit.Length);
-        for (var row = _firstRow; row <= _lastRow; row++)
-        {
-            if (Rows.LineAt(row) is not { } line) continue;
-            var length = buffer.LineEnd(line) - buffer.LineStart(line);
-            longest = Math.Max(longest, length);
-            // Its number and the arrow beside it are text too.
-            characters += length + MostLineNumberDigits + 2;
-        }
-
+        for (var row = _firstRow; row <= _lastRow; row++) Count(PieceAt(row));
+        foreach (var line in _headers) Count(PieceOf(line, 0));
+        var (first, last) = PreviewedRows;
+        for (var row = first; row <= last; row++) Count(PieceAt(row));
         ReserveText(characters);
         if (_characters.Length < longest) _characters = new char[longest * 2];
+
+        void Count(Piece? shown)
+        {
+            if (shown is not { } piece) return;
+            var length = piece.End - piece.Start;
+            longest = Math.Max(longest, length);
+            // Its number, the arrow beside it, and the marks of its spaces and its end are text too.
+            characters += length + MostLineNumberDigits + 2;
+            if (Options.Whitespace != WhitespaceShown.Never) characters += length + MostLineEndLetters;
+        }
     }
 
-    private void DrawSelection(CaretRange caret, int line, float y)
+    private void DrawSelection(CaretRange caret, in Piece piece, float y)
     {
-        var buffer = _document.Buffer;
         var (from, until) = (caret.Start, caret.End);
-        var start = buffer.LineStart(line);
-        var end = buffer.LineEnd(line);
-        if (from == until || until <= start && line != buffer.LineAt(from) || from > end) return;
-        var left = XInLine(line, Math.Max(from, start));
-        var right = XInLine(line, Math.Min(until, end));
+        if (from == until || until <= piece.Start || from > piece.End || from == piece.End && !piece.IsLast) return;
+        var left = XIn(piece, from);
+        var right = XIn(piece, until);
         // A selected line break shows as a sliver past the line's end.
-        if (until > end) right += CharacterWidth / 2;
+        if (until > piece.End && piece.IsLast) right += CharacterWidth / 2;
         Rectangle(TextLeft + left - _view.Left, y, right - left, LineHeight, _colors.Selection);
     }
 
@@ -205,11 +228,11 @@ public sealed partial class CodeView
         var depth = 0f;
         for (var row = _firstRow; row <= _lastRow; row++)
         {
-            if (Rows.LineAt(row) is not { } line) continue;
-            var y = _firstY + (row - _firstRow) * LineHeight;
+            if (PieceAt(row) is not { } piece) continue;
             // An empty line is as deep as the one above it.
-            if (IndentationOf(line) is { } own) depth = own;
-            for (var x = 0f; x < depth - 1; x += step) Rectangle(MathF.Round(TextLeft + x - _view.Left), y, width, LineHeight, _colors.IndentGuide);
+            if (IndentationOf(piece.Line) is { } own) depth = own;
+            var end = piece.IsFirst ? depth : Math.Min(depth, piece.Left);
+            for (var x = 0f; x < end - 1; x += step) Rectangle(MathF.Round(TextLeft + x - _view.Left), RowY(row), width, LineHeight, _colors.IndentGuide);
         }
     }
 
@@ -231,8 +254,7 @@ public sealed partial class CodeView
     private void DrawMatches()
     {
         var buffer = _document.Buffer;
-        var from = buffer.LineStart(Rows.NearestLineAt(_firstRow));
-        var until = buffer.LineEnd(Rows.NearestLineAt(_lastRow));
+        var (from, until) = (NearestPiece(_firstRow).Start, NearestPiece(_lastRow).End);
         for (var index = FirstMatchEndingAfter(from); index < _matches.Count && _matches[index].Start <= until; index++)
             Highlight(_matches[index].Start, Math.Min(_matches[index].End, buffer.Length),
                 index == _currentMatch ? _colors.CurrentMatch : _colors.Match);
@@ -252,29 +274,16 @@ public sealed partial class CodeView
         return low;
     }
 
-    private void DrawBrackets(int caret)
-    {
-        var buffer = _document.Buffer;
-        var at = (_document, buffer.State, caret);
-        if (_bracketsAt != at) (_bracketsAt, _brackets) = (at, TypedPairs.FindMatch(buffer, caret));
-        if (_brackets is not { } pair) return;
-        Highlight(pair.At, pair.At + 1, _colors.Bracket);
-        Highlight(pair.Match, pair.Match + 1, _colors.Bracket);
-    }
-
-    /// <summary>A run's ground, on each of its lines in view.</summary>
+    /// <summary>A run's ground, on each of its rows in view.</summary>
     private void Highlight(int start, int end, Color color)
     {
         if (start >= end) return;
-        var buffer = _document.Buffer;
-        for (var row = Math.Max(_firstRow, Rows.RowOf(buffer.LineAt(start))); row <= _lastRow; row++)
+        for (var row = Math.Max(_firstRow, PieceWith(start).Row); row <= _lastRow; row++)
         {
-            if (Rows.LineAt(row) is not { } line) continue;
-            if (buffer.LineStart(line) >= end) break;
-            if (buffer.LineEnd(line) < start) continue;
-            var left = XInLine(line, Math.Max(start, buffer.LineStart(line)));
-            var right = XInLine(line, Math.Min(end, buffer.LineEnd(line)));
-            Rectangle(TextLeft + left - _view.Left, _firstY + (row - _firstRow) * LineHeight, right - left, LineHeight, color);
+            if (PieceAt(row) is not { } piece || piece.End < start) continue;
+            if (piece.Start >= end) break;
+            var left = XIn(piece, start);
+            Rectangle(TextLeft + left - _view.Left, RowY(row), XIn(piece, end) - left, LineHeight, color);
         }
     }
 
@@ -285,32 +294,33 @@ public sealed partial class CodeView
         var x = TextLeft - FoldColumns * CharacterWidth - width;
         var (first, last) = (Rows.NearestLineAt(_firstRow), Rows.NearestLineAt(_lastRow));
         var lines = _document.LineCount;
-        foreach (var change in _inks.Changes)
+        for (var index = 0; index < _inks.Changes.Count; index++)
         {
+            var change = _inks.Changes[index];
             if (change.NewStart > last + 1) break;
             if (change.NewEnd < first) continue;
-            var y = change.NewStart < lines ? YOf(change.NewStart) : YOf(lines - 1) + LineHeight;
+            var y = change.NewStart < lines ? YOf(change.NewStart) : EndOf(lines - 1);
             if (change.NewCount > 0)
             {
-                var end = YOf(Math.Min(change.NewEnd, lines) - 1) + LineHeight;
-                Rectangle(x, y, width, end - y, change.OldCount == 0 ? _colors.Added : _colors.Changed);
+                Rectangle(x, y, width, EndOf(Math.Min(change.NewEnd, lines) - 1) - y, ColorOf(change));
             }
-            else Rectangle(x, y - width / 2, width * 3, width, _colors.Deleted);
+            else Rectangle(x, y - width / 2, width * 3, width, ColorOf(change));
         }
+
+        float EndOf(int line) => YOf(line) + Rows.RowsOf(line) * LineHeight;
     }
 
-    /// <summary>The waves below a line's problems.</summary>
-    private void DrawMarks(int line, float y)
+    private Color ColorOf(LineChange change) => change.NewCount == 0 ? _colors.Deleted : change.OldCount == 0 ? _colors.Added : _colors.Changed;
+
+    /// <summary>The waves below a row's problems.</summary>
+    private void DrawMarks(in Piece piece, float y)
     {
-        var buffer = _document.Buffer;
-        var start = buffer.LineStart(line);
-        var end = buffer.LineEnd(line);
         var step = Math.Max(2, Scaled(2));
-        for (var index = InkRange.FirstEndingAfter(_inks.Marks, start); index < _inks.Marks.Count && _inks.Marks[index].Start <= end; index++)
+        for (var index = InkRange.FirstEndingAfter(_inks.Marks, piece.Start); index < _inks.Marks.Count && _inks.Marks[index].Start <= piece.End; index++)
         {
             var mark = _inks.Marks[index];
-            var left = TextLeft + XInLine(line, Math.Max(mark.Start, start)) - _view.Left;
-            var right = Math.Min(TextLeft + XInLine(line, Math.Min(mark.End, end)) - _view.Left, TextLeft + TextWidth);
+            var left = TextLeft + XIn(piece, mark.Start) - _view.Left;
+            var right = Math.Min(TextLeft + XIn(piece, mark.End) - _view.Left, TextLeft + TextWidth);
             var isLow = false;
             for (var x = Math.Max(left, TextLeft); x < right; x += step, isLow = !isLow)
                 Rectangle(x, y + LineHeight - step - (isLow ? 0 : step / 2), Math.Min(step, right - x), Math.Max(1, step / 2), _markColors[mark.Ink]);
@@ -320,7 +330,6 @@ public sealed partial class CodeView
     /// <summary>Where the problems and the matches are in the whole document, along the scrollbar.</summary>
     private void DrawOverview()
     {
-        var buffer = _document.Buffer;
         var width = Scaled(Options.ScrollbarWidth) / 2;
         var height = Math.Max(2, Scaled(2));
         var x = Area.X + Area.Width - width;
@@ -328,21 +337,25 @@ public sealed partial class CodeView
         for (var index = 0; index < Math.Min(_inks.Marks.Count, MostOverviewMarks); index++) At(_inks.Marks[index].Start, _markColors[_inks.Marks[index].Ink]);
 
         void At(int offset, Color color) =>
-            Rectangle(x, Area.Y + (float)Rows.RowOf(buffer.LineAt(offset)) / Rows.RowCount * (Area.Height - height), width, height, color);
+            Rectangle(x, Area.Y + (float)PieceWith(offset).Row / Rows.RowCount * (Area.Height - height), width, height, color);
     }
 
-    private void DrawLine(int line, float y, bool hasCaret)
+    /// <summary>Draws the letters of a row, and what is between them.</summary>
+    /// <param name="origin">Where a row that starts at its line's start would be.</param>
+    /// <param name="composing">Where in it an input method writes, or less than nought.</param>
+    private void DrawLine(in Piece piece, float origin, float right, float y, int composing = -1)
     {
-        var buffer = _document.Buffer;
-        var start = buffer.LineStart(line);
-        var text = _characters.AsSpan(0, buffer.LineEnd(line) - start);
-        buffer.CopyTo(start, text);
-        var composing = hasCaret && _preedit.Length > 0 ? MainCaret.Caret - start : -1;
+        var start = piece.Start;
+        var text = _characters.AsSpan(0, piece.End - start);
+        _document.Buffer.CopyTo(start, text);
         var syntax = _inks.Syntax;
         var next = InkRange.FirstEndingAfter(syntax, start);
-        var x = TextLeft - _view.Left;
-        var right = TextLeft + TextWidth;
-        var origin = x;
+        var brackets = BracketsOf(piece.Line);
+        var bracket = 0;
+        while (bracket < brackets.Count && brackets[bracket].Offset < start) bracket++;
+        var insets = _inks.Insets;
+        var inset = insets?.FirstFrom(start) ?? 0;
+        var x = origin + piece.Left;
         var at = 0;
         while (at <= text.Length && x < right)
         {
@@ -355,6 +368,12 @@ public sealed partial class CodeView
             }
 
             if (at == text.Length) break;
+            if (insets is not null && inset < insets.Count && insets[inset].Offset == start + at)
+            {
+                DrawInset(insets[inset], x, y);
+                x += insets[inset++].Columns * CharacterWidth;
+            }
+
             if (text[at] == '\t')
             {
                 x = origin + NextTabStop(x - origin);
@@ -376,6 +395,13 @@ public sealed partial class CodeView
                 else until = Math.Min(until, range.Start - start);
             }
 
+            if (bracket < brackets.Count)
+            {
+                if (brackets[bracket].Offset == start + at) (until, color) = (at + 1, _colors.OfDepth(brackets[bracket++].Depth));
+                else until = Math.Min(until, brackets[bracket].Offset - start);
+            }
+
+            if (insets is not null && inset < insets.Count) until = Math.Min(until, insets[inset].Offset - start);
             if (composing > at) until = Math.Min(until, composing);
             var tab = text[at..until].IndexOf('\t');
             if (tab >= 0) until = at + tab;
@@ -392,12 +418,13 @@ public sealed partial class CodeView
         Text(digits[..length], ref x, y, color);
     }
 
-    private Box BoxOf(int caret, int line)
+    private Box BoxOf(int caret)
     {
-        var x = XInLine(line, caret);
+        var piece = PieceWith(caret);
+        var x = XIn(piece, caret);
         if (_preedit.Length > 0 && caret == MainCaret.Caret) x = Advance(x, _preedit.AsSpan(0, _preeditCaret));
         var width = Math.Max(1, Scaled(Options.CaretWidth));
-        return new Box { X = MathF.Round(TextLeft + x - _view.Left), Y = YOf(line), Width = width, Height = LineHeight };
+        return new Box { X = MathF.Round(TextLeft + x - _view.Left), Y = RowY(piece.Row), Width = width, Height = LineHeight };
     }
 
     private Box? RowsThumb()

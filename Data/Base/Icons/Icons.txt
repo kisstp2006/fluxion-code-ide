@@ -79,3 +79,8 @@ warning_triangle
 write
 zoom_in
 zoom_out
+document_justified
+fullscreen
+table_header
+whitespace
+wrap_forward

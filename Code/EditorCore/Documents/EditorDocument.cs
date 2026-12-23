@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Fluxion.Code.EditorCore.Commands;
@@ -14,7 +15,10 @@ public sealed class EditorDocument
     private static long _versionClock;
     private readonly Encoding _encoding;
     private readonly bool _hasByteOrderMark;
-    private readonly string _lineEnding;
+    private volatile string _lineEnding;
+    /// <summary>The line breaks that were not as the file's others when it was read, in order.</summary>
+    private readonly List<(int Offset, string Name)> _oddLineEnds = [];
+    private volatile bool _hasOddLineEnds;
     private readonly EditorBuffer _buffer;
     private readonly SelectionGrowth _growth;
     private readonly WordCompletion _words;
@@ -31,6 +35,7 @@ public sealed class EditorDocument
     {
         Path = path;
         _lineEnding = DetectLineEnding(text);
+        ReadOddLineEnds(text);
         var normalized = NormalizeLineEndings(text);
         _buffer = new EditorBuffer(normalized);
         _growth = new SelectionGrowth(_buffer);
@@ -38,9 +43,10 @@ public sealed class EditorDocument
         _encoding = encoding;
         _hasByteOrderMark = hasByteOrderMark;
         _buffer.Select(0, 0);
-        _buffer.Changed += _ =>
+        _buffer.Changed += change =>
         {
             _structure = null;
+            if (_hasOddLineEnds) FollowOddLineEnds(change);
             UpdateRevision();
         };
         _savedState = _buffer.State;
@@ -53,8 +59,7 @@ public sealed class EditorDocument
     public string Text => _buffer.Text;
     public EditorBuffer Buffer => _buffer;
     public bool IsReadOnly { get; }
-    /// <summary>What the file is indented with, by its .editorconfig or else its text.</summary>
-    public FileIndentation Indentation { get; set; }
+    public FileStyle Style { get; set; }
     public bool IsUntitled { get; private set; }
     public int LineCount => _buffer.LineCount;
     public long Revision => Interlocked.Read(ref _revision);
@@ -66,10 +71,8 @@ public sealed class EditorDocument
         var bytes = File.ReadAllBytes(fullPath);
         var (encoding, preambleLength) = DetectEncoding(bytes);
         var text = encoding.GetString(bytes, preambleLength, bytes.Length - preambleLength);
-        return new EditorDocument(fullPath, text, encoding, preambleLength != 0, SHA256.HashData(bytes)) { Indentation = ReadIndentation(fullPath, text) };
+        return new EditorDocument(fullPath, text, encoding, preambleLength != 0, SHA256.HashData(bytes)) { Style = FileStyle.Read(fullPath, text) };
     }
-
-    public static FileIndentation ReadIndentation(string path, string text) => FileIndentation.Of(EditorConfig.Read(path)).Or(FileIndentation.Detect(text));
 
     /// <summary>The text of a file's contents as a document of it would have it.</summary>
     public static string ReadText(byte[] contents)
@@ -133,6 +136,10 @@ public sealed class EditorDocument
         var text = fresh.Text;
         if (!string.Equals(text, Text, StringComparison.Ordinal))
             _buffer.Replace(0, _buffer.Length, text, Math.Min(_buffer.Anchor, text.Length), Math.Min(_buffer.Caret, text.Length));
+        _lineEnding = fresh._lineEnding;
+        _oddLineEnds.Clear();
+        _oddLineEnds.AddRange(fresh._oddLineEnds);
+        _hasOddLineEnds = fresh._hasOddLineEnds;
         lock (_saveGate) _diskHash = fresh._diskHash;
         Interlocked.Exchange(ref _savedState, _buffer.State);
     }
@@ -328,6 +335,7 @@ public sealed class EditorDocument
                 _diskHash = newHash;
                 _committedSave = sequence;
                 Interlocked.Exchange(ref _savedState, state);
+                _hasOddLineEnds = false;
             }
         }
         finally
@@ -375,6 +383,51 @@ public sealed class EditorDocument
         }
 
         return carriageReturnPairs > lineFeeds ? "\r\n" : "\n";
+    }
+
+    /// <summary>What a line ends with where that is not as the file's others, or null. Saving makes them all the same.</summary>
+    public string? OddLineEndOf(int line)
+    {
+        if (!_hasOddLineEnds) return null;
+        var end = _buffer.LineEnd(line);
+        var index = FirstOddLineEndFrom(end);
+        return index < _oddLineEnds.Count && _oddLineEnds[index].Offset == end ? _oddLineEnds[index].Name : null;
+    }
+
+    private void ReadOddLineEnds(string text)
+    {
+        var offset = 0;
+        for (var at = 0; text.AsSpan(at).IndexOfAny('\r', '\n') is >= 0 and var next; offset++)
+        {
+            at += next;
+            offset += next;
+            var isPair = text[at] == '\r' && at + 1 < text.Length && text[at + 1] == '\n';
+            var ending = isPair ? "\r\n" : text[at] == '\r' ? "\r" : "\n";
+            if (ending != _lineEnding) _oddLineEnds.Add((offset, isPair ? "CRLF" : ending == "\r" ? "CR" : "LF"));
+            at += ending.Length;
+        }
+
+        _hasOddLineEnds = _oddLineEnds.Count > 0;
+    }
+
+    private void FollowOddLineEnds(TextChange change)
+    {
+        var first = FirstOddLineEndFrom(change.Start);
+        _oddLineEnds.RemoveRange(first, FirstOddLineEndFrom(change.Start + change.Removed) - first);
+        foreach (ref var end in CollectionsMarshal.AsSpan(_oddLineEnds)[first..]) end.Offset += change.Inserted - change.Removed;
+    }
+
+    private int FirstOddLineEndFrom(int offset)
+    {
+        var (low, high) = (0, _oddLineEnds.Count);
+        while (low < high)
+        {
+            var middle = low + (high - low) / 2;
+            if (_oddLineEnds[middle].Offset < offset) low = middle + 1;
+            else high = middle;
+        }
+
+        return low;
     }
 
     private static string NormalizeLineEndings(string text) =>

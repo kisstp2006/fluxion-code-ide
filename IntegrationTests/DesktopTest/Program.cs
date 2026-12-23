@@ -940,7 +940,7 @@ var memoryTests = new (string Name, Action<DesktopFixture> Run)[]
 };
 
 var testCount = 0;
-RunAll(tests, null);
+RunAll([.. tests, .. ViewTests.All], null);
 RunAll(memoryTests, new ToolingPaths("none.dll", "none.dll"));
 
 void RunAll((string Name, Action<DesktopFixture> Run)[] all, ToolingPaths? tooling)
@@ -1510,7 +1510,7 @@ if (args.Length == 2)
 Console.WriteLine($"{testCount - failed}/{testCount} desktop integration checks passed.");
 return failed == 0 ? 0 : 1;
 
-file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorView editor, Workbench workbench,
+internal sealed partial class DesktopFixture(Window window, GraphicsDevice graphics, EditorView editor, Workbench workbench,
     string workspaceFolder, string firstPath, string secondPath, string folderPath, string childPath)
 {
     public const string InitialText = "class A { }";
@@ -1582,6 +1582,8 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
             var desktop = new DesktopFixture(window, graphics, editor, workbench, workspace.FullName, firstPath, secondPath, folderPath, childPath) { Clipboard = clipboard };
             desktop.Draw();
             desktop.Draw();
+            // The folder is read beside the window. With the C# service its project stands there instead of the files.
+            if (tooling is null) desktop.WaitFor(() => desktop.HasBox(secondPath), "The explorer does not show the files.");
             test(desktop);
         }
         finally
@@ -1878,7 +1880,7 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
     /// <summary>How many pixels of the code are in the keyword colour of the first theme.</summary>
     public int KeywordPixels() => PixelsOf(_keyword);
 
-    private int PixelsOf(UiColor accent)
+    public int PixelsOf(UiColor accent)
     {
         Check(editor.Interface.BoxOf("source"u8, out var box), "The code was missing from the rendered frame.");
         var pixels = graphics.ReadPixels();
@@ -1906,7 +1908,11 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         Kind = EventKind.Cursor, Window = window.Id, Cursor = new CursorData { X = to.X, Y = to.Y },
     });
 
-    public void GoTo(int line, int column) => editor.GoTo(line, column);
+    public void GoTo(int line, int column)
+    {
+        editor.GoTo(line, column);
+        Refresh();
+    }
 
     public bool ClassificationChangesPixels()
     {

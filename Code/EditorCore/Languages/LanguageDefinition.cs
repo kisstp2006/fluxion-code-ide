@@ -24,6 +24,13 @@ public sealed record LanguageDefinition
     public string MultilineQuotes { get; set; } = string.Empty;
     /// <summary>Marks of several quotes, between which a text is as it stands.</summary>
     public string[] LongQuotes { get; set; } = [];
+    /// <summary>Marks that end with a quote, after which a text is as it stands until that quote, and may go on past the line's end.</summary>
+    public string[] PlainQuotes { get; set; } = [];
+    /// <summary>Whether its brackets come in twos. In plain text they need not.</summary>
+    public bool HasBrackets { get; set; } = true;
+    /// <summary>The words that name what has declarations in it, as a class does.</summary>
+    public string[] Containers { get; set; } = [];
+    public ColorForm[] Colors { get; set; } = [];
     public string[] Keywords { get; set; } = [];
     public string[] Types { get; set; } = [];
     /// <summary>A quoted word before a colon is a name, as in JSON.</summary>

@@ -25,5 +25,7 @@ public sealed record EditingRules
     public bool ClosePairs { get; init; } = true;
     /// <summary>Whether the caret goes from part to part of a name, and not over all of it.</summary>
     public bool StopsInNames { get; init; }
+    /// <summary>How many columns a line should have at most, where the file says it.</summary>
+    public int? LongestLine { get; init; }
     public LanguageDefinition? Language { get; init; }
 }

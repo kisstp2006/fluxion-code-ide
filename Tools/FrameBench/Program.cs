@@ -43,26 +43,25 @@ const int SampleCount = 600;
 const int Rounds = 3;
 int[] lineCounts = [200, 5_000, 20_000];
 
-// Lengths take turns, so a machine that slows down or speeds up does so for all of them.
-var typing = lineCounts.ToDictionary(lines => lines, _ => new Samples());
-var redrawing = lineCounts.ToDictionary(lines => lines, _ => new Samples());
+// All take turns, so a machine that slows down or speeds up does so for each of them.
+var cases = Enum.GetValues<Extras>().SelectMany(extras => lineCounts.Select(lines => (Extras: extras, Lines: lines, Typing: new Samples(), Redrawing: new Samples()))).ToArray();
 for (var round = 0; round < Rounds; round++)
-    foreach (var lines in lineCounts) Measure(lines, typing[lines], redrawing[lines]);
+    foreach (var (extras, lines, typing, redrawing) in cases) Measure(extras, lines, typing, redrawing);
 
-Console.WriteLine($"{Rounds} rounds of {SampleCount} frames in a hidden 1440x900 window");
-foreach (var lines in lineCounts)
+Console.WriteLine($"{Rounds} rounds of {SampleCount} frames in a hidden 1440x900 window, with what helps to read the code off, as it comes, or all on");
+foreach (var (extras, lines, typing, redrawing) in cases)
 {
-    Console.WriteLine($"{lines,6} lines  key and frame  {typing[lines]}");
-    Console.WriteLine($"{lines,6} lines  redraw         {redrawing[lines]}");
+    Console.WriteLine($"{extras,-5} {lines,6} lines  key and frame  {typing}");
+    Console.WriteLine($"{extras,-5} {lines,6} lines  redraw         {redrawing}");
 }
 
-static void Measure(int lines, Samples typing, Samples redrawing)
+static void Measure(Extras extras, int lines, Samples typing, Samples redrawing)
 {
     var folder = Directory.CreateTempSubdirectory("fluxion-code-bench-");
     try
     {
         var path = Path.Combine(folder.FullName, "Long.cs");
-        File.WriteAllText(path, string.Concat(Enumerable.Range(0, lines).Select(line => $"        var value{line} = Compute({line}, \"text\");\n")));
+        File.WriteAllText(path, extras == Extras.All ? Code.WithBlocks(lines) : string.Concat(Enumerable.Range(0, lines).Select(line => $"        var value{line} = Compute({line}, \"text\");\n")));
         using var context = Context.Create();
         var window = context.CreateWindow(new WindowOptions { Title = "Fluxion Code Frame Bench", Width = 1440, Height = 900, Visible = false });
         var (width, height) = window.FramebufferSize;
@@ -71,6 +70,7 @@ static void Measure(int lines, Samples typing, Samples redrawing)
         using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Code, data.IconFontFile);
         using var editor = new EditorView(graphics, fonts, EditorDocument.Open(path));
         using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions { WorkspaceRoot = folder.FullName });
+        extras.Set(workbench.Settings);
         var refresh = new Event { Kind = EventKind.Refresh, Window = window.Id };
         var key = new Event { Kind = EventKind.Char, Window = window.Id, Character = new CharData { Codepoint = 'x' } };
         var erase = new Event { Kind = EventKind.Key, Window = window.Id, Key = new KeyData { Key = Key.Backspace, Action = KeyAction.Press } };

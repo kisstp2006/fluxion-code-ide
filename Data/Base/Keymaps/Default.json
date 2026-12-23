@@ -5,7 +5,7 @@
     "Ctrl+P": "go.file", "Ctrl+Shift+P": "view.palette", "F1": "view.palette", "Ctrl+G": "go.line", "Ctrl+T": "go.symbol",
     "Alt+Left": "go.back", "Alt+Right": "go.forward", "F12": "go.definition", "Shift+F12": "code.references", "F2": "code.rename", "Shift+Alt+F": "code.format",
     "Ctrl+F": "find.show", "Ctrl+H": "find.replace", "F3": "find.next", "Shift+F3": "find.previous", "Alt+F5": "git.nextChange", "Shift+Alt+F5": "git.previousChange", "Ctrl+Shift+F": "find.inFiles",
-    "Ctrl+Backslash": "view.split", "Ctrl+F6": "view.otherSide", "Ctrl+B": "view.sideBar", "Ctrl+J": "view.panel", "Ctrl+Shift+E": "view.explorer", "Ctrl+Shift+G": "view.changes", "Ctrl+Shift+M": "view.problems", "Ctrl+Shift+U": "view.output", "Ctrl+GraveAccent": "view.terminal", "Ctrl+Shift+GraveAccent": "terminal.new",
+    "Ctrl+Backslash": "view.split", "Ctrl+K Z": "view.zen", "Alt+Z": "view.wordWrap", "Ctrl+F6": "view.otherSide", "Ctrl+B": "view.sideBar", "Ctrl+J": "view.panel", "Ctrl+Shift+E": "view.explorer", "Ctrl+Shift+G": "view.changes", "Ctrl+Shift+M": "view.problems", "Ctrl+Shift+U": "view.output", "Ctrl+GraveAccent": "view.terminal", "Ctrl+Shift+GraveAccent": "terminal.new",
     "Ctrl+Equal": "view.zoomIn", "Ctrl+KpAdd": "view.zoomIn", "Ctrl+Minus": "view.zoomOut", "Ctrl+KpSubtract": "view.zoomOut", "Ctrl+Comma": "app.settings",
     "F5": "build.run", "Shift+F5": "build.stop", "F6": "build.build", "Ctrl+Shift+B": "build.build"
   },
@@ -31,7 +31,7 @@
     "Ctrl+A": "text.selectAll", "Ctrl+Slash": "text.toggleComment", "Ctrl+KpDivide": "text.toggleComment", "Ctrl+D": "text.duplicateLines",
     "Ctrl+Shift+K": "text.deleteLines", "Alt+Up": "text.moveLinesUp", "Alt+Down": "text.moveLinesDown", "Ctrl+RightBracket": "text.matchingBracket",
     "Alt+J": "text.selectNextOccurrence", "Shift+Alt+J": "text.selectAllOccurrences", "Ctrl+Alt+Up": "text.caretAbove", "Ctrl+Alt+Down": "text.caretBelow",
-    "Ctrl+Alt+Left": "code.fold", "Ctrl+Alt+Right": "code.unfold", "Ctrl+Shift+Minus": "code.foldAll", "Ctrl+Shift+Equal": "code.unfoldAll",
+    "Ctrl+Alt+Left": "code.fold", "Ctrl+Alt+Right": "code.unfold", "Ctrl+Shift+Minus": "code.foldAll", "Ctrl+Shift+Equal": "code.unfoldAll", "Ctrl+K Ctrl+D": "code.foldDefinitions",
     "Escape": "text.escape",
     "Ctrl+Space": "code.complete", "Alt+Slash": "text.completeWord", "Ctrl+K Ctrl+R": "macro.record", "Ctrl+Shift+R": "macro.play", "Ctrl+Period": "code.fixes", "Ctrl+Shift+Space": "code.signature", "Ctrl+Shift+I": "code.inspect"
   },

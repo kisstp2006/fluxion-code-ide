@@ -56,7 +56,7 @@ public sealed partial class Workbench
         else if (path.Equals(_data.UserFile(Keymap.FileName), StringComparison.OrdinalIgnoreCase))
             ReadKeymap();
         else if (path.Equals(_data.UserFile(MacroList.FileName), StringComparison.OrdinalIgnoreCase)) TakeMacros(MacroList.Load(path));
-        else if (Path.GetFileName(path).Equals(EditorConfig.FileName, StringComparison.OrdinalIgnoreCase)) ReadIndentations();
+        else if (Path.GetFileName(path).Equals(EditorConfig.FileName, StringComparison.OrdinalIgnoreCase)) ReadStyles();
         else return;
         TellProblems();
     }

@@ -49,6 +49,7 @@ public sealed partial class Workbench
                 RequestExit();
                 break;
             case EventKind.Focus:
+                EndGliding();
                 RefreshGit();
                 break;
             case EventKind.FramebufferResize:
@@ -61,6 +62,7 @@ public sealed partial class Workbench
             case EventKind.Cursor:
                 SetPointer(happened.Cursor.X, happened.Cursor.Y, _leftButtonDown);
                 if (_leftButtonDown) _pressed?.DragTo((float)happened.Cursor.X, (float)happened.Cursor.Y);
+                _gliding?.GlideTo((float)happened.Cursor.X, (float)happened.Cursor.Y);
                 UpdateHover((float)happened.Cursor.X, (float)happened.Cursor.Y);
                 break;
             case EventKind.MouseButton:
@@ -114,16 +116,22 @@ public sealed partial class Workbench
         var surface = _editor.SurfaceUnderPointer;
         if (!isPressed)
         {
+            if (button.Button == MouseButton.Middle) _gliding?.ReleaseGlide();
             if (button.Button != MouseButton.Left) return;
             _pressed?.Release();
             _pressed = null;
             return;
         }
 
+        // The press that ends it does nothing else.
+        if (EndGliding()) return;
+        if (!_editor.Interface.IsPointerWithin(_text[ColorPopup])) ClosePicker(keeps: true);
         ClearLanguagePopup();
         if (_dialog is not null) return;
         switch (button.Button)
         {
+            case MouseButton.Left when surface is CodeView view && _menu is null && _contextMenu is null && PressColor(view, x, y):
+                break;
             case MouseButton.Left when surface is not null && _menu is null && _contextMenu is null:
                 _pressed = surface;
                 ActivatePressed(surface);
@@ -137,6 +145,9 @@ public sealed partial class Workbench
                 break;
             case MouseButton.Middle when TabAtPointer() is { } tab:
                 CloseTab(tab);
+                break;
+            case MouseButton.Middle when surface is CodeView view && _settings.IsOn("editor.middleScroll"):
+                StartGliding(view, x, y);
                 break;
             case MouseButton.Button4:
                 _commands.TryRun("go.back");
@@ -201,6 +212,7 @@ public sealed partial class Workbench
     private void HandleScroll(float x, float y, Mods mods)
     {
         if ((mods & Mods.Shift) != 0 && x == 0) (x, y) = (-y, 0);
+        if ((mods & Mods.Alt) != 0 && _settings.Number("editor.fastWheel") is var faster) (x, y) = (x * faster, y * faster);
         if (_editor.SurfaceUnderPointer is not { } surface)
         {
             var ui = _editor.Interface;
@@ -211,6 +223,7 @@ public sealed partial class Workbench
         }
 
         surface.Wheel(x, y);
+        ClosePicker(keeps: true);
         ClearLanguagePopup();
     }
 
@@ -222,6 +235,7 @@ public sealed partial class Workbench
         ui.SetControl((key.Mods & Mods.Control) != 0);
         if (key.Action == KeyAction.Release) return;
         _dropsCharacter = false;
+        if (key.Key == Key.Escape && EndGliding()) return;
         if (Chord.Of(key) is not { } chord) return;
         _mouseHover = false;
         if (_waitingKey is { } first)

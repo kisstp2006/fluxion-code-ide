@@ -253,12 +253,14 @@ public sealed partial class Workbench
         AcceptQuickItem();
     });
 
-    private static unsafe void BeginFloating(Ui ui, byte[] id, ref Floating floating, float width)
+    private static void BeginFloating(Ui ui, byte[] id, ref Floating floating, float width) => BeginFloating(ui, id, ref floating, Sizing.Fixed(width));
+
+    private static unsafe void BeginFloating(Ui ui, byte[] id, ref Floating floating, Sizing width)
     {
         fixed (Floating* place = &floating)
             ui.Open(ui.Dress(new Declaration
             {
-                Id = Str.Of(id), Width = Sizing.Fixed(width), Direction = Direction.TopToBottom, Padding = Padding.All(ui.Sizes.Normal), Gap = ui.Sizes.Normal,
+                Id = Str.Of(id), Width = width, Direction = Direction.TopToBottom, Padding = Padding.All(ui.Sizes.Normal), Gap = ui.Sizes.Normal,
                 Floating = place, Capture = true, PreserveFocus = true,
             }, Look.Popup, State.Normal));
     }

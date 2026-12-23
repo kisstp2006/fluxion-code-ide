@@ -35,6 +35,10 @@ public static class EditorConfig
         return properties;
     }
 
+    /// <summary>How long a line should be at most, where the properties of a file tell it.</summary>
+    public static int? LongestLine(IReadOnlyDictionary<string, string> properties) =>
+        int.TryParse(properties.GetValueOrDefault("max_line_length"), NumberStyles.None, CultureInfo.InvariantCulture, out var columns) && columns > 0 ? columns : null;
+
     private static string[]? LinesOf(string path)
     {
         try

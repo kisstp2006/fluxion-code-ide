@@ -131,7 +131,7 @@ public sealed partial class Workbench
     private void DrawFind(Ui ui)
     {
         if (!_findShown) return;
-        var side = _metrics.Gap + _editor.Code.Options.ScrollbarWidth;
+        var side = _metrics.Gap + _editor.Code.Options.ScrollbarWidth + (_editor.Code.MapBox?.Width ?? 0) / _scale;
         var floating = new Floating
         {
             Anchor = new Anchor { ElementX = AlignX.Right, ParentX = AlignX.Right }, Offset = new System.Numerics.Vector2(-side, _metrics.Gap), ZIndex = Layer.OverPanel,

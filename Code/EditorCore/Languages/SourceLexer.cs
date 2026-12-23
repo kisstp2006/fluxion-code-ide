@@ -22,7 +22,8 @@ public sealed class SourceLexer(LanguageDefinition language)
             var character = rest[0];
             if (Starts(rest, language.LineComment)) Add(LineLength(rest), Comment);
             else if (Starts(rest, language.BlockCommentStart)) Add(Until(rest, language.BlockCommentStart!.Length, language.BlockCommentEnd!), Comment);
-            else if (LongQuoteAt(rest) is { } quote) Add(Until(rest, quote.Length, quote), Text);
+            else if (MarkAt(rest, language.LongQuotes) is { } quote) Add(Until(rest, quote.Length, quote), Text);
+            else if (MarkAt(rest, language.PlainQuotes) is { } plain) Add(Until(rest, plain.Length, plain[^1..]), Text);
             else if (language.Quotes.Contains(character)) AddQuoted(rest, multiline: false);
             else if (language.MultilineQuotes.Contains(character)) AddQuoted(rest, multiline: true);
             else if (char.IsAsciiDigit(character)) Add(Count(rest, static c => char.IsAsciiLetterOrDigit(c) || c is '_' or '.'), Number);
@@ -56,10 +57,10 @@ public sealed class SourceLexer(LanguageDefinition language)
         return found;
     }
 
-    private string? LongQuoteAt(ReadOnlySpan<char> text)
+    private static string? MarkAt(ReadOnlySpan<char> text, string[] marks)
     {
-        foreach (var quote in language.LongQuotes)
-            if (Starts(text, quote)) return quote;
+        foreach (var mark in marks)
+            if (Starts(text, mark)) return mark;
         return null;
     }
 

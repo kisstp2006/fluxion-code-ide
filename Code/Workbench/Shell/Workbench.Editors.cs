@@ -20,7 +20,7 @@ public sealed partial class Workbench
             return;
         }
 
-        _panelShown = !toggles || !_panelShown || _panel != panel;
+        _panelShown = LeaveZen() || !toggles || !_panelShown || _panel != panel;
         _panel = panel;
     }
 

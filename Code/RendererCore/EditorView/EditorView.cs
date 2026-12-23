@@ -26,7 +26,7 @@ public sealed unsafe class EditorView : IDisposable
     private readonly Layer _layer;
     private readonly List<Command> _commands = [];
     private readonly List<TextSurface> _surfaces = [];
-    private readonly List<Texture> _pictures = [];
+    private readonly PictureStore _pictures;
     private float _scale = 1;
     private long _caretWokenAt = Stopwatch.GetTimestamp();
     private bool _frameOpen;
@@ -44,6 +44,8 @@ public sealed unsafe class EditorView : IDisposable
         _renderer.Batcher.SetFaces(fonts.Faces);
         // A letter the code's face lacks is drawn from the interface's.
         _renderer.Batcher.SetFallbacks([InterfaceFonts.TextSlot]);
+        _pictures = new PictureStore(graphics.Device, _renderer.Batcher);
+        foreach (var view in CodeViews) view.Pictures = _pictures;
         _layer = new Layer(this);
         _facesHandle = GCHandle.Alloc(fonts.Faces);
         _ui.SetMeasurer(&Measure, &LineHeight, (void*)GCHandle.ToIntPtr(_facesHandle));
@@ -79,6 +81,7 @@ public sealed unsafe class EditorView : IDisposable
     public void BuildFrame(uint width, uint height, float scale, float seconds, Action<Ui> draw)
     {
         _scale = scale;
+        foreach (var surface in _surfaces) surface.FrameTime = seconds;
         _ui.Tick(seconds);
         _ui.Begin(Surface.Of(width, height, scale));
         draw(_ui);
@@ -97,12 +100,7 @@ public sealed unsafe class EditorView : IDisposable
     /// <summary>Keeps a picture to be drawn in the interface.</summary>
     /// <param name="pixels">Red, green, blue and alpha, eight bits each, the top row first.</param>
     /// <returns>The number an <see cref="Fluxion.RendererCore.UI.Image"/> names it by.</returns>
-    public uint AddPicture(ReadOnlySpan<byte> pixels, int width, int height)
-    {
-        _pictures.Add(_graphics.Device.CreateTexture(new TextureDesc { Width = (uint)width, Height = (uint)height, Format = Format.Rgba8Unorm, Usage = Usage.Sampled }, pixels, "interface picture"));
-        _renderer.Batcher.SetTextures([.. _pictures.Select(static picture => picture.Bits)]);
-        return (uint)_pictures.Count - 1;
-    }
+    public uint AddPicture(ReadOnlySpan<byte> pixels, int width, int height) => _pictures.Add(pixels, width, height);
 
     /// <summary>Leaves room for a surface, which is drawn into it once the frame is laid out.</summary>
     public void Draw(TextSurface surface)
@@ -116,7 +114,7 @@ public sealed unsafe class EditorView : IDisposable
             Height = Sizing.Grow(),
             Custom = surface.Number,
             Focus = &focus,
-            Cursor = (byte)(surface.IsOverText(pointer.X, pointer.Y) ? Cursor.Ibeam : Cursor.Arrow),
+            Cursor = (byte)(surface.IsOverButton(pointer.X, pointer.Y) ? Cursor.PointingHand : surface.IsOverText(pointer.X, pointer.Y) ? Cursor.Ibeam : Cursor.Arrow),
         });
     }
 
@@ -196,7 +194,7 @@ public sealed unsafe class EditorView : IDisposable
     {
         _graphics.RemoveLayer(_layer);
         _layer.Dispose();
-        foreach (var picture in _pictures) _graphics.Device.Destroy(picture);
+        _pictures.Dispose();
         _ui.Dispose();
         _facesHandle.Free();
     }

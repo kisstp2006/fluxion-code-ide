@@ -4,7 +4,9 @@ using Fluxion.Code.EditorCore.Commands;
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.EditorCore.Languages;
 using Fluxion.Code.EditorCore.Search;
+using Fluxion.Code.EditorCore.Tests;
 using Fluxion.Code.EditorCore.Text;
+using static Fluxion.Code.EditorCore.Tests.Expect;
 
 var checks = new List<(string Name, Action Run)>
 {
@@ -53,6 +55,7 @@ var checks = new List<(string Name, Action Run)>
     ("a file's indentation comes from .editorconfig or its text", FileIndentations),
     ("several edits made together are one step, with the carets there were", Together),
 };
+checks.AddRange(ViewTests.All);
 
 static LanguageDefinition CSharp() => new() { Name = "C#", LineComment = "//", BlockCommentStart = "/*", BlockCommentEnd = "*/", Quotes = "\"'", StatementEnd = ";" };
 
@@ -982,12 +985,12 @@ static void Folding()
 static void RowsOfLines()
 {
     var rows = new RowMap();
-    rows.Build(10, [(5, 6), (1, 3), (2, 3)], []);
+    rows.Build(10, [(5, 6), (1, 3), (2, 3)], [], null);
     Equal(7, rows.RowCount);
     Equal("0 1 4 5 7 8 9", string.Join(" ", Enumerable.Range(0, 7).Select(row => rows.LineAt(row))));
     Equal((1, 1, 2, 3), (rows.RowOf(2), rows.RowOf(3), rows.RowOf(4), rows.RowOf(6)));
     True(!rows.IsShown(3) && rows.IsShown(4));
-    rows.Build(3, [], [(0, 2), (2, 1), (3, 1)]);
+    rows.Build(3, [], [(0, 2), (2, 1), (3, 1)], null);
     Equal("- - 0 1 - 2 -", string.Join(" ", Enumerable.Range(0, 7).Select(row => rows.LineAt(row)?.ToString() ?? "-")));
     Equal((2, 3, 5), (rows.RowOf(0), rows.RowOf(1), rows.RowOf(2)));
     Equal((0, 1, 2, 2), (rows.NearestLineAt(1), rows.NearestLineAt(4), rows.NearestLineAt(6), rows.NearestLineAt(99)));
@@ -1067,13 +1070,3 @@ static void Words()
     Equal(9, buffer.Caret);
 }
 
-static void True(bool value)
-{
-    if (!value) throw new InvalidOperationException("Expected condition to be true.");
-}
-
-static void Equal<T>(T expected, T actual)
-{
-    if (!EqualityComparer<T>.Default.Equals(expected, actual))
-        throw new InvalidOperationException($"Expected <{expected}> but received <{actual}>.");
-}

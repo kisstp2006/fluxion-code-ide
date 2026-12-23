@@ -36,6 +36,9 @@ public abstract unsafe class TextSurface
 
     internal uint Number { get; set; }
 
+    /// <summary>How long ago the last frame was, in seconds.</summary>
+    internal float FrameTime { get; set; }
+
     protected FontFace Face { get; }
     protected Box Area { get; private set; }
     protected float PixelScale { get; private set; } = 1;
@@ -46,6 +49,9 @@ public abstract unsafe class TextSurface
 
     /// <summary>Whether the pointer is on the text, where its shape is a beam.</summary>
     public abstract bool IsOverText(float x, float y);
+
+    /// <summary>Whether the pointer is on something in the text that does a thing when it is pressed.</summary>
+    public virtual bool IsOverButton(float x, float y) => false;
 
     public abstract void Press(float x, float y, bool extendSelection);
     public abstract void DragTo(float x, float y);
@@ -125,6 +131,14 @@ public abstract unsafe class TextSurface
         if (width <= 0 || height <= 0) return;
         var command = At(CommandKind.Rectangle, new Box { X = x, Y = y, Width = width, Height = height });
         command.As.Rectangle = new RectangleCommand { Color = color, CornerRadius = Corners.All(radius) };
+        _output.Add(command);
+    }
+
+    /// <summary>A part of a picture, in fractions of it.</summary>
+    protected void Picture(uint number, Box box, Box source)
+    {
+        var command = At(CommandKind.Image, box);
+        command.As.Image = new ImageCommand { Texture = number, Source = source, Tint = Ui.Hex(0xFFFFFF) };
         _output.Add(command);
     }
 

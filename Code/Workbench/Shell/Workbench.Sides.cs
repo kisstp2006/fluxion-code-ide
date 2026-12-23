@@ -173,7 +173,7 @@ public sealed partial class Workbench
 
     private void DrawSide(Ui ui, string area, DocumentTab tab, CodeView view)
     {
-        if (_settings.IsOn("appearance.breadcrumbs")) DrawBreadcrumbs(ui, tab, isActive: view == _editor.Code);
+        if (_settings.IsOn("appearance.breadcrumbs") && !IsZen) DrawBreadcrumbs(ui, tab, isActive: view == _editor.Code);
         DrawCode(ui, area, view);
     }
 

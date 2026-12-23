@@ -193,18 +193,24 @@ public sealed partial class Workbench : IDisposable
         {
             Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom, BackgroundColor = ui.Ink(Inks.Window),
         });
-        DrawToolbar(ui);
-        ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Padding = new Padding { Right = _metrics.Gap } });
-        DrawActivityBar(ui);
-        if (_sideBarShown) DrawSideBar(ui);
-        DrawEditorsAndPanel(ui);
-        ui.Close();
-        DrawStatusBar(ui);
+        if (IsZen) DrawZen(ui);
+        else
+        {
+            DrawToolbar(ui);
+            ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Padding = new Padding { Right = _metrics.Gap } });
+            DrawActivityBar(ui);
+            if (_sideBarShown) DrawSideBar(ui);
+            DrawEditorsAndPanel(ui);
+            ui.Close();
+            DrawStatusBar(ui);
+        }
+
         ui.Close();
 
         DrawMenus(ui);
         DrawQuickPick(ui);
         DrawLanguagePopup(ui);
+        DrawColorPopup(ui);
         DrawDialog(ui);
         ui.Toasts();
     }
@@ -302,17 +308,7 @@ public sealed partial class Workbench : IDisposable
 
         ShowTheme(_theme);
         _editor.Interface.SetPace(_settings.IsOn("appearance.motion") ? 1 : 0);
-        var options = _editor.Code.Options with
-        {
-            OpenIcon = _data.LetterOf("chevronDown"),
-            FoldedIcon = _data.LetterOf("chevronRight"),
-            FontSize = (ushort)_settings.Number("editor.fontSize"),
-            ShowLineNumbers = _settings.IsOn("editor.lineNumbers"),
-            ShowIndentGuides = _settings.IsOn("editor.indentGuides"),
-            ShowCurrentLine = _settings.IsOn("editor.currentLine"),
-            WheelLines = _settings.Number("editor.wheelLines"),
-        };
-        foreach (var view in _editor.CodeViews) view.Options = options;
+        ApplyViewOptions();
         _editor.Terminal.Options = _editor.Terminal.Options with { FontSize = (ushort)_settings.Number("terminal.fontSize"), WheelLines = _settings.Number("editor.wheelLines") };
         ApplyEditingRules();
         ApplyWorkspaceSettings();
@@ -327,21 +323,6 @@ public sealed partial class Workbench : IDisposable
         foreach (var view in _editor.CodeViews) view.SetColors(theme.CodeColors);
         _editor.Terminal.SetColors(theme.CodeColors);
         _redrawRequested = true;
-    }
-
-    private void ApplyEditingRules()
-    {
-        var usual = new FileIndentation(_settings.IsOn("editor.useTabs"), _settings.Number("editor.tabSize"));
-        var known = ActiveTab is not { } tab ? usual : tab.Indentation.Or(_settings.IsOn("editor.fileIndentation") ? tab.Document.Indentation : default).Or(usual);
-        _editor.Code.Rules = _editor.Compared.Rules = new EditingRules
-        {
-            UsesTabs = known.UsesTabs!.Value,
-            IndentationWidth = known.Width ?? usual.Width!.Value,
-            KeepIndentation = _settings.IsOn("editing.keepIndentation"),
-            ClosePairs = _settings.IsOn("editing.closePairs"),
-            StopsInNames = _settings.IsOn("editing.stopInNames"),
-            Language = ActiveTab?.Language,
-        };
     }
 
     private void TellProblems()

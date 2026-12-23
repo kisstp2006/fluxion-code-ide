@@ -24,6 +24,7 @@ public sealed partial class Workbench
         AddMacroCommands();
         AddFindCommands();
         AddViewCommands();
+        AddLookCommands();
         AddGoCommands();
         AddBuildCommands();
         AddTerminalCommands();
@@ -121,10 +122,13 @@ public sealed partial class Workbench
         _commands.Add("code.indentation", PickIndentation, () => CanEdit);
         _commands.Add("text.escape", () =>
         {
-            if (HasLanguagePopup) ClearLanguagePopup();
-            else if (_editor.Document.Buffer.HasSeveralCarets) _editor.Document.Buffer.KeepMainCaret();
+            var buffer = _editor.Document.Buffer;
+            if (_picked is not null) ClosePicker(keeps: false);
+            else if (HasLanguagePopup) ClearLanguagePopup();
+            else if (buffer.HasSeveralCarets) buffer.KeepMainCaret();
             else if (_findShown) CloseFind();
-            else _editor.Code.Select(_editor.Document.Buffer.Caret, _editor.Document.Buffer.Caret);
+            else if (IsZen && buffer.Anchor == buffer.Caret) SetZen(false);
+            else _editor.Code.Select(buffer.Caret, buffer.Caret);
         });
     }
 
@@ -164,8 +168,8 @@ public sealed partial class Workbench
             _commands.Add(view, () => ShowSideView(view), isOn: () => _sideBarShown && _sideView == view);
         foreach (var panel in _layout.Panels)
             _commands.Add($"view.{panel}", () => ShowPanel(panel), isOn: () => _panelShown && _panel == panel);
-        _commands.Add("view.sideBar", () => _sideBarShown = !_sideBarShown, isOn: () => _sideBarShown);
-        _commands.Add("view.panel", () => _panelShown = !_panelShown, isOn: () => _panelShown);
+        _commands.Add("view.sideBar", () => _sideBarShown = LeaveZen() || !_sideBarShown, isOn: () => _sideBarShown);
+        _commands.Add("view.panel", () => _panelShown = LeaveZen() || !_panelShown, isOn: () => _panelShown);
         _commands.Add("view.theme", PickTheme);
         _commands.Add("view.language", PickLocale);
         _commands.Add("view.zoomIn", () => _settings.Set(FontSizeSetting, _settings.Number(FontSizeSetting) + 1));
@@ -267,11 +271,19 @@ public sealed partial class Workbench
         _commands.Add("field.copy", () => Take(EditKind.Copy));
         _commands.Add("field.cut", () => Take(EditKind.Cut));
         _commands.Add("field.paste", PasteIntoField);
-        _commands.Add("field.submit", () => _editor.Interface.SubmitFocused());
+        _commands.Add("field.submit", () =>
+        {
+            _editor.Interface.SubmitFocused();
+            if (_picked is not null) _picked.IsSubmitted = true;
+        });
         _commands.Add("field.newLine", () => _editor.Interface.TypeText("\n"u8));
         _commands.Add("field.next", () => _editor.Interface.Navigate(Way.Next));
         _commands.Add("field.previous", () => _editor.Interface.Navigate(Way.Previous));
-        _commands.Add("field.cancel", FocusEditor);
+        _commands.Add("field.cancel", () =>
+        {
+            ClosePicker(keeps: false);
+            FocusEditor();
+        });
 
         void Act(EditAction action) => _editor.Interface.TextAction(action);
 

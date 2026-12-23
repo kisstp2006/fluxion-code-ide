@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Code.EditorCore.Languages;
+
 namespace Fluxion.Code.EditorCore.Text;
 
 /// <summary>
@@ -41,6 +43,30 @@ public readonly struct FoldRegions(EditorBuffer buffer, int indentationWidth)
     {
         for (var line = 0; line < buffer.LineCount; line++)
             if (EndOf(line) is { } last) yield return (line, last);
+    }
+
+    /// <summary>
+    /// What declarations have in them, so that only they are left. What names a container is looked into, and so is what is
+    /// outermost in a language without such names.
+    /// </summary>
+    public IEnumerable<(int First, int Last)> Bodies(LanguageDefinition? language)
+    {
+        for (var line = 0; line < buffer.LineCount; line++)
+        {
+            if (EndOf(line) is not { } last || (language is { Containers.Length: > 0 } ? IsContainer(line, language.Containers) : DepthOf(line) == 0)) continue;
+            yield return (line, last);
+            line = last;
+        }
+    }
+
+    /// <summary>Whether a line names a container before its first bracket, and not what a method returns.</summary>
+    private bool IsContainer(int line, string[] containers)
+    {
+        var text = buffer.TextIn(buffer.LineStart(line), buffer.LineEnd(line) - buffer.LineStart(line));
+        var end = text.AsSpan().IndexOfAny("(<=:{\"");
+        var words = text[..(end < 0 ? text.Length : end)].Split((char[])[' ', '\t', '*'], StringSplitOptions.RemoveEmptyEntries);
+        var named = Array.FindLastIndex(words, containers.Contains);
+        return named >= 0 && (end < 0 || text[end] != '(' || words.Length - named <= 2);
     }
 
     private (int Line, bool IsBraced)? BodyOf(int line)

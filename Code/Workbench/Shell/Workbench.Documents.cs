@@ -111,14 +111,14 @@ public sealed partial class Workbench
     }
 
     /// <summary>Reads the indentation of the open files again, after what tells it changed.</summary>
-    private void ReadIndentations()
+    private void ReadStyles()
     {
         foreach (var tab in _tabs.Where(static tab => tab.Document is { IsReadOnly: false, IsUntitled: false }))
         {
             var (path, text) = (tab.Document.Path, tab.Document.Text);
-            InBackground(() => EditorDocument.ReadIndentation(path, text), indentation =>
+            InBackground(() => FileStyle.Read(path, text), style =>
             {
-                tab.Document.Indentation = indentation;
+                tab.Document.Style = style;
                 ApplyEditingRules();
                 _redrawRequested = true;
             });
@@ -297,7 +297,7 @@ public sealed partial class Workbench
                 Log("note.saved", path);
                 Renamed(tab);
                 UserFileSaved(path);
-                ReadIndentations();
+                ReadStyles();
                 then?.Invoke();
             }), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         });
@@ -455,7 +455,7 @@ public sealed partial class Workbench
         TellService(changes);
         RefreshGit();
         if (changes.Everything) RefreshWorkspace();
-        if (changes.Everything || changes.Files.Any(static path => Path.GetFileName(path.AsSpan()).Equals(EditorConfig.FileName, StringComparison.OrdinalIgnoreCase))) ReadIndentations();
+        if (changes.Everything || changes.Files.Any(static path => Path.GetFileName(path.AsSpan()).Equals(EditorConfig.FileName, StringComparison.OrdinalIgnoreCase))) ReadStyles();
         if (changes.Folders.Count > 0) _filesAreFresh = false;
         foreach (var folder in changes.Folders)
             if (tree.Find(folder) is { IsLoaded: true, IsLoading: false } node) LoadFolder(node);

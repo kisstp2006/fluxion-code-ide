@@ -11,19 +11,6 @@ public sealed partial class CodeView
 
     private FoldRegions Regions => new(_document.Buffer, Math.Max(1, Rules.IndentationWidth));
 
-    /// <summary>Which line is in which row, as of now.</summary>
-    private RowMap Rows
-    {
-        get
-        {
-            var lines = _document.Buffer.LineCount;
-            if (_view.MappedLines == lines) return _view.Rows;
-            _view.MappedLines = lines;
-            _view.Rows.Build(lines, _view.Compared is null ? _view.Folds : [], EmptyRows());
-            return _view.Rows;
-        }
-    }
-
     /// <summary>Shows what is not in the other text of a comparison, with the rows of both side by side. Null ends it.</summary>
     /// <param name="isOld">Whether this is the text the changes are from.</param>
     public void SetComparison(EditorDocument document, IReadOnlyList<LineChange>? changes, bool isOld)
@@ -31,16 +18,17 @@ public sealed partial class CodeView
         var view = ViewOf(document);
         if (view != _view)
         {
-            (view.Compared, view.IsOld, view.MappedLines) = (changes, isOld, 0);
+            (view.Compared, view.IsOld) = (changes, isOld);
+            view.RowsChanged();
             return;
         }
 
         // The lines stay where they are, whatever rows come or go above them.
         var row = (int)_view.Top;
-        var line = Rows.NearestLineAt(row);
-        var within = _view.Top - row;
-        (view.Compared, view.IsOld, view.MappedLines) = (changes, isOld, 0);
-        _view.Top = Rows.RowOf(line) + within;
+        var (top, within) = (NearestPiece(row).Start, _view.Top - row);
+        (view.Compared, view.IsOld) = (changes, isOld);
+        view.RowsChanged();
+        _view.Top = PieceWith(top).Row + within;
         ClampScroll();
         // The text that is typed in leads, and the other goes where it is.
         _lastTop = isOld ? _view.Top : float.NaN;
@@ -65,6 +53,13 @@ public sealed partial class CodeView
     }
 
     public void FoldAll() => Fold(Regions.All());
+
+    /// <summary>Leaves only what is declared, without what is in it.</summary>
+    public void FoldBodies()
+    {
+        _view.Folds.Clear();
+        Fold(Regions.Bodies(Rules.Language));
+    }
 
     /// <summary>Opens what is folded at the caret's line.</summary>
     public void Unfold() => Unfold(CaretLine);
@@ -113,7 +108,7 @@ public sealed partial class CodeView
 
     private void RowsChanged()
     {
-        _view.MappedLines = 0;
+        _view.RowsChanged();
         ClampScroll();
     }
 
@@ -129,12 +124,12 @@ public sealed partial class CodeView
     /// <summary>Folds or opens what is pressed: the arrow beside a line, or the mark after one that is folded.</summary>
     private bool PressFold(float x, float y)
     {
-        if (_view.Compared is not null || Rows.LineAt(RowAt(y)) is not { } line) return false;
-        var isOnArrow = x >= TextLeft - FoldColumns * CharacterWidth && x < TextLeft;
+        if (_view.Compared is not null || PieceAt(RowAt(y)) is not { Line: var line } piece) return false;
+        var isOnArrow = piece.IsFirst && x >= TextLeft - FoldColumns * CharacterWidth && x < TextLeft;
         if (IsFolded(line))
         {
-            var end = TextLeft + XInLine(line, _document.Buffer.LineEnd(line)) - _view.Left;
-            if (!isOnArrow && (x < end || x >= end + (FoldMarkColumns + 1) * CharacterWidth)) return false;
+            var end = TextLeft + XIn(piece, piece.End) - _view.Left;
+            if (!isOnArrow && (!piece.IsLast || x < end || x >= end + (FoldMarkColumns + 1) * CharacterWidth)) return false;
             Unfold(line);
             return true;
         }
@@ -151,10 +146,10 @@ public sealed partial class CodeView
         Icon(isFolded ? Options.FoldedIcon : Options.OpenIcon, TextLeft - FoldColumns * CharacterWidth, y, FoldColumns * CharacterWidth, _colors.CurrentLineNumber);
     }
 
-    private void DrawFoldMark(int line, float y)
+    private void DrawFoldMark(in Piece piece, float y)
     {
-        if (!IsFolded(line)) return;
-        var x = TextLeft + XInLine(line, _document.Buffer.LineEnd(line)) - _view.Left + CharacterWidth / 2;
+        if (!piece.IsLast || !IsFolded(piece.Line)) return;
+        var x = TextLeft + XIn(piece, piece.End) - _view.Left + CharacterWidth / 2;
         var inset = Scaled(3);
         Rectangle(x, y + inset, FoldMarkColumns * CharacterWidth, LineHeight - inset * 2, _colors.Bracket, inset);
         for (var dot = 0; dot < 3; dot++)
@@ -180,6 +175,6 @@ public sealed partial class CodeView
         }
 
         view.Folds.RemoveRange(kept, view.Folds.Count - kept);
-        view.MappedLines = 0;
+        view.RowsChanged();
     }
 }
