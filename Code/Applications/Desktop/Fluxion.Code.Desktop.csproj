@@ -4,6 +4,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>Fluxion.Code.Desktop</RootNamespace>
     <AssemblyName>FluxionCode</AssemblyName>
+    <ApplicationIcon>FluxionCode.ico</ApplicationIcon>
   </PropertyGroup>
   <!-- A published program is compiled ahead, so that its first window does not wait for that: with the framework, as
        otherwise its generic types over the program's own are still compiled as they are met, and that is most of them. -->

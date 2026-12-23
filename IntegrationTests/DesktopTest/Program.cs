@@ -219,6 +219,10 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.WaitFor(() => !desktop.HasBox(closeId), "The tab did not close after its save.");
         desktop.Check(File.ReadAllText(desktop.FirstPath) == "é", "The text was not saved.");
         desktop.Check(desktop.HasBox("welcome:file.open"), "The welcome page did not show without files.");
+        desktop.WaitFor(() => desktop.HasBox("welcome-picture"), "The welcome page has no picture.");
+        // The lower left of the tile has nothing on it but its own colour.
+        var (red, _, blue) = desktop.ColorIn("welcome-picture", 0.14f, 0.8f);
+        desktop.Check(blue > red + 60, $"The picture is not to be seen: its red is {red} and its blue {blue}.");
     }),
     ("a theme is shown while it is chosen, and dropped with Escape", desktop =>
     {
@@ -1942,6 +1946,16 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
             var y = (int)(box.Y + box.Height / 2);
             return pixels[checked((int)(y * graphics.Width + x) * RgbaBytesPerPixel)];
         }
+    }
+
+    /// <summary>What is on the screen in a part of the window, so far across and down in it.</summary>
+    public (byte Red, byte Green, byte Blue) ColorIn(string id, float across, float down)
+    {
+        Draw();
+        Check(editor.Interface.BoxOf(Encoding.UTF8.GetBytes(id), out var box), $"Missing UI element '{id}'.");
+        var at = checked((int)((int)(box.Y + box.Height * down) * graphics.Width + (int)(box.X + box.Width * across)) * RgbaBytesPerPixel);
+        var pixels = graphics.ReadPixels();
+        return (pixels[at], pixels[at + 1], pixels[at + 2]);
     }
 
     public void RightClick(string id)

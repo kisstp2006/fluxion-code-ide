@@ -52,6 +52,7 @@ public sealed record LayoutMetrics
     /// <summary>How far something is pulled before it comes along.</summary>
     public float DragDistance { get; init; }
     public float WelcomeWidth { get; init; }
+    public float WelcomePicture { get; init; }
     public float FoldWidth { get; init; }
     public float AccentLine { get; init; }
     public uint WindowWidth { get; init; }
@@ -82,6 +83,8 @@ public sealed record WorkbenchLayout
     public required Dictionary<string, string[]> ContextMenus { get; init; }
     public required Dictionary<string, string> QuickPrefixes { get; init; }
     public required string[] Welcome { get; init; }
+    /// <summary>The file of the picture beside the program's name.</summary>
+    public required string WelcomePicture { get; init; }
     public required ToolbarLayout Toolbar { get; init; }
     public required ActivityBarLayout ActivityBar { get; init; }
     public required string[] Panels { get; init; }
@@ -187,6 +190,7 @@ public sealed class WorkbenchData
         return File.ReadAllText(own is not null && File.Exists(own) ? own : Path.Combine(_directory, "Projects", "Templates", name)).ReplaceLineEndings("\n");
     }
 
+    public string Picture(string name) => Path.Combine(_directory, "Pictures", name);
     public string? UserFile(string name) => UserDirectory is null ? null : Path.Combine(UserDirectory, name);
 
     private readonly Dictionary<string, LanguageDefinition?> _languageByName = new(StringComparer.OrdinalIgnoreCase);

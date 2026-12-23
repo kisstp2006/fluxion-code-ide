@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Code.Workbench.Workspace;
 using Fluxion.RendererCore.UI;
+using Picture = Fluxion.RendererCore.UI.Image;
 
 namespace Fluxion.Code.Workbench.Shell;
 
@@ -164,12 +165,38 @@ public sealed partial class Workbench
     private void LaterReload(DocumentTab tab) => Later(() => Reload(tab));
     private void LaterKeep(DocumentTab tab) => Later(() => KeepMine(tab));
 
+    /// <summary>The number of the picture beside the program's name, or null until it is read.</summary>
+    private uint? _welcomePicture;
+    private bool _readsWelcomePicture;
+
+    private unsafe void DrawWelcomePicture(Ui ui)
+    {
+        var side = Sizing.Fixed(_metrics.WelcomePicture);
+        if (_welcomePicture is { } picture)
+        {
+            var image = new Picture { Texture = picture };
+            ui.Empty(new Declaration { Id = _text.Of("welcome-picture"), Width = side, Height = side, Image = &image });
+            return;
+        }
+
+        // Its place is kept, so that nothing moves when it comes.
+        ui.Empty(new Declaration { Width = side, Height = side });
+        if (_readsWelcomePicture) return;
+        _readsWelcomePicture = true;
+        InBackground(() => Fluxion.Image.Image.DecodeFile(_data.Picture(_layout.WelcomePicture)), read => _welcomePicture = _editor.AddPicture(read.Pixels, read.Width, read.Height));
+    }
+
     private void DrawWelcome(Ui ui)
     {
         ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), AlignX = AlignX.CenterX, AlignY = AlignY.CenterY });
         ui.Open(new Declaration { Width = Sizing.Fixed(_metrics.WelcomeWidth), Direction = Direction.TopToBottom, Gap = ui.Sizes.Hair });
+        ui.Open(new Declaration { Width = Sizing.Grow(), Padding = Padding.Xy(ui.Sizes.Normal, 0), Gap = ui.Sizes.Tight, AlignY = AlignY.CenterY });
+        DrawWelcomePicture(ui);
+        ui.Open(new Declaration { Width = Sizing.Grow(), Direction = Direction.TopToBottom, Gap = ui.Sizes.Hair });
         SayInset(ui, "welcome.title", Inks.Text, (ushort)(ui.Sizes.TitleSize * 3 / 2));
         SayInset(ui, "welcome.hint", Inks.DimText);
+        ui.Close();
+        ui.Close();
         ui.Empty(new Declaration { Height = Sizing.Fixed(ui.Sizes.Wide) });
         foreach (var item in _layout.Welcome)
         {

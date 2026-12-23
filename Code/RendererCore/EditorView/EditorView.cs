@@ -6,10 +6,12 @@ using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Core.Graphics;
 using Fluxion.Plugins.UI;
 using Fluxion.RendererCore.UI;
+using Fluxion.Rhi;
 using FontFace = Fluxion.RendererCore.Fonts.Font;
 using Command = Fluxion.RendererCore.UI.Command;
 using CommandKind = Fluxion.RendererCore.UI.CommandKind;
 using Focus = Fluxion.RendererCore.UI.Focus;
+using Surface = Fluxion.RendererCore.UI.Surface;
 using UiSize = Fluxion.RendererCore.UI.Size;
 
 namespace Fluxion.Code.RendererCore.EditorView;
@@ -24,6 +26,7 @@ public sealed unsafe class EditorView : IDisposable
     private readonly Layer _layer;
     private readonly List<Command> _commands = [];
     private readonly List<TextSurface> _surfaces = [];
+    private readonly List<Texture> _pictures = [];
     private float _scale = 1;
     private long _caretWokenAt = Stopwatch.GetTimestamp();
     private bool _frameOpen;
@@ -89,6 +92,16 @@ public sealed unsafe class EditorView : IDisposable
         _surfaces.Add(surface);
         surface.Number = (uint)_surfaces.Count;
         return surface;
+    }
+
+    /// <summary>Keeps a picture to be drawn in the interface.</summary>
+    /// <param name="pixels">Red, green, blue and alpha, eight bits each, the top row first.</param>
+    /// <returns>The number an <see cref="Fluxion.RendererCore.UI.Image"/> names it by.</returns>
+    public uint AddPicture(ReadOnlySpan<byte> pixels, int width, int height)
+    {
+        _pictures.Add(_graphics.Device.CreateTexture(new TextureDesc { Width = (uint)width, Height = (uint)height, Format = Format.Rgba8Unorm, Usage = Usage.Sampled }, pixels, "interface picture"));
+        _renderer.Batcher.SetTextures([.. _pictures.Select(static picture => picture.Bits)]);
+        return (uint)_pictures.Count - 1;
     }
 
     /// <summary>Leaves room for a surface, which is drawn into it once the frame is laid out.</summary>
@@ -183,6 +196,7 @@ public sealed unsafe class EditorView : IDisposable
     {
         _graphics.RemoveLayer(_layer);
         _layer.Dispose();
+        foreach (var picture in _pictures) _graphics.Device.Destroy(picture);
         _ui.Dispose();
         _facesHandle.Free();
     }

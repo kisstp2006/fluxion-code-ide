@@ -7,7 +7,7 @@
     "panelHeight": 220, "panelMinimumHeight": 90, "editorMinimumHeight": 120,
     "searchWidth": 380, "quickWidth": 620, "quickRows": 14, "quickRowHeight": 28, "popupWidth": 460, "popupRows": 10, "callWidth": 640,
     "menuWidth": 310, "findWidth": 400, "dialogWidth": 420, "settingsWidth": 820,
-    "settingsNavigationWidth": 190, "settingsControlWidth": 220, "templateListWidth": 260, "packageListWidth": 420, "packageRowHeight": 46, "dragDistance": 6, "welcomeWidth": 380, "foldWidth": 14, "accentLine": 2,
+    "settingsNavigationWidth": 190, "settingsControlWidth": 220, "templateListWidth": 260, "packageListWidth": 420, "packageRowHeight": 46, "dragDistance": 6, "welcomeWidth": 380, "welcomePicture": 56, "foldWidth": 14, "accentLine": 2,
     "windowWidth": 1440, "windowHeight": 900, "windowMinimumWidth": 640, "windowMinimumHeight": 400, "windowScreenShare": 0.87,
     "wideToolbar": 1080, "narrowToolbar": 760, "menuBarToolbar": 1240
   },
@@ -25,6 +25,7 @@
   ],
   // What a picker shows for the first letter typed in it; without one of these it finds files.
   "quickPrefixes": { ">": "commands", ":": "lines", "@": "symbols" },
+  "welcomePicture": "Logo.png",
   "welcome": ["file.newProject", "file.openSolution", "file.openFolder", "file.open", "file.untitled", "go.file", "view.palette", "app.settings"],
   "contextMenus": {
     "editor": ["go.definition", "code.references", "code.inspect", "-", "code.fixes", "code.rename", "code.format", "-", "text.cut", "text.copy", "text.paste", "-", "git.revertChange", "compare.commit", "text.toggleComment", "find.show", "find.inFiles", "-", "view.palette"],
