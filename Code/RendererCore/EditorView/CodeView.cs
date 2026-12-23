@@ -293,7 +293,7 @@ public sealed partial class CodeView : TextSurface
     public override void Wheel(float x, float y)
     {
         _view.Top -= y * Options.WheelLines;
-        _view.Left -= x * Options.WheelLines * CharacterWidth;
+        _view.Left += x * Options.WheelLines * CharacterWidth;
         ClampScroll();
     }
 

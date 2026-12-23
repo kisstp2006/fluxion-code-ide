@@ -103,7 +103,7 @@ public sealed partial class Workbench
     private void DrawPackageRows(Ui ui, PackageView view)
     {
         ui.Open(new Declaration { Width = Sizing.Fixed(_metrics.PackageListWidth), Height = Sizing.Grow(), Direction = Direction.TopToBottom });
-        if (view.Rows.Length == 0) SayWrapped(ui, Word(view.IsAsking ? "packages.asking" : $"packages.{view.Tab}.none"));
+        if (view.Rows.Length == 0) SayWrapped(ui, Word(view.IsAsking ? "packages.asking" : view.Tab == InstalledTab && view.All.Length == 0 ? "packages.installed.empty" : $"packages.{view.Tab}.none"));
         ui.VirtualList(_text[PackageList], (uint)view.Rows.Length, _metrics.PackageRowHeight, out var first, out var end);
         for (var index = (int)first; index < end; index++)
         {
@@ -123,7 +123,7 @@ public sealed partial class Workbench
             }
 
             ui.Close();
-            SayFitting(ui, row.About.Length > 0 ? row.About : row.Facts, ui.Ink(Inks.DimText));
+            SayFitting(ui, row.About.Length > 0 ? row.About : row.IsFromSdk ? Word("packages.fromSdk") : row.Facts, ui.Ink(Inks.DimText));
             ui.Close();
             if (EndControl(ui, id)) LaterLookAt(row.Name);
         }
@@ -153,7 +153,8 @@ public sealed partial class Workbench
             if (details.Withdrawn is { } reason) DrawWarning(ui, reason.Length > 0 ? reason : Word("packages.withdrawn"));
         }
 
-        DrawVersionChoice(ui, view);
+        if (view.SdkUsers.Length > 0) SayWrapped(ui, PlanText("packages.sdkUsers", view.SdkUsers));
+        if (view.Users.Length > 0) DrawVersionChoice(ui, view);
         foreach (var user in view.Users) DrawUser(ui, view, user);
         if (view.Plan is { } plan) DrawPlan(ui, view, plan);
         if (view.Ways.Length > 0) SayHeading(ui, "packages.ways");

@@ -114,9 +114,9 @@ internal static class ProjectEvaluator
             .ToDictionary(parts => parts[0], parts => parts[1], StringComparer.OrdinalIgnoreCase);
         return [.. values["package"].Select(line => line.Split(Between))
             // The name, the version that goes over the central one, the version, and whether the SDK put it there.
-            .Where(parts => !parts[3].Equals(bool.TrueString, StringComparison.OrdinalIgnoreCase))
-            .Select(parts => new PackageInfo(parts[0], parts[1].Length > 0 ? parts[1] : parts[2].Length > 0 ? parts[2] : central.GetValueOrDefault(parts[0])))
-            .DistinctBy(package => package.Name, StringComparer.OrdinalIgnoreCase).OrderBy(package => package.Name, StringComparer.OrdinalIgnoreCase)];
+            .Select(parts => new PackageInfo(parts[0], parts[1].Length > 0 ? parts[1] : parts[2].Length > 0 ? parts[2] : central.GetValueOrDefault(parts[0])) { IsFromSdk = parts[3].Equals(bool.TrueString, StringComparison.OrdinalIgnoreCase) })
+            // What a file says goes over what the SDK says.
+            .OrderBy(package => package.Name, StringComparer.OrdinalIgnoreCase).ThenBy(package => package.IsFromSdk).DistinctBy(package => package.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
     private static ProjectFile[] FilesOf(ILookup<string, string> values)

@@ -67,7 +67,7 @@ public sealed partial class Workbench
                 HandleMouseButton(happened.Button);
                 break;
             case EventKind.Scroll:
-                HandleScroll((float)happened.Scroll.X, (float)happened.Scroll.Y);
+                HandleScroll((float)happened.Scroll.X, (float)happened.Scroll.Y, happened.Scroll.Mods);
                 break;
             case EventKind.Char:
                 HandleCharacter(happened.Character.Codepoint);
@@ -195,11 +195,18 @@ public sealed partial class Workbench
         }
     }
 
-    private void HandleScroll(float x, float y)
+    /// <summary>Moves what is under the pointer by as many lines as a person set for a notch of the wheel.</summary>
+    /// <param name="x">The notches to the right.</param>
+    /// <param name="y">The notches up.</param>
+    private void HandleScroll(float x, float y, Mods mods)
     {
+        if ((mods & Mods.Shift) != 0 && x == 0) (x, y) = (-y, 0);
         if (_editor.SurfaceUnderPointer is not { } surface)
         {
-            _editor.Interface.ScrollHovered(x, y);
+            var ui = _editor.Interface;
+            var notch = _settings.Number("editor.wheelLines") * ui.Sizes.TreeRow * _scale;
+            // What only goes sideways, as the tabs do, goes there with a wheel that is turned down.
+            if (!ui.ScrollHovered(x * notch, -y * notch) && x == 0) ui.ScrollHovered(-y * notch, 0);
             return;
         }
 

@@ -34,6 +34,8 @@ public sealed class TerminalView(FontFace face, string id) : TextSurface(face, i
     private (long Row, int Column) _anchor, _caret, _clicked;
     /// <summary>The first row in view by its number, or null to stay at the end.</summary>
     private long? _top;
+    /// <summary>The part of a row the wheel was turned by: a touchpad sends a notch in small ones.</summary>
+    private float _turned;
     private int _clicks;
     private long _clickedAt;
     private Drag _drag;
@@ -125,6 +127,9 @@ public sealed class TerminalView(FontFace face, string id) : TextSurface(face, i
         }
     }
 
+    /// <summary>The first row that is seen, counted from the first there ever was.</summary>
+    public long FirstRowShown => _session is { Screen: var screen } ? FirstRow(screen) : 0;
+
     private long FirstRow(TerminalScreen screen) =>
         _top is { } top && !screen.HasOwnScreen ? Math.Clamp(top, screen.Dropped, screen.Dropped + screen.HistoryCount) : screen.Dropped + screen.HistoryCount;
 
@@ -195,14 +200,18 @@ public sealed class TerminalView(FontFace face, string id) : TextSurface(face, i
     public override void Wheel(float x, float y)
     {
         if (_session is not { Screen: var screen }) return;
-        if (screen.Mouse != MouseReports.None) Report(y > 0 ? 64 : 65, CellAt(_pointer.X, _pointer.Y), isDown: true);
+        _turned -= y * Options.WheelLines;
+        var rows = (int)MathF.Round(_turned);
+        if (rows == 0) return;
+        _turned -= rows;
+        if (screen.Mouse != MouseReports.None) Report(rows < 0 ? 64 : 65, CellAt(_pointer.X, _pointer.Y), isDown: true);
         else if (screen.HasOwnScreen)
         {
             // It has no history: a program that shows a text moves in it with the arrows.
-            var arrow = (screen.SendsApplicationKeys ? "\eO" : "\e[") + (y > 0 ? 'A' : 'B');
-            _session.Send(string.Concat(Enumerable.Repeat(arrow, Options.WheelLines)));
+            var arrow = (screen.SendsApplicationKeys ? "\eO" : "\e[") + (rows < 0 ? 'A' : 'B');
+            _session.Send(string.Concat(Enumerable.Repeat(arrow, Math.Abs(rows))));
         }
-        else ScrollRows((int)MathF.Round(-y * Options.WheelLines));
+        else ScrollRows(rows);
     }
 
     private void Report(int button, (int Column, int Row) cell, bool isDown) =>

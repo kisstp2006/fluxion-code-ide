@@ -11,7 +11,7 @@ namespace Fluxion.Code.Tooling.Contracts;
 /// </summary>
 public static class ToolingProtocol
 {
-    public const int Version = 6;
+    public const int Version = 7;
     public const int MaximumMessageCharacters = 8 * 1024 * 1024;
 }
 
@@ -76,7 +76,11 @@ public sealed record ProjectInfo(string Name, string Path, string Framework, boo
 }
 
 /// <param name="Version">The version asked for, or null where the project does not say.</param>
-public sealed record PackageInfo(string Name, string? Version);
+public sealed record PackageInfo(string Name, string? Version)
+{
+    /// <summary>Whether the SDK has the project ask for it, so that no file says so.</summary>
+    public bool IsFromSdk { get; init; }
+}
 
 /// <param name="Path">Its path, from the project's folder where it is below that.</param>
 /// <param name="Link">Where it is shown in the project, for one that is elsewhere on the disk.</param>

@@ -141,7 +141,7 @@ public sealed partial class Workbench
         if (_startedHost is not { } host) return;
         LoadSolution(host);
         _awaitsProjects = true;
-        if (!restores || _build is not null)
+        if (!restores)
         {
             RefreshProjects();
             restored?.Invoke(false);
@@ -149,7 +149,9 @@ public sealed partial class Workbench
         }
 
         _refreshAgain = true;
-        if (!StartBuild(BuildOperation.Restore, quietly: true, ended: restored)) restored?.Invoke(false);
+        // What runs now may have read the projects before they were changed.
+        if (_build is not null) _restoreNext += restored ?? (static _ => { });
+        else if (!StartBuild(BuildOperation.Restore, quietly: true, ended: restored)) restored?.Invoke(false);
     }
 
     /// <summary>What is changed for the person is changed in what they wrote, saved or not: it is saved first.</summary>

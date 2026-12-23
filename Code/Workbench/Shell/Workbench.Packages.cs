@@ -38,7 +38,8 @@ public sealed partial class Workbench
     /// <param name="Facts">Who made it, and how often it was fetched.</param>
     /// <param name="IsIndirect">Whether the projects have it only through others.</param>
     /// <param name="IsVerified">Whether the source knows that it is by who says so.</param>
-    private sealed record PackageRow(string Name, string Version, string? Newer, string About, string Facts, bool IsBad, bool IsIndirect, bool IsVerified = false);
+    /// <param name="IsFromSdk">Whether it comes with the SDK, which is indirect too.</param>
+    private sealed record PackageRow(string Name, string Version, string? Newer, string About, string Facts, bool IsBad, bool IsIndirect, bool IsVerified = false, bool IsFromSdk = false);
 
     /// <param name="Has">The version the project has now, or null.</param>
     private sealed record PackageUser(string Path, string Name, string? Has);
@@ -77,6 +78,8 @@ public sealed partial class Workbench
         public string[] Versions { get; set; } = [];
         public string[] VersionNames { get; set; } = [];
         public PackageUser[] Users { get; set; } = [];
+        /// <summary>The projects that have it from the SDK, where it cannot be changed.</summary>
+        public string[] SdkUsers { get; set; } = [];
         public HashSet<string> Ticked { get; } = new(StringComparer.OrdinalIgnoreCase);
         public PackagePlan? Plan { get; set; }
         /// <summary>What the button says for it.</summary>
@@ -206,7 +209,7 @@ public sealed partial class Workbench
     {
         _badPackages.Clear();
         foreach (var package in _used.SelectMany(static project => project.Packages))
-            if (package.Risk != PackageRisk.None || KnownVersion(_packageVersions, package.Name, package.Version) is { } known && IsBad(known)) _badPackages.Add($"{package.Name} ({package.Asked})");
+            if (package.Risk != PackageRisk.None || KnownVersion(_packageVersions, package.Name, package.Version) is { } known && IsBad(known)) _badPackages.Add($"{package.Name} ({package.Asked ?? package.Version})");
     }
 
     private static bool IsBad(PackageVersion version) => version.Risk != PackageRisk.None || version.Withdrawn is not null;
@@ -374,8 +377,8 @@ public sealed partial class Workbench
             string[] versions = [.. entries.Select(static entry => VersionOf(entry.Package)).Distinct(StringComparer.OrdinalIgnoreCase).Order(Comparer<string>.Create(PackagePlans.Compare))];
             var newer = direct.Length == 0 || !known.TryGetValue(group.Key, out var all) ? null : versions.Select(version => PackagePlans.NewerThan(version, all, level, hasPreviews)).FirstOrDefault(static version => version is not null);
             var isBad = entries.Any(entry => entry.Package.Risk != PackageRisk.None || KnownVersion(known, group.Key, VersionOf(entry.Package)) is { } version && IsBad(version));
-            return new PackageRow(group.Key, string.Join(", ", versions), newer, string.Empty, string.Join(", ", entries.Select(static entry => entry.Project.Name)), isBad, direct.Length == 0);
-        }).OrderBy(static row => row.IsIndirect).ThenBy(static row => row.Name, StringComparer.OrdinalIgnoreCase)];
+            return new PackageRow(group.Key, string.Join(", ", versions), newer, string.Empty, string.Join(", ", entries.Select(static entry => entry.Project.Name)), isBad, direct.Length == 0, IsFromSdk: direct.Length == 0 && entries.Any(static entry => entry.Package.IsFromSdk));
+        }).OrderBy(static row => row.IsIndirect).ThenByDescending(static row => row.IsFromSdk).ThenBy(static row => row.Name, StringComparer.OrdinalIgnoreCase)];
 
     private string FactsOf(string authors, long? downloads) => downloads is { } count ? $"{authors}  ·  {_locale.Format("packages.downloads", ShortCount(count))}" : authors;
 
@@ -422,8 +425,9 @@ public sealed partial class Workbench
     private void TakeUsers(PackageView view, string name, bool keepsTicks)
     {
         var has = PackagesIn(view.Only).Where(entry => entry.Package.Asked is not null && entry.Package.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToDictionary(static entry => entry.Project.Path, static entry => VersionOf(entry.Package), StringComparer.OrdinalIgnoreCase);
-        var before = view.Users;
-        view.Users = [.. _projects.DistinctBy(static project => project.Path, StringComparer.OrdinalIgnoreCase).Where(project => view.Only is null || project.Path.Equals(view.Only, StringComparison.OrdinalIgnoreCase))
+        var (before, sdks) = (view.Users, PackagesIn(view.Only).Where(entry => entry.Package.IsFromSdk && entry.Package.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(static entry => entry.Project).ToArray());
+        view.SdkUsers = [.. sdks.Select(static project => project.Name)];
+        view.Users = [.. _projects.DistinctBy(static project => project.Path, StringComparer.OrdinalIgnoreCase).Where(project => (view.Only is null || project.Path.Equals(view.Only, StringComparison.OrdinalIgnoreCase)) && !sdks.Any(other => other.Path.Equals(project.Path, StringComparison.OrdinalIgnoreCase)))
             .Select(project => new PackageUser(project.Path, project.Name, has.GetValueOrDefault(project.Path)))];
         if (keepsTicks && view.Users.SequenceEqual(before)) return;
         view.Ticked.Clear();

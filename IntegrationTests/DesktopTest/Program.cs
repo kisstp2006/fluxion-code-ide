@@ -264,6 +264,57 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.Draw();
         desktop.Check(desktop.Text.Contains("line 250\nline 250\nline 251"), "The palette did not run the command.");
     }),
+    ("a turn of the wheel moves lists, tabs, the code and the terminal as many lines, and the way it is turned", desktop =>
+    {
+        const float Lines = 3, Row = 24;
+        var step = Lines * Row * DesktopFixture.Scale;
+        desktop.Key(Key.P, Mods.Control | Mods.Shift);
+        // The list is still as it opens.
+        desktop.Turn(TimeSpan.FromMilliseconds(400));
+        desktop.Draw();
+        const string Command = "command:file.close";
+        var before = desktop.PlaceOf(Command);
+        desktop.TurnWheel(Command, down: 1);
+        desktop.Check(Math.Abs(before.Y - desktop.PlaceOf(Command).Y - step) < 1, $"A list went from {before.Y} to {desktop.PlaceOf(Command).Y} for a notch down.");
+        desktop.TurnWheel(Command, down: -1);
+        desktop.Check(Math.Abs(before.Y - desktop.PlaceOf(Command).Y) < 1, "A list did not come back for a notch up.");
+        desktop.Key(Key.Escape);
+        desktop.Draw();
+
+        // Tabs lie beside each other, and the wheel goes along them.
+        for (var count = 0; count < 16; count++) desktop.Key(Key.N, Mods.Control | Mods.Shift);
+        desktop.Draw();
+        var tab = $"document:{desktop.FirstPath}";
+        before = desktop.PlaceOf(tab);
+        desktop.TurnWheel("document-tabs", down: 1);
+        desktop.Check(before.X - desktop.PlaceOf(tab).X > 1, "The tabs did not go on for a notch down.");
+        desktop.TurnWheel("document-tabs", down: -1);
+        desktop.Check(Math.Abs(before.X - desktop.PlaceOf(tab).X) < 1, "The tabs did not come back for a notch up.");
+
+        desktop.Insert(new string('w', 400) + string.Concat(Enumerable.Range(1, 500).Select(static line => $"line {line}\n")));
+        desktop.Key(Key.Home, Mods.Control);
+        desktop.Draw();
+        before = desktop.PointOf(1, 1);
+        desktop.TurnWheel("source", right: 1);
+        desktop.Check(desktop.PointOf(1, 1).X < before.X, "The code did not go to the right with the wheel.");
+        desktop.TurnWheel("source", right: -1);
+        desktop.Check(desktop.PointOf(1, 1) == before, "The code did not come back from the right.");
+        desktop.TurnWheel("source", down: 1, mods: Mods.Shift);
+        desktop.Check(desktop.PointOf(1, 1).X < before.X && desktop.FirstLine == 0, "With Shift the wheel did not go to the right.");
+        desktop.TurnWheel("source", right: -1);
+        desktop.TurnWheel("source", down: 1);
+        desktop.Check(desktop.FirstLine == Lines, $"The code begins at line {desktop.FirstLine} after a notch down.");
+
+        desktop.Key(Key.GraveAccent, Mods.Control);
+        desktop.WaitFor(() => desktop.TerminalText.EndsWith('>'), "No shell started.");
+        foreach (var letter in "for /L %i in (1,1,90) do @echo row %i") desktop.Type(letter);
+        desktop.Key(Key.Enter);
+        desktop.WaitFor(() => desktop.TerminalText.Contains("row 90\n", StringComparison.Ordinal) && desktop.TerminalText.EndsWith('>'), "The rows were not written.");
+        var first = desktop.FirstTerminalRow;
+        // A touchpad sends a notch in small parts.
+        for (var part = 0; part < 10; part++) desktop.TurnWheel("terminal", down: -0.1f);
+        desktop.Check(desktop.FirstTerminalRow == first - Lines, $"The terminal went from row {first} to {desktop.FirstTerminalRow} for a notch up in ten parts.");
+    }),
     ("find steps through the matches and replaces them", desktop =>
     {
         desktop.Key(Key.A, Mods.Control);
@@ -1266,6 +1317,50 @@ if (args.Length == 2)
                 desktop.WaitFor(() => !desktop.IsBuilding && !desktop.IsReadingProjects && desktop.HasQuietPackages, $"{error} It did not come to an end.", DesktopFixture.BuildLimit);
             }
         }),
+        ("a package that the SDK brings is shown with its project, and is not offered for a change", desktop =>
+        {
+            var projects = desktop.WritePackageSolution(out _, own: """<ItemGroup><PackageReference Include="Alpha" Version="1.0.0" IsImplicitlyDefined="true" /></ItemGroup>""");
+            var (one, tool) = (projects[0], projects[2]);
+            desktop.Run("build.restore");
+            desktop.WaitFor(() => !desktop.IsBuilding && !desktop.IsReadingProjects && desktop.HasQuietPackages, "The packages were not restored.", DesktopFixture.BuildLimit);
+            foreach (var node in (string[])[$"project:{tool}", $"project:{tool}/Dependencies", $"project:{tool}/Dependencies/Packages"])
+            {
+                desktop.WaitFor(() => desktop.HasBox(node), $"{node} is not in the tree.");
+                desktop.Click(node);
+            }
+
+            desktop.WaitFor(() => desktop.HasBox($"project:{tool}/Dependencies/Packages/Alpha (1.0.0)"), "The package is not in the tree.");
+            desktop.Run("packages.manage");
+            desktop.WaitFor(() => desktop.HasBox("package:Alpha"), "The package is not listed as installed.");
+            desktop.Click("package:Alpha");
+            desktop.WaitFor(() => desktop.HasBox($"package-user:{one}"), "The other projects cannot have the package.");
+            desktop.Check(!desktop.HasBox($"package-user:{tool}"), "What the SDK brings can be taken out.");
+            desktop.Click("packages:updates");
+            desktop.Turn(TimeSpan.FromMilliseconds(500));
+            desktop.WaitFor(() => desktop.HasQuietPackages, "The versions were not asked for.");
+            desktop.Check(!desktop.HasBox("package:Alpha"), "What the SDK brings is offered in another version.");
+        }),
+        ("a project that is added while packages are restored has its own restored after that", desktop =>
+        {
+            var solution = desktop.WriteSolution();
+            desktop.Choose(solution);
+            desktop.WaitFor(() => desktop.HasLanguage && !desktop.IsReadingProjects, "The projects were not read.", DesktopFixture.BuildLimit);
+            var late = Path.Combine(Path.GetDirectoryName(solution)!, "Late", "Late.csproj");
+            Directory.CreateDirectory(Path.GetDirectoryName(late)!);
+            File.Copy(desktop.LibraryProject, late);
+            // The restore has read the solution, and is not over, when the project comes.
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(solution)!, "Directory.Solution.targets"), """
+                <Project><Target Name="TakesLong" AfterTargets="Restore"><Message Importance="high" Text="Still at it" /><Exec Command="ping -n 7 127.0.0.1 &gt;nul" /></Target></Project>
+                """);
+            desktop.Run("build.restore");
+            desktop.WaitFor(() => desktop.Output.Any(static line => line.Contains("Still at it", StringComparison.Ordinal)), "The restore did not begin.", DesktopFixture.BuildLimit);
+            desktop.AddToSolution(late, string.Empty);
+            desktop.WaitFor(() => File.ReadAllText(solution).Contains("Late/Late.csproj", StringComparison.Ordinal), "The project was not added.");
+            desktop.Check(desktop.IsBuilding, "The restore was over before the project came.");
+            desktop.Turn(TimeSpan.FromMilliseconds(200));
+            desktop.WaitFor(() => !desktop.IsBuilding && !desktop.IsReadingProjects, "The projects were not read again.", DesktopFixture.BuildLimit);
+            desktop.Check(File.Exists(Path.Combine(Path.GetDirectoryName(late)!, "obj", "project.assets.json")), "The packages of the project that came late were not restored.");
+        }),
         ("a package that cannot be had is taken back, and what is missing or has a hole is told", desktop =>
         {
             using var server = desktop.ServePackages();
@@ -1687,6 +1782,23 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         MovePointer(TextPoint(1, 1));
         workbench.Handle(new Event { Kind = EventKind.Scroll, Window = window.Id, Scroll = new ScrollData { Y = notches } });
     }
+
+    /// <summary>Turns the wheel over something, by notches the way that is named.</summary>
+    public void TurnWheel(string over, float down = 0, float right = 0, Mods mods = default)
+    {
+        MovePointer(CenterOf(over));
+        Draw();
+        workbench.Handle(new Event { Kind = EventKind.Scroll, Window = window.Id, Scroll = new ScrollData { X = right, Y = -down, Mods = mods } });
+        Draw();
+    }
+
+    public (float X, float Y) PlaceOf(string id)
+    {
+        Check(editor.Interface.BoxOf(Encoding.UTF8.GetBytes(id), out var box), $"Missing UI element '{id}'.");
+        return (box.X, box.Y);
+    }
+
+    public long FirstTerminalRow => editor.Terminal.FirstRowShown;
 
     public void ClickText(int line, int column, Mods mods = default) => DragText((line, column), (line, column), mods);
 

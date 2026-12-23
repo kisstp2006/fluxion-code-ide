@@ -5,6 +5,7 @@ using Fluxion.Code.Workbench.Workspace;
 using Fluxion.Code.EditorCore.Search;
 using Fluxion.Code.EditorCore.Text;
 using Fluxion.Code.RendererCore.EditorView;
+using Fluxion.Code.Tooling.Contracts;
 using Fluxion.Code.Workbench.Clipboard;
 using Fluxion.Code.Workbench.Commands;
 using Fluxion.Code.Workbench.Configuration;
@@ -18,6 +19,7 @@ var checks = new List<(string Name, Action Run)>
     ("workspace tree filters generated folders and expands lazily", WorkspaceTreeExpansion),
     ("a solution shows its folders, projects, what they depend on and their files", SolutionTrees.Shown),
     ("what is open in a solution stays open when it is read again", SolutionTrees.KeptOpen),
+    ("a solution that is read twice at once is remembered without a word", RememberedAtOnce),
     ("a project's properties change, and nothing else in it", ProjectTexts.Properties),
     ("what a project lists is added, changed and taken out in place", ProjectTexts.Items),
     ("the templates of the SDK are told once each, with the options of each framework", TemplateLists.Read),
@@ -381,6 +383,25 @@ static void ShortcutsOfTwo() => WithWorkspace(root =>
     }
 
     static Shortcut Keys(string text) => Shortcut.TryParse(text, out var keys) ? keys : throw new InvalidOperationException(text);
+});
+
+static void RememberedAtOnce() => WithWorkspace(root =>
+{
+    var (memory, solution, said, errors) = (new ToolingMemory(root), new SolutionInfo("Shop.slnx", [], [], ["Debug"], []), new StringWriter(), Console.Error);
+    Console.SetError(said);
+    try
+    {
+        Thread[] readers = [.. Enumerable.Range(0, 4).Select(_ => new Thread(() =>
+        {
+            for (var count = 0; count < 50; count++) memory.KeepSolution(solution.Path, solution);
+        }))];
+        foreach (var reader in readers) reader.Start();
+        foreach (var reader in readers) reader.Join();
+    }
+    finally { Console.SetError(errors); }
+
+    Equal(string.Empty, said.ToString());
+    Equal("Debug", memory.RecallSolution(solution.Path)!.Configurations.Single());
 });
 
 static void SavedSession() => WithWorkspace(root =>

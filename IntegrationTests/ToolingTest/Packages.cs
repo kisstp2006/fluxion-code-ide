@@ -24,6 +24,7 @@ internal static class Packages
               <ItemGroup>
                 <PackageReference Include="Alpha" Version="1.0.0" />
                 <PackageReference Include="Gamma" Version="1.0.0" />
+                <PackageReference Include="Many" Version="1.3.0" IsImplicitlyDefined="true" />
               </ItemGroup>
             </Project>
             """, stop);
@@ -56,10 +57,10 @@ internal static class Packages
 
         // ---- What a restore leaves
         var used = (await Ask(new PackageQuestion(PackageOperation.Used))).Projects;
-        Check(used is [{ IsRestored: false, Packages: [{ Name: "Alpha", Asked: "1.0.0", Version: null }, _] }], "A project that was never restored does not say so.");
+        Check(used is [{ IsRestored: false, Packages: [{ Name: "Alpha", Asked: "1.0.0", Version: null, IsFromSdk: false }, _, { Name: "Many", IsFromSdk: true }] }], "A project that was never restored does not say so.");
         await Restore();
         used = (await Ask(new PackageQuestion(PackageOperation.Used))).Projects;
-        Check(used is [{ IsRestored: true, Packages: [{ Name: "Alpha", Version: "1.0.0" }, { Name: "Gamma", Risk: PackageRisk.High, Code: "NU1903" }, { Name: "Beta", Asked: null, Version: "1.0.0" }] }],
+        Check(used is [{ IsRestored: true, Packages: [{ Name: "Alpha", Version: "1.0.0" }, { Name: "Gamma", Risk: PackageRisk.High, Code: "NU1903" }, { Name: "Many", Asked: null, Version: "1.3.0", IsFromSdk: true }, { Name: "Beta", Asked: null, Version: "1.0.0" }] }],
             $"The restored packages are not the ones used: {string.Join(", ", used.SelectMany(static project => project.Packages))}");
         var ways = (await Ask(new PackageQuestion(PackageOperation.Ways) { Names = ["beta"], Project = project })).Ways;
         Check(ways is [["App", "Alpha 1.0.0", "Beta 1.0.0"]], "The way to a package is not told.");

@@ -57,14 +57,19 @@ public sealed record SourceFailure(string Source, string Message, bool NeedsSign
 /// <summary>How bad a known hole of a package is.</summary>
 public enum PackageRisk { None, Low, Moderate, High, Critical }
 
-/// <param name="Asked">The version the project says, or null where it has the package only through others.</param>
+/// <param name="Asked">The version the project says, or null where it has the package only through others or from the SDK.</param>
 /// <param name="Version">The one that is used, or null where it was not restored.</param>
 public sealed record UsedPackage(string Name, string? Asked, string? Version)
 {
+    /// <summary>Whether the SDK has the project ask for it. It comes and goes with the SDK, and is not changed.</summary>
+    public bool IsFromSdk { get; init; }
     public PackageRisk Risk { get; init; }
     /// <summary>What the restore said about it.</summary>
     public string? Warning { get; init; }
     public string? Code { get; init; }
+
+    /// <summary>What is known of a package before it was restored.</summary>
+    public static UsedPackage Of(PackageInfo package) => package.IsFromSdk ? new UsedPackage(package.Name, null, package.Version) { IsFromSdk = true } : new UsedPackage(package.Name, package.Version ?? string.Empty, null);
 }
 
 /// <param name="IsRestored">Whether the last restore was of what the project says now.</param>

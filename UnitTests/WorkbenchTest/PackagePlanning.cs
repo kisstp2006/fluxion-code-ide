@@ -22,6 +22,8 @@ internal static class PackagePlanning
         // The project says another version of Xml now than when it was restored.
         Equal("Json 1.0.0 is 1.0.3, Xml 2.0.0 is , Text  is 4.0.0", string.Join(", ", PackagePlans.InUse(projects, restored).Select(static entry => $"{entry.Package.Name} {entry.Package.Asked} is {entry.Package.Version}")));
         Equal(0, PackagePlans.InUse([], restored).Count());
+        // Not restored yet, it is still known where it comes from.
+        Equal(true, PackagePlans.InUse([Of("net10.0", new PackageInfo("Assets", "1.0.0") { IsFromSdk = true })], []).Single().Package.IsFromSdk);
 
         static ProjectInfo Of(string framework, params PackageInfo[] packages) => new("App", "App.csproj", framework, false, [], []) { Packages = packages };
     }
@@ -51,12 +53,14 @@ internal static class PackagePlanning
 
     public static void AreMadeInTheFiles()
     {
-        var files = new Dictionary<string, string> { ["Library.csproj"] = Library, ["Directory.Packages.props"] = Central, ["App.csproj"] = User, ["Tests.csproj"] = User, ["New.csproj"] = Bare, ["Above.csproj"] = Bare, ["Both.csproj"] = Bare };
+        var files = new Dictionary<string, string> { ["Library.csproj"] = Library, ["Directory.Packages.props"] = Central, ["App.csproj"] = User, ["Tests.csproj"] = User, ["New.csproj"] = Bare, ["Above.csproj"] = Bare, ["Both.csproj"] = Bare, ["Web.csproj"] = Bare };
         ProjectInfo[] projects =
         [
             Of("Library", null, "1.0.0"), Of("App", "Directory.Packages.props", "1.0.0"), Of("Tests", "Directory.Packages.props", "1.0.0"), Of("New", "Directory.Packages.props", null), Of("Above", null, "1.0.0"),
             // Only for its second framework, which is a matter of conditions.
             Of("Both", null, null), Of("Both", null, "1.0.0"),
+            // The SDK has it ask for the package, whatever the others do.
+            Of("Web", "Directory.Packages.props", null) with { Packages = [new PackageInfo("Json", "1.0.0") { IsFromSdk = true }] },
         ];
 
         // Where a project says its versions, they change there, and only they do.
@@ -85,6 +89,8 @@ internal static class PackagePlanning
         Equal((0, "Above"), (plan.Changes.Length, string.Join(',', plan.Elsewhere)));
         plan = Make(new PackageStep("Both.csproj", "Json", "2.0.0"));
         Equal((0, "Both"), (plan.Changes.Length, string.Join(',', plan.Elsewhere)));
+        plan = Make(new PackageStep("Web.csproj", "Json", null));
+        Equal((0, "Web"), (plan.Changes.Length, string.Join(',', plan.Elsewhere)));
         // A version of its own stays one.
         files["App.csproj"] = User.Replace("\"Json\"", "\"Json\" VersionOverride=\"0.9.0\"");
         Equal("App.csproj", string.Join(',', Make(new PackageStep("App.csproj", "Json", "2.0.0")).Changes.Select(static change => change.Path)));

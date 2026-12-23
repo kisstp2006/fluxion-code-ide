@@ -13,6 +13,8 @@ public sealed class ToolingMemory(string? folder)
     /// <summary>Goes up with what is kept: what an earlier version wrote is then not read.</summary>
     private const int Format = 4;
     private const int NameLength = 32;
+    /// <summary>The same thing may be read twice at once, and is then kept one after the other.</summary>
+    private readonly Lock _keeping = new();
 
     public SolutionInfo? RecallSolution(string target) => Recall(target, nameof(SolutionInfo), ToolingJson.Default.SolutionInfo);
 
@@ -43,8 +45,12 @@ public sealed class ToolingMemory(string? folder)
             var path = PathOf(target, what);
             // Written beside its place and moved there, so that nobody reads half of it.
             var part = $"{path}.{Environment.ProcessId}.part";
-            File.WriteAllBytes(part, JsonSerializer.SerializeToUtf8Bytes(value, type));
-            File.Move(part, path, overwrite: true);
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(value, type);
+            lock (_keeping)
+            {
+                File.WriteAllBytes(part, bytes);
+                File.Move(part, path, overwrite: true);
+            }
         }
         catch (Exception failed) when (failed is IOException or UnauthorizedAccessException)
         {

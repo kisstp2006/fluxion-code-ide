@@ -17,6 +17,9 @@ public sealed partial class Workbench
     private BuildEvents? _buildEvents;
     private int _buildWakePending;
 
+    /// <summary>Who is told of the restore that comes after what runs now, or null where nobody wants one.</summary>
+    private Action<bool>? _restoreNext;
+
     /// <summary>What a running build says, until the window's thread takes it.</summary>
     private sealed class BuildEvents
     {
@@ -164,7 +167,7 @@ public sealed partial class Workbench
     internal bool CanRun(string command) => _commands.Find(command) is { IsEnabled: true };
 
     internal bool HasOffers => _completions.Length > 0;
-    internal bool IsBuilding => _build is not null;
+    internal bool IsBuilding => _build is not null || _restoreNext is not null;
     internal bool IsReadingProjects => _refreshes;
     internal bool HasLanguage => _host is not null;
     /// <summary>What is asked and done, and the last that was said.</summary>
@@ -178,6 +181,13 @@ public sealed partial class Workbench
         _build = null;
         _buildEvents = null;
         build.Dispose();
+        if (_restoreNext is not null)
+        {
+            // Who waited for this one hears of it first.
+            Post(RestoreNext);
+            return;
+        }
+
         if (_refreshes) return;
         if (!_refreshAgain)
         {
@@ -186,6 +196,22 @@ public sealed partial class Workbench
         }
 
         _refreshAgain = false;
+        RefreshProjects();
+    }
+
+    /// <summary>Finds the packages of what was changed while something else ran.</summary>
+    private void RestoreNext()
+    {
+        if (_build is not null || _restoreNext is not { } told) return;
+        if (_savingPaths.Count > 0)
+        {
+            _ = Task.Delay(SavePoll, _stop.Token).ContinueWith(_ => Post(RestoreNext), TaskContinuationOptions.OnlyOnRanToCompletion);
+            return;
+        }
+
+        _restoreNext = null;
+        if (StartBuild(BuildOperation.Restore, quietly: true, ended: told)) return;
+        told(false);
         RefreshProjects();
     }
 

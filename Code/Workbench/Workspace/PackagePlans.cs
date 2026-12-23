@@ -35,6 +35,12 @@ public static class PackagePlans
             var project = projects.First(project => project.Path.Equals(step.Project, Same));
             var (text, central) = (TextOf(project.Path), project.CentralVersions is { } file ? TextOf(file) : null);
             var item = ItemOf(text, Reference, step.Name);
+            if (item is null && project.Packages.Any(package => package.IsFromSdk && package.Name.Equals(step.Name, Same)))
+            {
+                elsewhere.Add(project.Name);
+                continue;
+            }
+
             if (step.Version is not { } version)
             {
                 if (!text.RemoveItem(Reference, step.Name)) elsewhere.Add(project.Name);
@@ -90,13 +96,14 @@ public static class PackagePlans
             var asked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var project in frameworks)
                 foreach (var package in project.Packages)
-                    if (asked.Add(package.Name)) yield return (project, known[package.Name].FirstOrDefault(used => used.Asked is not null && used.Asked == package.Version) ?? new UsedPackage(package.Name, package.Version ?? string.Empty, null));
+                    if (asked.Add(package.Name)) yield return (project, known[package.Name].FirstOrDefault(used => package.IsFromSdk ? used.IsFromSdk : used.Asked is not null && used.Asked == package.Version) ?? UsedPackage.Of(package));
             foreach (var others in known)
                 if (!asked.Contains(others.Key) && others.All(static used => used.Asked is null)) yield return (frameworks.First(), others.First());
         }
     }
 
-    private static bool Has(ProjectInfo project, string name) => project.Packages.Any(package => package.Name.Equals(name, Same));
+    /// <summary>Whether a file has the project ask for it.</summary>
+    private static bool Has(ProjectInfo project, string name) => project.Packages.Any(package => !package.IsFromSdk && package.Name.Equals(name, Same));
     private static ProjectItem? ItemOf(ProjectText text, string kind, string name) => text.Items(kind).FirstOrDefault(item => item.Include.Equals(name, Same));
 
     private static IEnumerable<PlannedLine> LinesOf(string file, string before, string after)

@@ -99,6 +99,8 @@ public sealed partial class Workbench
         _ = _hostStop?.CancelAsync();
         _analysisStop?.Cancel();
         StopBuild();
+        _restoreNext?.Invoke(false);
+        _restoreNext = null;
         if (_host is { } previous) _ = previous.Host.DisposeAsync();
         _host = _startedHost = null;
         _refreshes = _refreshAgain = false;

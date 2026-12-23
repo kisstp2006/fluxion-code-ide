@@ -3,6 +3,7 @@ using Fluxion.Code.Tooling.Contracts;
 using Fluxion.Code.Tooling.Host.Projects;
 using NuGet.Common;
 using NuGet.Frameworks;
+using NuGet.LibraryModel;
 using NuGet.ProjectModel;
 using NuGet.Versioning;
 
@@ -19,21 +20,30 @@ internal static class RestoredPackages
     private static ProjectPackages Of(ProjectDescription project)
     {
         if (Read(project) is not var (file, target))
-            return new ProjectPackages(project.Path, project.Framework, project.Packages.Length == 0, [.. project.Packages.Select(static package => new UsedPackage(package.Name, package.Version, null))]);
+            return new ProjectPackages(project.Path, project.Framework, project.Packages.Length == 0, [.. project.Packages.Select(UsedPackage.Of)]);
 
         var warnings = file.LogMessages.Where(static message => message.LibraryId is not null && message.Level >= LogLevel.Warning).ToLookup(static message => message.LibraryId!, StringComparer.OrdinalIgnoreCase);
         var libraries = target.Libraries.Where(static library => library is { Name: not null, Version: not null } && library.Type != "project").ToDictionary(static library => library.Name!, StringComparer.OrdinalIgnoreCase);
-        var restored = AskedOf(file, target);
-        // What was found for another version says nothing about the one that is asked for now.
-        var direct = project.Packages.Select(package => IsSame(package, restored) ? Used(package.Name, package.Version ?? string.Empty, libraries.GetValueOrDefault(package.Name)?.Version?.ToNormalizedString()) : new UsedPackage(package.Name, package.Version ?? string.Empty, null));
+        var asked = AskedOf(file, target).ToLookup(static dependency => dependency.AutoReferenced);
+        var restored = asked[false].ToDictionary(static dependency => dependency.Name, static dependency => dependency.LibraryRange.VersionRange, StringComparer.OrdinalIgnoreCase);
+        var sdks = asked[true].Select(static dependency => dependency.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var direct = project.Packages.Select(package =>
+        {
+            var version = libraries.GetValueOrDefault(package.Name)?.Version?.ToNormalizedString();
+            if (package.IsFromSdk) return version is null ? UsedPackage.Of(package) : Used(package.Name, null, version);
+            // What was found for another version says nothing about the one that is asked for now.
+            return IsSame(package, restored) ? Used(package.Name, package.Version ?? string.Empty, version) : UsedPackage.Of(package);
+        });
         var names = project.Packages.Select(static package => package.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var others = libraries.Values.Where(library => !names.Contains(library.Name!)).Select(library => Used(library.Name!, null, library.Version!.ToNormalizedString())).OrderBy(static package => package.Name, StringComparer.OrdinalIgnoreCase);
-        return new ProjectPackages(project.Path, project.Framework, restored.Count == project.Packages.Length && project.Packages.All(package => IsSame(package, restored)), [.. direct, .. others]);
+        // The SDK may bring some that are only known when they are restored.
+        var isRestored = restored.Count == project.Packages.Count(static package => !package.IsFromSdk) && project.Packages.All(package => package.IsFromSdk ? libraries.ContainsKey(package.Name) : IsSame(package, restored));
+        return new ProjectPackages(project.Path, project.Framework, isRestored, [.. direct, .. others]);
 
         UsedPackage Used(string name, string? asked, string? version)
         {
             var worst = warnings[name].OrderByDescending(static message => RiskOf(message.Code)).ThenByDescending(static message => message.Level).FirstOrDefault();
-            return new UsedPackage(name, asked, version) { Risk = worst is null ? PackageRisk.None : RiskOf(worst.Code), Warning = worst?.Message, Code = worst?.Code.ToString() };
+            return new UsedPackage(name, asked, version) { IsFromSdk = asked is null && sdks.Contains(name), Risk = worst is null ? PackageRisk.None : RiskOf(worst.Code), Warning = worst?.Message, Code = worst?.Code.ToString() };
         }
     }
 
@@ -68,10 +78,9 @@ internal static class RestoredPackages
         return file?.Targets.FirstOrDefault(target => target.RuntimeIdentifier is null && target.TargetFramework.Equals(framework)) is { } found ? (file, found) : null;
     }
 
-    /// <summary>The versions the project asked for when it was restored.</summary>
-    private static Dictionary<string, VersionRange?> AskedOf(LockFile file, LockFileTarget target) =>
-        (file.PackageSpec?.TargetFrameworks.FirstOrDefault(framework => framework.FrameworkName.Equals(target.TargetFramework))?.Dependencies ?? [])
-            .Where(static dependency => !dependency.AutoReferenced).ToDictionary(static dependency => dependency.Name, static dependency => dependency.LibraryRange.VersionRange, StringComparer.OrdinalIgnoreCase);
+    /// <summary>What the project asked for when it was restored, itself or through the SDK.</summary>
+    private static IEnumerable<LibraryDependency> AskedOf(LockFile file, LockFileTarget target) =>
+        file.PackageSpec?.TargetFrameworks.FirstOrDefault(framework => framework.FrameworkName.Equals(target.TargetFramework))?.Dependencies ?? [];
 
     private static bool IsSame(PackageInfo package, Dictionary<string, VersionRange?> restored) => restored.TryGetValue(package.Name, out var range) &&
         (package.Version is null || VersionRange.TryParse(package.Version, out var now) && now.MinVersion == range?.MinVersion && now.MaxVersion == range?.MaxVersion);
