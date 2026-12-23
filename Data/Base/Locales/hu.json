@@ -6,7 +6,7 @@
   "menu.file": "Fájl", "menu.edit": "Szerkesztés", "menu.selection": "Kijelölés", "menu.lines": "Sorok", "menu.view": "Nézet", "menu.go": "Ugrás", "menu.git": "Git", "menu.terminal": "Terminál", "menu.build": "Fordítás", "menu.help": "Súgó",
   "toolbar.menu": "Menü", "toolbar.search": "Fájl keresése, vagy > a parancsokhoz", "toolbar.target": "Indítandó projekt", "toolbar.noTarget": "Nincs indítandó projekt",
 
-  "file.new": "Új fájl…", "file.open": "Fájl megnyitása…", "file.openFolder": "Mappa megnyitása…", "file.openSolution": "Megoldás vagy projekt megnyitása…", "file.closeWorkspace": "Mappa vagy megoldás bezárása", "file.save": "Mentés", "file.saveAll": "Összes mentése",
+  "file.new": "Új fájl…", "file.open": "Fájl megnyitása…", "file.openFolder": "Mappa megnyitása…", "file.openSolution": "Megoldás vagy projekt megnyitása…", "file.closeWorkspace": "Projekt, megoldás vagy mappa bezárása", "file.save": "Mentés", "file.saveAll": "Összes mentése",
   "file.untitled": "Új névtelen fájl", "file.saveAs": "Mentés másként…", "file.untitledName": "Névtelen-{0}",
   "file.reload": "Újratöltés lemezről", "file.close": "Lap bezárása", "file.closeAll": "Összes lap bezárása", "file.closeOthers": "Többi lap bezárása",
   "file.copyPath": "Útvonal másolása", "file.reveal": "Megjelenítés a Fájlkezelőben",

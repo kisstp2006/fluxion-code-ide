@@ -10,6 +10,7 @@ namespace Fluxion.Code.Workbench.Shell;
 /// <summary>The open solution: what takes its place, its tree, and what is done with one of its projects.</summary>
 public sealed partial class Workbench
 {
+    private const string CloseWorkspaceCommand = "file.closeWorkspace";
     private SolutionInfo? _solution;
     private SolutionTree? _solutionTree;
     /// <summary>Whether the solution is still being read, and its tree is on the way.</summary>
@@ -36,7 +37,7 @@ public sealed partial class Workbench
     private void AddSolutionCommands()
     {
         _commands.Add("file.openSolution", () => RequestDialog(DialogPurpose.Solution));
-        _commands.Add("file.closeWorkspace", () => AskToSave(Unsaved, CloseWorkspace), () => _tree is not null);
+        _commands.Add(CloseWorkspaceCommand, () => AskToSave(Unsaved, CloseWorkspace), () => _tree is not null);
         _commands.Add("explorer.openSolution", () => RequestOpen(TargetPath!), () => TargetPath is { } path && ProjectTarget.IsSupported(path));
         _commands.Add("explorer.solution", () => _showsFiles = !_showsFiles, () => _solutionTree is not null, isOn: () => ShowsSolution);
         foreach (var operation in Enum.GetValues<BuildOperation>())

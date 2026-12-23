@@ -41,7 +41,7 @@
     "terminal": ["terminal.copy", "terminal.paste", "terminal.selectAll", "-", "terminal.clear", "-", "terminal.new", "terminal.close"]
   },
   "toolbar": {
-    "left": ["menu", "divider", "project", "branch"],
+    "left": ["menu", "divider", "project", "file.closeWorkspace", "branch"],
     "center": ["search"],
     "right": ["target", "configuration", "build.run", "build.stop", "build.build"]
   },

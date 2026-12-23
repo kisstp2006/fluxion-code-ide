@@ -829,6 +829,19 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.Run("file.closeWorkspace");
         desktop.WaitFor(() => desktop.HasBox("welcome:file.openSolution") && !desktop.HasBox(desktop.SecondPath), "Closing the folder did not leave the welcome page.");
     }),
+    ("the button beside the project's name closes it with its files", desktop =>
+    {
+        const string Button = "tool:file.closeWorkspace";
+        desktop.Check(desktop.HasBox(Button) && desktop.HasPicture(Button), "The open folder has no button to close it with.");
+        desktop.Type('x');
+        desktop.Click(Button);
+        desktop.WaitFor(() => desktop.HasBox("dialog.save"), "Unsaved text was not asked about.");
+        desktop.Click("dialog.discard");
+        desktop.WaitFor(() => desktop.HasBox("welcome:file.openSolution") && !desktop.HasBox(desktop.SecondPath), "Closing did not leave the welcome page.");
+        desktop.Check(!desktop.HasBox(Button), "There is still a button to close what is not open.");
+        var session = desktop.SaveSession();
+        desktop.Check(session is { Workspace: null, Project: null, ActiveFile: null, Files.Length: 0 }, "The next start would open it again.");
+    }),
     ("the session remembers what was open", desktop =>
     {
         desktop.WaitFor(() => desktop.HasBox(desktop.SecondPath), "The explorer did not show B.");

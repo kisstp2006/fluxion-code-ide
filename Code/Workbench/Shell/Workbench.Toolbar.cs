@@ -72,6 +72,8 @@ public sealed partial class Workbench
                 if (TextButton(ui, ProjectMenu, null, _tree is null ? Word("app.title") : _workspaceName, Word("file.openSolution"), strong: true, opens: true, on: _menu == ProjectMenu))
                     ToggleMenu(ProjectMenu);
                 break;
+            // Its place goes to the branch while there is nothing to close.
+            case CloseWorkspaceCommand when _tree is null: break;
             case "branch" when isWide && _branch is not null: DrawBranch(ui); break;
             // Where there is little room, the open menus have it.
             case "search" when _menu != MainMenu || _width >= _metrics.MenuBarToolbar: DrawSearchBox(ui); break;
