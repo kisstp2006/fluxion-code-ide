@@ -31,7 +31,7 @@
   "find.count": "{0} / {1}", "find.none": "Nincs találat", "find.replaced": "{0} találat lecserélve", "find.badPattern": "A minta nem értelmezhető",
 
   "view.palette": "Parancspaletta", "view.explorer": "Fájlkezelő", "view.search": "Keresés", "view.outline": "Vázlat", "view.problems": "Problémák",
-  "view.output": "Kimenet", "view.changes": "Változások", "view.terminal": "Terminál", "view.references": "Hivatkozások", "view.sideBar": "Oldalsáv be / ki", "view.panel": "Alsó panel be / ki", "view.theme": "Színtéma…",
+  "view.output": "Kimenet", "view.changes": "Változások", "view.terminal": "Terminál", "view.references": "Hivatkozások", "view.sideBar": "Oldalsáv be / ki", "view.secondSideBar": "Második oldalsáv be / ki", "view.moveView": "Áthelyezés a másik oldalsávba", "side.hide": "Oldalsáv elrejtése", "view.panel": "Panel be / ki", "view.panelBelow": "Panel a kód alatt", "view.panelLeft": "Panel a kódtól balra", "view.panelRight": "Panel a kódtól jobbra", "view.theme": "Színtéma…",
   "view.language": "Megjelenítési nyelv…", "view.zoomIn": "Nagyobb betű a szerkesztőben", "view.zoomOut": "Kisebb betű a szerkesztőben",
   "color.square": "Négyzet", "color.wheel": "Színkör", "view.wordWrap": "Sortörés", "view.whitespace": "Szóközök és tabulátorok", "view.codeMap": "Kódtérkép", "view.headers": "Rögzített fejlécek", "view.zen": "Zen mód",
   "view.split": "Osztás jobbra", "view.splitDown": "Osztás lefelé", "view.otherSide": "Ugrás a következő oldalra",

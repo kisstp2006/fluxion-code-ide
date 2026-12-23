@@ -285,7 +285,7 @@ public sealed partial class Workbench
     private void DrawSearchView(Ui ui)
     {
         BeginHeader(ui, Word("view.search"));
-        ui.Close();
+        EndViewHeader(ui, SearchView);
         ui.Open(new Declaration
         {
             Width = Sizing.Grow(), Direction = Direction.TopToBottom, Padding = new Padding { Left = ui.Sizes.Tight, Right = ui.Sizes.Tight, Bottom = ui.Sizes.Normal },

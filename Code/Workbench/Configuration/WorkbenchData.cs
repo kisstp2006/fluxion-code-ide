@@ -32,6 +32,9 @@ public sealed record LayoutMetrics
     public float EditorMinimumWidth { get; init; }
     public float PanelHeight { get; init; }
     public float PanelMinimumHeight { get; init; }
+    /// <summary>How wide the panel is where it stands beside the code.</summary>
+    public float PanelWidth { get; init; }
+    public float PanelMinimumWidth { get; init; }
     public float EditorMinimumHeight { get; init; }
     public float SearchWidth { get; init; }
     public float QuickWidth { get; init; }
@@ -98,6 +101,8 @@ public sealed record WorkbenchLayout
     public required ActivityBarLayout ActivityBar { get; init; }
     /// <summary>The buttons at the end of a row of tabs.</summary>
     public required string[] TabRow { get; init; }
+    /// <summary>The views that are in the second side bar until a person moves them.</summary>
+    public required string[] SecondSideBar { get; init; }
     public required string[] Panels { get; init; }
     public required StatusBarLayout StatusBar { get; init; }
     public required Dictionary<string, string> Icons { get; init; }

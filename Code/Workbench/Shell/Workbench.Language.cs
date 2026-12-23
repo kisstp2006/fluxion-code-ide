@@ -340,7 +340,7 @@ public sealed partial class Workbench
                     _editor.Code.SetClassifications(tab.Document, colors);
                     _liveProblems = reply.Problems;
                     _problemsAreOld = true;
-                    if (_sideBarShown && _sideView == OutlineView) RequestOutline();
+                    if (IsViewShown(OutlineView)) RequestOutline();
                 });
 
                 await Task.Delay(LintDelay, stop).ConfigureAwait(false);

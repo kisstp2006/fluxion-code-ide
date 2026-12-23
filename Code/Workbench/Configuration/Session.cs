@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Code.Workbench.Shell;
+
 namespace Fluxion.Code.Workbench.Configuration;
 
 public sealed record OpenFile(string Path, int Line, int Column)
@@ -64,10 +66,17 @@ public sealed record Session
     public bool ExplorerShowsFiles { get; set; }
     public string? SideView { get; set; }
     public bool SideBarShown { get; set; } = true;
+    public float? SideWidth { get; set; }
+    /// <summary>The views in the second side bar, or null for those the layout names.</summary>
+    public string[]? SecondViews { get; set; }
+    public string? SecondView { get; set; }
+    public bool SecondBarShown { get; set; }
+    public float? SecondWidth { get; set; }
     public string? PanelView { get; set; }
     public bool PanelShown { get; set; } = true;
-    public float? SideWidth { get; set; }
+    public GridEdge PanelEdge { get; set; } = GridEdge.Below;
     public float? PanelHeight { get; set; }
+    public float? PanelWidth { get; set; }
 
     /// <summary>The last session, or an empty one where there is none that can be read.</summary>
     public static Session Load(WorkbenchData data)

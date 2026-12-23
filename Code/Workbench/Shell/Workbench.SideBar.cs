@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Code.EditorCore.Languages;
 using Fluxion.Code.Tooling.Client;
+using Fluxion.Code.Workbench.Configuration;
 using Fluxion.Code.Workbench.Workspace;
 using Fluxion.RendererCore.UI;
 
@@ -9,18 +10,87 @@ namespace Fluxion.Code.Workbench.Shell;
 public sealed partial class Workbench
 {
     private const string ExplorerView = "view.explorer", SearchView = "view.search", OutlineView = "view.outline", ChangesView = "view.changes";
-    private string _sideView = ExplorerView;
-    private bool _sideBarShown = true;
-    private float _sideWidth;
+    private const string SideViewMenu = "sideView";
+    private static readonly string[] SideViews = [ExplorerView, SearchView, ChangesView, OutlineView];
+    private readonly SideBar _firstBar = new(isSecond: false), _secondBar = new(isSecond: true);
+    /// <summary>The views that are in the second side bar. All others are in the first one.</summary>
+    private readonly HashSet<string> _secondViews = [];
+
+    /// <summary>A side bar shows one of its views: the first beside the buttons for them, the second at the other end of the window.</summary>
+    private sealed class SideBar(bool isSecond)
+    {
+        public bool IsSecond => isSecond;
+        public string Pane { get; } = isSecond ? "second-pane" : "project-pane";
+        public string Splitter { get; } = isSecond ? "second-splitter" : "side-splitter";
+        /// <summary>The view in it, or null where all are in the other one.</summary>
+        public string? View { get; set; }
+        public bool IsShown { get; set; }
+        public float Width { get; set; }
+    }
+
+    private SideBar BarOf(string view) => _secondViews.Contains(view) ? _secondBar : _firstBar;
+    private bool IsViewShown(string view) => BarOf(view) is { IsShown: true } bar && bar.View == view;
+
+    /// <summary>What a command moves: the view its menu was opened on, else the one in the first side bar.</summary>
+    private string? TargetView => _contextMenu is { Name: SideViewMenu } menu ? menu.Path : _firstBar.View;
+
+    private void AddSideBarCommands()
+    {
+        foreach (var view in SideViews) _commands.Add(view, () => ShowSideView(view), isOn: () => IsViewShown(view));
+        _commands.Add("view.sideBar", () => ShowBar(_firstBar), () => _firstBar.View is not null, () => _firstBar.IsShown);
+        _commands.Add("view.secondSideBar", () => ShowBar(_secondBar), () => _secondBar.View is not null, () => _secondBar.IsShown);
+        _commands.Add("view.moveView", () => MoveView(TargetView!), () => TargetView is not null);
+    }
+
+    private void ShowBar(SideBar bar)
+    {
+        GoToMain();
+        bar.IsShown = LeaveZen() || !bar.IsShown;
+        if (bar.IsShown) RenewView(bar.View!);
+    }
 
     private void ShowSideView(string view, bool toggles = true)
     {
         GoToMain();
-        _sideBarShown = LeaveZen() || !toggles || !_sideBarShown || _sideView != view;
-        _sideView = view;
-        if (_sideBarShown && view == SearchView) _editor.Interface.SetFocus(_text[SearchField]);
-        if (_sideBarShown && view == OutlineView) RequestOutline();
-        if (_sideBarShown && view == ChangesView) RefreshGit();
+        var bar = BarOf(view);
+        bar.IsShown = LeaveZen() || !toggles || !bar.IsShown || bar.View != view;
+        bar.View = view;
+        if (!bar.IsShown) return;
+        if (view == SearchView) _editor.Interface.SetFocus(_text[SearchField]);
+        RenewView(view);
+    }
+
+    private void RenewView(string view)
+    {
+        if (view == OutlineView) RequestOutline();
+        if (view == ChangesView) RefreshGit();
+    }
+
+    /// <summary>Has a view in the other side bar from now on, and shows it there.</summary>
+    private void MoveView(string view)
+    {
+        var from = BarOf(view);
+        if (!_secondViews.Remove(view)) _secondViews.Add(view);
+        if (from.View == view) from.View = FirstOf(from);
+        if (from.View is null) from.IsShown = false;
+        else if (from.IsShown) RenewView(from.View);
+        ShowSideView(view, toggles: false);
+    }
+
+    private string? FirstOf(SideBar bar) => Array.Find(SideViews, view => BarOf(view) == bar);
+
+    private void RestoreSideBars(Session session)
+    {
+        _secondViews.Clear();
+        _secondViews.UnionWith(session.SecondViews ?? _layout.SecondSideBar);
+        Restore(_firstBar, session.SideView, session.SideBarShown, session.SideWidth);
+        Restore(_secondBar, session.SecondView, session.SecondBarShown, session.SecondWidth);
+
+        void Restore(SideBar bar, string? view, bool isShown, float? width)
+        {
+            bar.View = SideViews.Contains(view) && BarOf(view!) == bar ? view : FirstOf(bar);
+            (bar.IsShown, bar.Width) = (isShown && bar.View is not null, width ?? _metrics.SideWidth);
+        }
     }
 
     private void DrawActivityBar(Ui ui)
@@ -40,12 +110,14 @@ public sealed partial class Workbench
         CommandButton(ui, "activity", command, _metrics.ActivityButton, _metrics.ActivityIcon, showsState: true,
             color: _commands.Find(command)!.IsOn ? ui.Ink(Inks.Text) : null);
 
-    private void DrawSideBar(Ui ui)
+    private void DrawSideBar(Ui ui, SideBar bar)
     {
-        var most = Math.Min(_metrics.SideMaximumWidth, _width - _metrics.ActivityWidth - _metrics.EditorMinimumWidth);
-        _sideWidth = Math.Clamp(_sideWidth, _metrics.SideMinimumWidth, Math.Max(_metrics.SideMinimumWidth, most));
-        BeginPane(ui, "project-pane", Sizing.Fixed(_sideWidth), Sizing.Grow());
-        switch (_sideView)
+        var other = bar.IsSecond ? _firstBar : _secondBar;
+        var most = Math.Min(_metrics.SideMaximumWidth, _width - _metrics.ActivityWidth - _metrics.EditorMinimumWidth - (other.IsShown ? other.Width : 0));
+        var width = bar.Width = Math.Clamp(bar.Width, _metrics.SideMinimumWidth, Math.Max(_metrics.SideMinimumWidth, most));
+        if (bar.IsSecond) DrawSplitter(ui, bar.Splitter, ref width, _metrics.SideMinimumWidth, most, vertical: false, grows: -1);
+        BeginPane(ui, bar.Pane, Sizing.Fixed(width), Sizing.Grow());
+        switch (bar.View)
         {
             case SearchView: DrawSearchView(ui); break;
             case OutlineView: DrawOutline(ui); break;
@@ -54,7 +126,15 @@ public sealed partial class Workbench
         }
 
         ui.Close();
-        DrawSplitter(ui, "side-splitter", ref _sideWidth, _metrics.SideMinimumWidth, most, vertical: false, grows: 1);
+        if (!bar.IsSecond) DrawSplitter(ui, bar.Splitter, ref width, _metrics.SideMinimumWidth, most, vertical: false, grows: 1);
+        bar.Width = width;
+    }
+
+    /// <summary>Ends the strip above a view. The second side bar has no button beside it, so it is put away with one here.</summary>
+    private void EndViewHeader(Ui ui, string view)
+    {
+        if (BarOf(view).IsSecond && IconButton(ui, _text["second-hide"], "close", Word("side.hide"))) Later(() => _secondBar.IsShown = false);
+        ui.Close();
     }
 
     private void BeginPane(Ui ui, string id, Sizing width, Sizing height) => ui.Open(new Declaration
@@ -74,7 +154,7 @@ public sealed partial class Workbench
             CommandButton(ui, "explorer", "explorer.collapse");
         }
 
-        ui.Close();
+        EndViewHeader(ui, ExplorerView);
         if (_tree is null) DrawEmpty(ui, "folder", "explorer.closed", "welcome.hint");
         else if (ShowsSolution)
         {
@@ -122,7 +202,7 @@ public sealed partial class Workbench
     private void DrawOutline(Ui ui)
     {
         BeginHeader(ui, Word("view.outline"));
-        ui.Close();
+        EndViewHeader(ui, OutlineView);
         if (_outline.Length == 0)
         {
             DrawEmpty(ui, "outline", "outline.empty", "outline.emptyHint");

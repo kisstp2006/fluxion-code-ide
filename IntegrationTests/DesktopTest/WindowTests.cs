@@ -172,5 +172,9 @@ internal sealed partial class DesktopFixture
     public void Send(in Event happened) => workbench.Handle(happened);
 
     /// <summary>Opens what a session holds, as at the start of the program.</summary>
-    public void Restore(Fluxion.Code.Workbench.Configuration.Session session) => workbench.RestoreFiles(session);
+    public void Restore(Fluxion.Code.Workbench.Configuration.Session session)
+    {
+        workbench.RestoreLayout(session);
+        workbench.RestoreFiles(session);
+    }
 }

@@ -8,15 +8,13 @@ namespace Fluxion.Code.Workbench.Shell;
 /// <summary>What was open when the program was last closed, and comes back with it.</summary>
 public sealed partial class Workbench
 {
-    private void RestoreLayout()
+    internal void RestoreLayout(Session session)
     {
-        _sideWidth = _session.SideWidth ?? _metrics.SideWidth;
-        _panelHeight = _session.PanelHeight ?? _metrics.PanelHeight;
-        _sideView = _session.SideView ?? ExplorerView;
-        _sideBarShown = _session.SideBarShown;
-        _showsFiles = _session.ExplorerShowsFiles;
-        _panel = _session.PanelView is { } panel && _layout.Panels.Contains(panel) ? panel : ProblemsPanel;
-        _panelShown = _session.PanelShown;
+        RestoreSideBars(session);
+        _showsFiles = session.ExplorerShowsFiles;
+        _panel = session.PanelView is { } panel && _layout.Panels.Contains(panel) ? panel : ProblemsPanel;
+        (_panelShown, _panelEdge) = (session.PanelShown, session.PanelEdge);
+        (_panelHeight, _panelWidth) = (session.PanelHeight ?? _metrics.PanelHeight, session.PanelWidth ?? _metrics.PanelWidth);
     }
 
     /// <summary>Opens the files of a session, each where it was. They are read in the background, and the window is there meanwhile.</summary>
@@ -101,8 +99,10 @@ public sealed partial class Workbench
         foreach (var window in _windows) KeepBounds(window);
         var session = _session with
         {
-            Workspace = _tree?.Root.Path, Project = _workspaceProject, SideView = _sideView, SideBarShown = _sideBarShown,
-            PanelView = _panel, PanelShown = _panelShown, SideWidth = _sideWidth, PanelHeight = _panelHeight, ExplorerShowsFiles = _showsFiles,
+            Workspace = _tree?.Root.Path, Project = _workspaceProject, ExplorerShowsFiles = _showsFiles,
+            SideView = _firstBar.View, SideBarShown = _firstBar.IsShown, SideWidth = _firstBar.Width,
+            SecondViews = [.. SideViews.Where(_secondViews.Contains)], SecondView = _secondBar.View, SecondBarShown = _secondBar.IsShown, SecondWidth = _secondBar.Width,
+            PanelView = _panel, PanelShown = _panelShown, PanelEdge = _panelEdge, PanelHeight = _panelHeight, PanelWidth = _panelWidth,
             Windows = [.. _windows.Select(window => new SavedWindow { Bounds = window.Bounds, ActiveSide = window.Sides.IndexOf(window.Side), Grid = window.Grid.Keep(Keep) })],
             ActiveWindow = _windows.IndexOf(_typed),
         };

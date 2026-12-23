@@ -267,7 +267,7 @@ public sealed partial class Workbench
             CommandButton(ui, "changes", "git.refresh");
         }
 
-        ui.Close();
+        EndViewHeader(ui, ChangesView);
         if (_repository is null)
         {
             DrawEmpty(ui, "changes", "git.noRepository", "git.noRepositoryHint");

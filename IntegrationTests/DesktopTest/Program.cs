@@ -957,7 +957,7 @@ var memoryTests = new (string Name, Action<DesktopFixture> Run)[]
 };
 
 var testCount = 0;
-RunAll([.. tests, .. ViewTests.All, .. SideTests.All, .. TabTests.All, .. WindowTests.All], null);
+RunAll([.. tests, .. ViewTests.All, .. SideTests.All, .. TabTests.All, .. WindowTests.All, .. BarTests.All], null);
 RunAll(memoryTests, new ToolingPaths("none.dll", "none.dll"));
 
 void RunAll((string Name, Action<DesktopFixture> Run)[] all, ToolingPaths? tooling)

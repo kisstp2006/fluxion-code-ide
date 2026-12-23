@@ -7,37 +7,6 @@ namespace Fluxion.Code.Workbench.Shell;
 
 public sealed partial class Workbench
 {
-    private const string ProblemsPanel = "problems", OutputPanel = "output";
-    private string _panel = ProblemsPanel;
-    private bool _panelShown = true;
-    private float _panelHeight;
-
-    private void ShowPanel(string panel, bool toggles = true)
-    {
-        if (panel == TerminalPanel)
-        {
-            ShowTerminal();
-            return;
-        }
-
-        _panelShown = LeaveZen() || !toggles || !_panelShown || _panel != panel;
-        _panel = panel;
-    }
-
-    private void DrawEditorsAndPanel(Ui ui)
-    {
-        ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom });
-        DrawSides(ui);
-        if (_panelShown)
-        {
-            var most = _height - _metrics.ToolbarHeight - _metrics.StatusHeight - _metrics.EditorMinimumHeight - _metrics.TabHeight;
-            DrawSplitter(ui, "panel-splitter", ref _panelHeight, _metrics.PanelMinimumHeight, most, vertical: true, grows: -1);
-            DrawPanel(ui);
-        }
-
-        ui.Close();
-    }
-
     private void DrawBanners(Ui ui, EditorSide side, DocumentTab file)
     {
         if (file.Document.IsReadOnly) DrawBanner(ui, side, Word("banner.readOnly"), null);

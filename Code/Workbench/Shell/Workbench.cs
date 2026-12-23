@@ -91,7 +91,7 @@ public sealed partial class Workbench : IDisposable
         _settings.Changed += _ => ApplySettings();
         TellProblems();
 
-        RestoreLayout();
+        RestoreLayout(_session);
         if (_options.WorkspaceRoot is { } root) OpenWorkspace(root, _options.WorkspaceProject);
         if (_editor.Document.Path.Length > 0) AddTab(_editor.Document);
         UpdateTitle();
@@ -154,8 +154,9 @@ public sealed partial class Workbench : IDisposable
             DrawToolbar(ui);
             ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Padding = new Padding { Right = _metrics.Gap } });
             DrawActivityBar(ui);
-            if (_sideBarShown) DrawSideBar(ui);
+            if (_firstBar.IsShown) DrawSideBar(ui, _firstBar);
             DrawEditorsAndPanel(ui);
+            if (_secondBar.IsShown) DrawSideBar(ui, _secondBar);
             ui.Close();
             DrawStatusBar(ui);
         }

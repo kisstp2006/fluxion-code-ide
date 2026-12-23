@@ -357,6 +357,10 @@ static void DataIsWhole()
     foreach (var command in layout.Tints.Keys)
         if (!layout.Icons.ContainsKey(command)) throw new InvalidOperationException($"The tint of {command} is on nothing.");
     Equal(0, new Keymap(data).Unknown.Count);
+    // Together these write what is third on a key, as braces are on many keyboards.
+    foreach (var written in data.Keys.Values.SelectMany(static context => context.Keys))
+        foreach (var stroke in written.Split(' '))
+            if (Chord.TryParse(stroke, out var chord) && chord.Mods.HasFlag(Mods.Control | Mods.Alt) && chord.Key < Key.Escape) throw new InvalidOperationException($"{written} keeps a letter from being written.");
     True(data.Themes.Count >= 3 && data.Locales.Count >= 2);
 
     var root = Path.Combine(AppContext.BaseDirectory, "Data", "Base", "Locales");

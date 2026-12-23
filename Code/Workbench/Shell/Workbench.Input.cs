@@ -196,7 +196,10 @@ public sealed partial class Workbench
             OpenContextMenu("editor", null);
         }
         else if (TabAtPointer() is { Tab.File: { } file } at) OpenContextMenu("tab", file.Document.Path, at);
-        else if (_sideBarShown && _sideView == ExplorerView && _tree is not null && _editor.Interface.IsPointerWithin(_text["project-pane"]))
+        else if (Array.Find(SideViews, view => _editor.Interface.IsPointerWithin(_text.Id("activity", view))) is { } button) OpenContextMenu(SideViewMenu, button);
+        else if (_editor.Interface.IsPointerWithin(_text[PanelTabs])) OpenContextMenu(PanelMenu, null);
+        else if (BarAtPointer() is { View: { } view } && (view != ExplorerView || _tree is null)) OpenContextMenu(SideViewMenu, view);
+        else if (IsViewShown(ExplorerView) && _tree is not null && _editor.Interface.IsPointerWithin(_text[BarOf(ExplorerView).Pane]))
         {
             if (ShowsSolution)
             {
@@ -214,6 +217,8 @@ public sealed partial class Workbench
             OpenContextMenu("tree", _tree.Root.Path);
         }
     }
+
+    private SideBar? BarAtPointer() => Array.Find([_firstBar, _secondBar], bar => bar.IsShown && _editor.Interface.IsPointerWithin(_text[bar.Pane]));
 
     /// <summary>Moves what is under the pointer by as many lines as a person set for a notch of the wheel.</summary>
     /// <param name="x">The notches to the right.</param>

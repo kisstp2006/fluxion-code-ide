@@ -170,12 +170,8 @@ public sealed partial class Workbench
     private void AddViewCommands()
     {
         _commands.Add("view.palette", () => OpenQuickPick(PrefixOf("commands")));
-        foreach (var view in (string[])[ExplorerView, SearchView, OutlineView, ChangesView])
-            _commands.Add(view, () => ShowSideView(view), isOn: () => _sideBarShown && _sideView == view);
-        foreach (var panel in _layout.Panels)
-            _commands.Add($"view.{panel}", () => ShowPanel(panel), isOn: () => _panelShown && _panel == panel);
-        _commands.Add("view.sideBar", () => _sideBarShown = LeaveZen() || !_sideBarShown, isOn: () => _sideBarShown);
-        _commands.Add("view.panel", () => _panelShown = LeaveZen() || !_panelShown, isOn: () => _panelShown);
+        AddSideBarCommands();
+        AddPanelCommands();
         _commands.Add("view.theme", PickTheme);
         _commands.Add("view.language", PickLocale);
         _commands.Add("view.zoomIn", () => _settings.Set(FontSizeSetting, _settings.Number(FontSizeSetting) + 1));
