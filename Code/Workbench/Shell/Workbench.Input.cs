@@ -26,7 +26,7 @@ public sealed partial class Workbench
         : _editor.Interface.IsFocused(_text[MessageField]) ? [MessageKeys, FieldKeys, GlobalKeys]
         : IsTerminalFocused ? [TerminalKeys]
         : _editor.Interface.IsFocused(_text[FindField]) || _editor.Interface.IsFocused(_text[ReplaceField]) ? [FindKeys, FieldKeys, GlobalKeys]
-        : _page is { Answer: not null } page && TakesPageKeys(page) ? page.Id == PackagesPage ? [PackageKeys, PageKeys, FieldKeys, GlobalKeys] : [PageKeys, FieldKeys, GlobalKeys]
+        : FrontPage is { Answer: not null } page && TakesPageKeys(page) ? page.Id == PackagesPage ? [PackageKeys, PageKeys, FieldKeys, GlobalKeys] : [PageKeys, FieldKeys, GlobalKeys]
         : _editor.Interface.FocusedEdit(out _) ? [FieldKeys, GlobalKeys]
         : [GlobalKeys];
 
@@ -41,7 +41,10 @@ public sealed partial class Workbench
 
     internal void Handle(in Event happened)
     {
-        if (happened.Window != 0 && happened.Window != _window.Id) return;
+        if (WindowOf(happened.Window) is not { } window) return;
+        // A window that is pressed in or brought forward is typed in from then on.
+        if (window != _typed && happened is { Kind: EventKind.MouseButton, Button.Action: not KeyAction.Release } or { Kind: EventKind.Focus, State.Value: true }) GoTo(window.Side);
+        TurnTo(window);
         if (happened.Kind is EventKind.MouseButton or EventKind.Focus) _waitingKey = null;
         switch (happened.Kind)
         {
@@ -53,7 +56,7 @@ public sealed partial class Workbench
                 RefreshGit();
                 break;
             case EventKind.FramebufferResize:
-                _graphics.Resize(happened.Size.Width, happened.Size.Height);
+                window.Graphics.Resize(happened.Size.Width, happened.Size.Height);
                 break;
             case EventKind.Scale:
                 // On another screen, or after its setting changed, the window shows as much as before.
@@ -92,17 +95,16 @@ public sealed partial class Workbench
                 break;
         }
 
-        _redrawRequested = true;
+        // Where the pointer goes nothing changes in the other windows.
+        if (happened.Kind == EventKind.Cursor) window.NeedsFrame = true;
+        else _redrawRequested = true;
+        TurnTo(_typed);
     }
 
     private void SetPointer(double x, double y, bool down)
     {
         // The interface keeps one button transition. Consume it before another pointer event replaces it.
-        if (_editor.Interface.PointerState().State is PointerState.PressedThisFrame or PointerState.ReleasedThisFrame)
-        {
-            _redrawRequested = true;
-            DrawPendingFrame();
-        }
+        if (_editor.Interface.PointerState().State is PointerState.PressedThisFrame or PointerState.ReleasedThisFrame) DrawInBetween();
 
         _leftButtonDown = down;
         _editor.Interface.SetPointer((float)x, (float)y, down);
@@ -128,13 +130,13 @@ public sealed partial class Workbench
         if (!_editor.Interface.IsPointerWithin(_text[ColorPopup])) ClosePicker(keeps: true);
         ClearLanguagePopup();
         if (_dialog is not null) return;
+        if (_menu is null && _contextMenu is null && _quick is null && SideAtPointer() is { } side) GoTo(side);
         switch (button.Button)
         {
             case MouseButton.Left when surface is CodeView view && _menu is null && _contextMenu is null && PressColor(view, x, y):
                 break;
             case MouseButton.Left when surface is not null && _menu is null && _contextMenu is null:
                 _pressed = surface;
-                ActivatePressed(surface);
                 if (surface is CodeView code) code.Press(x, y, (button.Mods & Mods.Shift) != 0, addsCaret: (button.Mods & Mods.Alt) != 0);
                 else surface.Press(x, y, (button.Mods & Mods.Shift) != 0);
                 _editor.WakeCaret();
@@ -143,8 +145,8 @@ public sealed partial class Workbench
             case MouseButton.Right:
                 OpenContextMenuAt(x, y, surface);
                 break;
-            case MouseButton.Middle when TabAtPointer() is { } tab:
-                CloseTab(tab);
+            case MouseButton.Middle when TabAtPointer() is { } at:
+                CloseTab(at.Side, at.Tab);
                 break;
             case MouseButton.Middle when surface is CodeView view && _settings.IsOn("editor.middleScroll"):
                 StartGliding(view, x, y);
@@ -158,23 +160,15 @@ public sealed partial class Workbench
         }
     }
 
-    private void ActivatePressed(TextSurface surface)
-    {
-        if (surface is CodeView side && _editor.Sides.Contains(side)) ActivateSide(side);
-    }
-
     /// <summary>The surface that has the pointer until its button goes up.</summary>
     private TextSurface? _pressed;
-
-    private DocumentTab? TabAtPointer() => _tabs.Find(tab => _editor.Interface.IsPointerWithin(tab.Id));
 
     private void OpenContextMenuAt(float x, float y, TextSurface? surface)
     {
         CloseMenus();
         if (surface == _editor.Terminal) OpenContextMenu(TerminalMenu, null);
-        else if (surface is not null && surface != _editor.Compared)
+        else if (surface == _editor.Code)
         {
-            ActivatePressed(surface);
             var buffer = _editor.Document.Buffer;
             var offset = _editor.Code.OffsetAtPoint(x, y);
             // A click in the selection keeps it: it is what the menu is for.
@@ -186,7 +180,7 @@ public sealed partial class Workbench
 
             OpenContextMenu("editor", null);
         }
-        else if (TabAtPointer() is { } tab) OpenContextMenu("tab", tab.Document.Path);
+        else if (TabAtPointer() is { Tab.File: { } file } at) OpenContextMenu("tab", file.Document.Path, at);
         else if (_sideBarShown && _sideView == ExplorerView && _tree is not null && _editor.Interface.IsPointerWithin(_text["project-pane"]))
         {
             if (ShowsSolution)
@@ -348,8 +342,7 @@ public sealed partial class Workbench
     private void SettleFields(bool beforeKey)
     {
         if (_fills.Count == 0 && !(beforeKey && _fieldWasTyped)) return;
-        _redrawRequested = true;
-        DrawPendingFrame();
+        DrawInBetween();
     }
 
     /// <summary>Takes what was typed into the shell's fields since the last frame.</summary>
@@ -362,7 +355,7 @@ public sealed partial class Workbench
             RefreshQuickItems();
         }
 
-        if (_findShown)
+        if (_findShown && _here == _typed)
         {
             if (Changed(FindField, _find.Text, out var find)) SetFind(_find with { Text = find });
             if (Changed(ReplaceField, _replacement, out var replacement)) _replacement = replacement;
@@ -378,7 +371,9 @@ public sealed partial class Workbench
             _redrawRequested = true;
         }
 
-        ReadPage();
+        if (_here != _main) return;
+        foreach (var side in _main.Sides)
+            if (side.Front?.Page is { } page) ReadPage(page);
     }
 
     private bool Changed(string field, string known, out string value)
@@ -398,8 +393,8 @@ public sealed partial class Workbench
                 (uint)MathF.Ceiling(Math.Max(caret.Height, _editor.Interface.Sizes.FontSize)));
 
         var cursor = _editor.Interface.Cursor();
-        if (_cursor == cursor) return;
-        _cursor = cursor;
+        if (_here.Cursor == cursor) return;
+        _here.Cursor = cursor;
         _window.CursorShape = cursor == Cursor.None ? CursorShape.Arrow : (CursorShape)(cursor - 1);
     }
 }

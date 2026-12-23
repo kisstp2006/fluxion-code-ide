@@ -30,7 +30,7 @@ public sealed partial class Workbench
     private void LaterLookAtCredit(Credit credit) => Later(() => LookAtCredit(credit));
 
     /// <summary>What the program runs on, a line each: what is asked first of who tells of an error.</summary>
-    private string[] SystemLines => _systemLines ??= [$".NET {Environment.Version}", RuntimeInformation.OSDescription, $"{_graphics.Device.Info.Renderer}, {_graphics.Device.Info.Name}"];
+    private string[] SystemLines => _systemLines ??= [$".NET {Environment.Version}", RuntimeInformation.OSDescription, $"{_main.Graphics.Device.Info.Renderer}, {_main.Graphics.Device.Info.Name}"];
 
     /// <summary>In English whatever the language is: it is for who mends the program.</summary>
     private void CopyVersion()

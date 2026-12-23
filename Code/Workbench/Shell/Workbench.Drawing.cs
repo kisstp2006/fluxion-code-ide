@@ -8,7 +8,7 @@ namespace Fluxion.Code.Workbench.Shell;
 public sealed partial class Workbench
 {
     private const float Lit = 0.6f;
-    private (string Id, float Size, float At)? _dragged;
+    private (byte[] Id, float Size, float At)? _dragged;
 
     private string Word(string id) => _locale[id];
 
@@ -45,8 +45,7 @@ public sealed partial class Workbench
     private void LaterOpen(string path) => Later(() => RequestDocumentOpen(path));
     private void LaterOpenWorkspace(string path) => Later(() => { _menu = null; RequestOpen(path); });
     private void LaterGo(SourceLocation location) => Later(() => NavigateTo(location));
-    private void LaterActivate(DocumentTab tab) => Later(() => Activate(tab));
-    private void LaterClose(DocumentTab tab) => Later(() => CloseTab(tab));
+
 
     private static void Fill(Ui ui) => ui.Empty(new Declaration { Width = Sizing.Grow() });
 
@@ -121,7 +120,7 @@ public sealed partial class Workbench
         _searchSummary.Forget();
         _findCount.Forget();
         _callCount.Forget();
-        foreach (var page in _pages) RenewFields(page);
+        foreach (var page in Pages) RenewFields(page);
     }
 
     /// <summary>A line of a list. Close it with <see cref="EndControl"/>.</summary>
@@ -152,22 +151,31 @@ public sealed partial class Workbench
     /// <summary>The gap between two panes, which sizes them. A size grows with <paramref name="grows"/>: 1 along the axis, -1 against it.</summary>
     private void DrawSplitter(Ui ui, string id, ref float size, float least, float most, bool vertical, int grows)
     {
-        var bytes = _text[id];
+        Pull(ui, _text[id], ref size, vertical, grows);
+        size = Math.Clamp(size, least, Math.Max(least, most));
+        DrawSplitterLine(ui, _text[id], vertical);
+    }
+
+    /// <summary>Has a size follow the pointer while its splitter is held.</summary>
+    /// <returns>Whether it is.</returns>
+    private bool Pull(Ui ui, byte[] splitter, ref float size, bool vertical, int grows)
+    {
         var pointer = ui.PointerState();
         var along = (vertical ? pointer.Position.Y : pointer.Position.X) / _scale;
-        if (pointer.State == PointerState.PressedThisFrame && ui.IsPointerOver(bytes)) _dragged = (id, size, along);
-        if (_dragged is { } drag && drag.Id == id)
-        {
-            size = drag.Size + (along - drag.At) * grows;
-            if (pointer.State is not (PointerState.Pressed or PointerState.PressedThisFrame)) _dragged = null;
-        }
+        if (pointer.State == PointerState.PressedThisFrame && ui.IsPointerOver(splitter)) _dragged = (splitter, size, along);
+        if (_dragged is not { } drag || drag.Id != splitter) return false;
+        size = drag.Size + (along - drag.At) * grows;
+        if (pointer.State is not (PointerState.Pressed or PointerState.PressedThisFrame)) _dragged = null;
+        return true;
+    }
 
-        size = Math.Clamp(size, least, Math.Max(least, most));
-        var lit = _dragged?.Id == id || ui.IsPointerOver(bytes);
+    private void DrawSplitterLine(Ui ui, byte[] id, bool vertical)
+    {
+        var lit = _dragged?.Id == id || ui.IsPointerOver(id);
         var thickness = Sizing.Fixed(_metrics.Gap);
         ui.Empty(new Declaration
         {
-            Id = Str.Of(bytes), Width = vertical ? Sizing.Grow() : thickness, Height = vertical ? thickness : Sizing.Grow(),
+            Id = Str.Of(id), Width = vertical ? Sizing.Grow() : thickness, Height = vertical ? thickness : Sizing.Grow(),
             BackgroundColor = lit ? ui.Ink(Inks.Accent) with { A = Lit } : default, CornerRadius = Corners.All(_metrics.Gap / 2f),
             Cursor = (byte)(vertical ? Cursor.ResizeNs : Cursor.ResizeEw), Capture = true, PreserveFocus = true,
         });

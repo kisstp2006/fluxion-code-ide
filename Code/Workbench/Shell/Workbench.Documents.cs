@@ -16,7 +16,6 @@ namespace Fluxion.Code.Workbench.Shell;
 public sealed partial class Workbench
 {
     private const int MostPlaces = 100;
-    private readonly List<DocumentTab> _tabs = [];
     private readonly HashSet<string> _openingPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _savingPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<SourceLocation> _placesBack = [];
@@ -32,83 +31,6 @@ public sealed partial class Workbench
     private int _untitledCount;
 
     private enum DialogPurpose { File, Folder, Solution, Compare, Project, Pick }
-
-    /// <summary>An open file with what the shell keeps of it.</summary>
-    private sealed class DocumentTab
-    {
-        public DocumentTab(EditorDocument document, LanguageDefinition? language, string? root)
-        {
-            Document = document;
-            Language = language;
-            Name = Path.GetFileName(document.Path);
-            Id = Pin($"document:{document.Path}");
-            CloseId = Pin($"document:{document.Path}:close");
-            EncodingName = document.EncodingName;
-            var shown = root is not null && !document.IsUntitled && IsWithin(document.Path, root) ? Path.GetRelativePath(root, document.Path) : document.Path;
-            Crumbs = shown.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
-        }
-
-        public EditorDocument Document { get; }
-        public LanguageDefinition? Language { get; }
-        public string Name { get; }
-        public byte[] Id { get; }
-        public byte[] CloseId { get; }
-        public string EncodingName { get; }
-        public string[] Crumbs { get; }
-        public bool HasChangedOnDisk { get; set; }
-        /// <summary>What was picked for the file here, over what it says itself.</summary>
-        public FileIndentation Indentation { get; set; }
-        /// <summary>The revision last coloured without the compiler, or -1.</summary>
-        public long LexedRevision { get; set; } = -1;
-        public bool HasCompilerColors { get; set; }
-        /// <summary>The text of the last commit, or null where the file is not in one.</summary>
-        public LineComparison? Committed { get; set; }
-        /// <summary>What it is shown beside, if it is.</summary>
-        public Comparison? Compared { get; set; }
-        /// <summary>The changes that are shown, and are stepped through and reverted.</summary>
-        public LineComparison? ShownLines => Compared?.Lines ?? Committed;
-
-        private static byte[] Pin(string text)
-        {
-            var bytes = GC.AllocateUninitializedArray<byte>(Encoding.UTF8.GetByteCount(text), pinned: true);
-            Encoding.UTF8.GetBytes(text, bytes);
-            return bytes;
-        }
-    }
-
-    private DocumentTab? _active;
-
-    /// <summary>The tab being edited, if there is one.</summary>
-    private DocumentTab? ActiveTab => _active;
-
-    private DocumentTab? TabOf(string? path) => path is null ? null : _tabs.Find(tab => tab.Document.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
-
-    private DocumentTab AddTab(EditorDocument document)
-    {
-        var tab = new DocumentTab(document, _data.LanguageOf(Path.GetFileName(document.Path)), _tree?.Root.Path);
-        _tabs.Insert(_active is null ? _tabs.Count : _tabs.IndexOf(_active) + 1, tab);
-        Activate(tab);
-        return tab;
-    }
-
-    private void Activate(DocumentTab? tab)
-    {
-        _page = null;
-        _active = tab;
-        ClearLanguagePopup();
-        if (tab is not null && !ReferenceEquals(_editor.Document, tab.Document)) _editor.SetDocument(tab.Document);
-        if (tab is not null) ShowComparison(tab);
-        FocusEditor();
-        ApplyEditingRules();
-        _outline = [];
-        _outlineRevision = null;
-        _problemsAreOld = true;
-        UpdateFound();
-        CompleteNavigation();
-        ReadCommitted();
-        UpdateTitle();
-        _redrawRequested = true;
-    }
 
     /// <summary>Reads the indentation of the open files again, after what tells it changed.</summary>
     private void ReadStyles()
@@ -138,18 +60,6 @@ public sealed partial class Workbench
     }
 
     private string DescribeIndentation(bool usesTabs, int width) => _locale.Format(usesTabs ? "status.tabs" : "status.spaces", width);
-
-    private void StepTab(int by)
-    {
-        if (_active is null || _tabs.Count < 2) return;
-        Activate(_tabs[(_tabs.IndexOf(_active) + by + _tabs.Count) % _tabs.Count]);
-    }
-
-    private void FocusEditor()
-    {
-        if (_active is not null && _page is null) _editor.FocusSource();
-        else _editor.Interface.ClearFocus();
-    }
 
     // ---- Opening and closing
 
@@ -230,36 +140,6 @@ public sealed partial class Workbench
         }
     }
 
-    private void CloseTab(DocumentTab tab) => AskToSave(tab.Document.IsModified ? [tab] : [], () => RemoveTab(tab));
-
-    private void CloseTabs(DocumentTab[] tabs) => AskToSave([.. tabs.Where(tab => tab.Document.IsModified)], () =>
-    {
-        foreach (var tab in tabs) RemoveTab(tab);
-    });
-
-    private void RemoveTab(DocumentTab tab)
-    {
-        var index = _tabs.IndexOf(tab);
-        if (index < 0) return;
-        _tabs.RemoveAt(index);
-        Log("note.closed", tab.Document.Path);
-        _redrawRequested = true;
-        if (tab == _otherTab) _otherTab = null;
-        if (tab != _active) return;
-        if (_otherTab is not null)
-        {
-            // Its side goes with it.
-            ActivateSide(OtherSide);
-            _otherTab = null;
-            return;
-        }
-
-        if (_tabs.Count == 0) CloseFind();
-        var page = _page;
-        Activate(_tabs.Count == 0 ? null : _tabs[Math.Min(index, _tabs.Count - 1)]);
-        _page = page;
-    }
-
     // ---- Saving
 
     private void CreateUntitled() => AddTab(EditorDocument.CreateUntitled(_locale.Format("file.untitledName", ++_untitledCount)));
@@ -303,19 +183,24 @@ public sealed partial class Workbench
         });
     }
 
-    /// <summary>Gives a document that has another path now a tab with its name and its language.</summary>
-    private void Renamed(DocumentTab tab)
+    /// <summary>Has a document that has another path now go by its new name, and in its new language.</summary>
+    private void Renamed(DocumentTab file)
     {
-        var index = _tabs.IndexOf(tab);
+        var index = _tabs.IndexOf(file);
         if (index < 0) return;
-        var renamed = new DocumentTab(tab.Document, _data.LanguageOf(Path.GetFileName(tab.Document.Path)), _tree?.Root.Path) { Compared = tab.Compared, Indentation = tab.Indentation };
-        _tabs[index] = renamed;
-        _editor.Code.SetClassifications(tab.Document, []);
-        _editor.Code.SetChanges(tab.Document, []);
-        if (_otherTab == tab) _otherTab = renamed;
-        if (_active == tab) Activate(renamed);
+        var renamed = _tabs[index] = new DocumentTab(file.Document, _data.LanguageOf(Path.GetFileName(file.Document.Path)), _tree?.Root.Path) { Indentation = file.Indentation };
+        _editor.Code.SetClassifications(file.Document, []);
+        _editor.Code.SetChanges(file.Document, []);
+        foreach (var (side, tab) in PlacesOf(file).ToArray())
+        {
+            var again = new SideTab(side, renamed) { Compared = tab.Compared };
+            side.Tabs[side.Tabs.IndexOf(tab)] = again;
+            if (side.FileTab == tab) side.FileTab = again;
+            if (side.Front == tab) SetFront(side, again);
+        }
+
         _filesAreFresh = false;
-        if (_tree?.Find(Path.GetDirectoryName(tab.Document.Path)!) is { IsLoaded: true } folder) LoadFolder(folder);
+        if (_tree?.Find(Path.GetDirectoryName(file.Document.Path)!) is { IsLoaded: true } folder) LoadFolder(folder);
     }
 
     private void Save(DocumentTab[] tabs, Action? then = null)
@@ -577,7 +462,7 @@ public sealed partial class Workbench
     {
         get
         {
-            if (_active is not { Document: { IsReadOnly: false, IsUntitled: false } } tab) return null;
+            if (ActiveTab is not { Document: { IsReadOnly: false, IsUntitled: false } } tab) return null;
             var (line, column) = tab.Document.PositionAt(tab.Document.Buffer.Caret);
             return new SourceLocation(tab.Document.Path, line, column);
         }
@@ -621,7 +506,7 @@ public sealed partial class Workbench
 
     private void CompleteNavigation()
     {
-        if (_navigation is not { } wanted || !wanted.Location.Path.Equals(_active?.Document.Path, StringComparison.OrdinalIgnoreCase)) return;
+        if (_navigation is not { } wanted || !wanted.Location.Path.Equals(ActiveTab?.Document.Path, StringComparison.OrdinalIgnoreCase)) return;
         _navigation = null;
         _editor.GoTo(wanted.Location.Line, wanted.Location.Column);
         if (wanted.Length == 0) return;
@@ -647,7 +532,7 @@ public sealed partial class Workbench
         if (_tree is null || !_tree.Root.Path.Equals(_session.Workspace, StringComparison.OrdinalIgnoreCase) || !_settings.IsOn("files.restoreSession")) return;
         var turn = _workspaceTurn;
         var files = _session.Files.Where(file => File.Exists(file.Path) && TabOf(file.Path) is null).ToArray();
-        var active = _active?.Document.Path ?? _session.ActiveFile;
+        var active = ActiveTab?.Document.Path ?? _session.ActiveFile;
         InBackground(() => files.Select(file => (file, Document: TryOpen(file.Path))).Where(item => item.Document is not null).ToArray(), opened =>
         {
             if (turn != _workspaceTurn) return;
@@ -656,7 +541,6 @@ public sealed partial class Workbench
                 if (TabOf(file.Path) is not null) continue;
                 var offset = document!.OffsetAt(file.Line, file.Column);
                 document.Buffer.Select(offset, offset);
-                _active = _tabs.LastOrDefault();
                 AddTab(document);
                 _editor.Code.Show(offset, offset);
             }
@@ -675,7 +559,7 @@ public sealed partial class Workbench
     {
         var session = _session with
         {
-            Workspace = _tree?.Root.Path, Project = _workspaceProject, ActiveFile = _active?.Document.Path, SideView = _sideView, SideBarShown = _sideBarShown,
+            Workspace = _tree?.Root.Path, Project = _workspaceProject, ActiveFile = ActiveTab?.Document.Path, SideView = _sideView, SideBarShown = _sideBarShown,
             PanelView = _panel, PanelShown = _panelShown, SideWidth = _sideWidth, PanelHeight = _panelHeight, ExplorerShowsFiles = _showsFiles,
             Files = [.. _tabs.Where(tab => !tab.Document.IsReadOnly && !tab.Document.IsUntitled).Select(tab =>
             {

@@ -98,9 +98,9 @@ public sealed partial class Workbench
     {
         _workspaceTurn++;
         // The one in front goes last, so that no other is shown for a moment.
-        foreach (var tab in _tabs.OrderBy(tab => tab == _active).ToArray()) RemoveTab(tab);
+        foreach (var tab in _tabs.OrderBy(tab => tab == ActiveTab).ToArray()) RemoveTab(tab);
         _openingPaths.Clear();
-        foreach (var page in _pages.Where(static page => page.IsOfWorkspace).ToArray()) ClosePage(page);
+        foreach (var page in Pages.Where(static page => page.IsOfWorkspace).ToArray()) ClosePage(page);
         _projectEdits.Clear();
         _navigation = null;
         _placesBack.Clear();

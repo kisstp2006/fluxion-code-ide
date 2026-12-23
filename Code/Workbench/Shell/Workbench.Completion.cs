@@ -88,7 +88,7 @@ public sealed partial class Workbench
     {
         _editor.WakeCaret();
         TextEdited();
-        if (_active is not { } tab) return;
+        if (ActiveTab is not { } tab) return;
         if (!IsCSharp(tab.Document))
         {
             if (_offered is null && tab.Language is { Keywords.Length: > 0 } && _settings.IsOn("editing.completeWords")) OfferWords(asTyped: true);
@@ -120,7 +120,7 @@ public sealed partial class Workbench
     private void RequestCompletions(bool quietly)
     {
         // What is accepted goes to one place.
-        if (_active is not { } tab || _editor.Document.Buffer.HasSeveralCarets) return;
+        if (ActiveTab is not { } tab || _editor.Document.Buffer.HasSeveralCarets) return;
         if (_host is not { } host || !IsCSharp(tab.Document))
         {
             if (!quietly && !OfferPackages()) OfferWords(asTyped: false);
@@ -132,7 +132,7 @@ public sealed partial class Workbench
         var request = CaptureRequest(LanguageOperation.Complete, tab.Document.Path);
         _ = AskHost(host, request, reply =>
         {
-            if (stop.IsCancellationRequested || _active != tab) return;
+            if (stop.IsCancellationRequested || ActiveTab != tab) return;
             if (reply.Completion is not { } list)
             {
                 // An older, longer list may still be shown: nothing of it fits any more.
@@ -251,13 +251,13 @@ public sealed partial class Workbench
     /// <summary>Some entries change more than the word, as one that brings its namespace along: the service knows what.</summary>
     private void AcceptByService(long reply, int item)
     {
-        if (_host is not { } host || _active is not { } tab) return;
+        if (_host is not { } host || ActiveTab is not { } tab) return;
         var revision = tab.Document.Revision;
         var request = CaptureRequest(LanguageOperation.Accept, tab.Document.Path) with { Subject = reply, Item = item };
         _ = AskHost(host, request, answer =>
         {
             // Edits of another text would land in the wrong places.
-            if (_active != tab || tab.Document.Revision != revision || answer.Edits.Length == 0) return;
+            if (ActiveTab != tab || tab.Document.Revision != revision || answer.Edits.Length == 0) return;
             _editor.Code.ReplaceAll(answer.Edits.Select(edit => (edit.Start, edit.Length, edit.Text)), answer.Caret ?? CaretAfter(answer.Edits, request.Position));
             if (EditAt(answer.Edits, request.Position) is { } own)
                 _recorder?.Replaced(request.Position - own.Start, Math.Max(0, own.Start + own.Length - request.Position), own.Text, _editor.Document.Buffer);
@@ -286,11 +286,11 @@ public sealed partial class Workbench
 
     private void RequestCall(bool quietly)
     {
-        if (_host is not { } host || _active is not { } tab) return;
+        if (_host is not { } host || ActiveTab is not { } tab) return;
         var stop = Renew(ref _callStop, host.Token);
         _ = AskHost(host, CaptureRequest(LanguageOperation.Signature, tab.Document.Path), reply =>
         {
-            if (stop.IsCancellationRequested || _active != tab) return;
+            if (stop.IsCancellationRequested || ActiveTab != tab) return;
             _call = reply.Call;
             if (_call is null && !quietly) Notify(Tones.Plain, "note.noResult");
         }, stop);
@@ -303,7 +303,7 @@ public sealed partial class Workbench
         if (_detail is not null && _detailIsHover) CloseCompletions();
         _hoverPoint = new Vector2(x, y);
         _mouseHover = !_leftButtonDown && _host is not null && _quick is null && _menu is null && _contextMenu is null && _dialog is null &&
-            !HasLanguagePopup && _active is { } tab && IsCSharp(tab.Document) && _editor.IsPointerOverSource;
+            !HasLanguagePopup && ActiveTab is { } tab && IsCSharp(tab.Document) && _editor.IsPointerOverSource;
         if (!_mouseHover)
         {
             _hoverTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);

@@ -106,7 +106,7 @@ public sealed partial class Workbench
             Position = Math.Min(buffer.Anchor, buffer.Caret), Length = Math.Abs(buffer.Anchor - buffer.Caret),
         }, Word("status.fixes"), reply =>
         {
-            if (_active != tab || tab.Document.Revision != revision || buffer.Caret != caret) return;
+            if (ActiveTab != tab || tab.Document.Revision != revision || buffer.Caret != caret) return;
             if (reply.Fixes.Length == 0)
             {
                 Notify(Tones.Plain, "note.noFixes");

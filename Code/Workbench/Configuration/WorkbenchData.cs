@@ -96,6 +96,8 @@ public sealed record WorkbenchLayout
     public required string Logo { get; init; }
     public required ToolbarLayout Toolbar { get; init; }
     public required ActivityBarLayout ActivityBar { get; init; }
+    /// <summary>The buttons at the end of a row of tabs.</summary>
+    public required string[] TabRow { get; init; }
     public required string[] Panels { get; init; }
     public required StatusBarLayout StatusBar { get; init; }
     public required Dictionary<string, string> Icons { get; init; }

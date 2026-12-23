@@ -84,3 +84,14 @@ fullscreen
 table_header
 whitespace
 wrap_forward
+enlarge
+eye
+layout
+note
+panel_right
+person
+pin
+split_down
+split_even
+split_join
+windows

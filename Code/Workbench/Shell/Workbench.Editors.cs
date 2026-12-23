@@ -27,7 +27,7 @@ public sealed partial class Workbench
     private void DrawEditorsAndPanel(Ui ui)
     {
         ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom });
-        DrawEditors(ui);
+        DrawSides(ui);
         if (_panelShown)
         {
             var most = _height - _metrics.ToolbarHeight - _metrics.StatusHeight - _metrics.EditorMinimumHeight - _metrics.TabHeight;
@@ -38,82 +38,11 @@ public sealed partial class Workbench
         ui.Close();
     }
 
-    private void DrawEditors(Ui ui)
+    private void DrawBanners(Ui ui, EditorSide side, DocumentTab file)
     {
-        ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom });
-        var hasTabs = _tabs.Count > 0 || _pages.Count > 0;
-        if (hasTabs) DrawTabs(ui);
-        var radius = _metrics.PanelRadius;
-        ui.Open(new Declaration
-        {
-            Id = Str.Of("editor-pane"u8), Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom,
-            BackgroundColor = ui.Ink(Inks.Panel),
-            CornerRadius = new Corners { TopLeft = hasTabs ? 0 : radius, TopRight = radius, BottomLeft = radius, BottomRight = radius },
-        });
-        if (_page is { } page) DrawPage(ui, page);
-        else if (ActiveTab is { } tab) DrawEditor(ui, tab);
-        else DrawWelcome(ui);
-        ui.Close();
-        ui.Close();
-    }
-
-    private void DrawTabs(Ui ui)
-    {
-        ui.Open(new Declaration
-        {
-            Id = _text.Of("document-tabs"), Width = Sizing.Grow(), Height = Sizing.Fixed(_metrics.TabHeight),
-            Clip = new Clip { Horizontal = true, ScrollX = true, NoDragScroll = true },
-        });
-        foreach (var tab in _tabs) DrawTab(ui, tab);
-        foreach (var page in _pages) DrawPageTab(ui, page);
-        ui.Close();
-    }
-
-    private void DrawTab(Ui ui, DocumentTab tab)
-    {
-        var isActive = _page is null && tab == ActiveTab;
-        var (icon, color) = FileIcon(ui, tab.Name);
-        BeginTab(ui, tab.Id, isActive);
-        DrawIcon(ui, icon, _metrics.ToolIcon, color);
-        SayFitting(ui, tab.Name, ui.Ink((byte)(isActive ? Inks.Text : Inks.DimText)));
-        // The mark of unsaved text gives way to the cross under the pointer.
-        var isModified = tab.Document.IsModified && !ui.IsPointerWithin(tab.Id);
-        if (IconButton(ui, tab.CloseId, isModified ? "dot" : "close", Word(isModified ? "tab.unsaved" : "tab.close"), side: ui.Sizes.TreeRow - ui.Sizes.Tight,
-                iconSize: ui.Sizes.SmallerSize)) LaterClose(tab);
-        else if (EndTab(ui)) LaterActivate(tab);
-        ui.Close();
-    }
-
-    /// <summary>A tab that is one surface with the pane below it while it is the open one.</summary>
-    private void BeginTab(Ui ui, byte[] id, bool isActive)
-    {
-        var radius = _metrics.TabRadius;
-        ui.Open(new Declaration
-        {
-            Id = Str.Of(id), Width = Sizing.Fit(_metrics.TabMinimumWidth, _metrics.TabMaximumWidth), Height = Sizing.Grow(),
-            Padding = new Padding { Left = ui.Sizes.Loose, Right = ui.Sizes.Tight }, Gap = ui.Sizes.Normal, AlignY = AlignY.CenterY, PreserveFocus = true,
-            BackgroundColor = isActive ? ui.Ink(Inks.Panel) : ui.IsPointerWithin(id) ? ui.Ink(Inks.Hover) with { A = Lit } : default,
-            CornerRadius = new Corners { TopLeft = radius, TopRight = radius },
-        });
-        if (!isActive) return;
-        var line = new Floating { Anchor = new Anchor { ElementX = AlignX.CenterX, ParentX = AlignX.CenterX } };
-        ui.Empty(TabLine(ui, ref line));
-    }
-
-    private unsafe Declaration TabLine(Ui ui, ref Floating line) => new()
-    {
-        Width = Sizing.Percent(0.5f), Height = Sizing.Fixed(_metrics.AccentLine), BackgroundColor = ui.Ink(Inks.Accent), CornerRadius = Corners.All(1),
-        Floating = (Floating*)System.Runtime.CompilerServices.Unsafe.AsPointer(ref line), Passthrough = true,
-    };
-
-    private static bool EndTab(Ui ui) => ui.JustReleased();
-
-    private void DrawEditor(Ui ui, DocumentTab tab)
-    {
-        if (tab.Document.IsReadOnly) DrawBanner(ui, Word("banner.readOnly"), null);
-        else if (tab.HasChangedOnDisk) DrawBanner(ui, _locale.Format("banner.changed", tab.Name), tab);
-        else if (_lacksPackages && _build is null && (IsCSharp(tab.Document) || HoldsPackages(tab.Document.Path))) DrawBanner(ui, Word("banner.notRestored"), null, "build.restore");
-        DrawSides(ui, tab);
+        if (file.Document.IsReadOnly) DrawBanner(ui, side, Word("banner.readOnly"), null);
+        else if (file.HasChangedOnDisk) DrawBanner(ui, side, _locale.Format("banner.changed", file.Name), file);
+        else if (_lacksPackages && _build is null && (IsCSharp(file.Document) || HoldsPackages(file.Document.Path))) DrawBanner(ui, side, Word("banner.notRestored"), null, "build.restore");
     }
 
     private void DrawBreadcrumbs(Ui ui, DocumentTab tab, bool isActive)
@@ -134,7 +63,7 @@ public sealed partial class Workbench
 
     /// <summary>Something to know about the open file, with what can be done about it.</summary>
     /// <param name="command">What helps, or null.</param>
-    private void DrawBanner(Ui ui, string message, DocumentTab? changed, string? command = null)
+    private void DrawBanner(Ui ui, EditorSide side, string message, DocumentTab? changed, string? command = null)
     {
         ui.Open(new Declaration
         {
@@ -145,11 +74,11 @@ public sealed partial class Workbench
         SayFitting(ui, message, ui.Ink(Inks.Text));
         if (changed is not null)
         {
-            if (ui.Button("banner-reload"u8, _text[Word("banner.reload")])) LaterReload(changed);
-            if (ui.Button("banner-keep"u8, _text[Word("banner.keep")])) LaterKeep(changed);
+            if (ui.Button(IdOf(side, "banner-reload"), _text[Word("banner.reload")])) LaterReload(changed);
+            if (ui.Button(IdOf(side, "banner-keep"), _text[Word("banner.keep")])) LaterKeep(changed);
         }
 
-        if (command is not null && ui.Button("banner-help"u8, _text[Word(command)])) LaterRun(command);
+        if (command is not null && ui.Button(IdOf(side, "banner-help"), _text[Word(command)])) LaterRun(command);
 
         ui.Close();
     }

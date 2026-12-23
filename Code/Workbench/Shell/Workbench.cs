@@ -38,9 +38,6 @@ public sealed partial class Workbench : IDisposable
 {
     private const float LongestStep = 1 / 30f;
     private readonly Context _context;
-    private readonly Window _window;
-    private readonly GraphicsDevice _graphics;
-    private readonly EditorView _editor;
     private readonly WorkbenchData _data;
     private readonly WorkbenchLayout _layout;
     private readonly LayoutMetrics _metrics;
@@ -61,22 +58,16 @@ public sealed partial class Workbench : IDisposable
     private Locale _locale;
     private Theme _theme;
     private Session _session;
-    private float _width;
-    private float _height;
-    private float _scale = 1;
-    private byte? _cursor;
     private bool _redrawRequested = true;
-    private bool _isAnimating;
     private bool _leftButtonDown;
-    private TimeSpan _previousFrame;
 
     public Workbench(Context context, Window window, GraphicsDevice graphics, EditorView editor, WorkbenchData data,
         WorkbenchOptions? options = null)
     {
         _context = context;
-        _window = window;
-        _graphics = graphics;
-        _editor = editor;
+        _main = _typed = _here = new EditorWindow(window, graphics, editor);
+        (_window, _editor) = (window, editor);
+        _windows.Add(_main);
         _data = data;
         _layout = data.Layout;
         _metrics = data.Layout.Metrics;
@@ -93,7 +84,7 @@ public sealed partial class Workbench : IDisposable
         _locale = data.Locales.Values.First();
         AddCommands();
         SetIcons();
-        foreach (var view in _editor.CodeViews) view.SetSyntax(data.Syntax);
+        foreach (var view in CodeViews) view.SetSyntax(data.Syntax);
         ApplySettings();
         _settings.Changed += _ => ApplySettings();
         TellProblems();
@@ -117,7 +108,7 @@ public sealed partial class Workbench : IDisposable
         started?.Invoke();
         try
         {
-            while (!_window.ShouldClose) Turn();
+            while (!_main.Window.ShouldClose) Turn();
         }
         finally
         {
@@ -131,60 +122,17 @@ public sealed partial class Workbench : IDisposable
     {
         DrawPendingFrame();
         // The system is heard while something moves too: a window that only draws does not answer.
-        if (_redrawRequested) _context.Pump();
+        if (NeedsFrame) _context.Pump();
         else
         {
             var blink = _window.IsFocused && !_window.IsIconified && TakesText ? _context.CaretBlinkTimeMs : 0;
             _editor.CaretBlink = TimeSpan.FromMilliseconds(blink);
-            _editor.CaretEnabled = _window.IsFocused;
+            foreach (var window in _windows) window.View.CaretEnabled = window.Window.IsFocused;
             _context.PumpWait(blink > 0 ? (int)Math.Min(blink, int.MaxValue) : -1);
-            if (blink > 0) _redrawRequested = true;
+            if (blink > 0) _typed.NeedsFrame = true;
         }
 
         while (_context.Poll(out var happened)) Handle(happened);
-    }
-
-    internal void DrawPendingFrame()
-    {
-        while (_posted.TryDequeue(out var action)) action();
-        DrainBuildEvents();
-        if (_problemsAreOld) UpdateProblems();
-        if (_redrawRequested && _window.IsIconified) _redrawRequested = false;
-        if (!_redrawRequested) return;
-        _redrawRequested = false;
-
-        // After a rest the first step is a short one: motion starts, and does not end at once.
-        var now = _clock.Elapsed;
-        var seconds = (float)(now - _previousFrame).TotalSeconds;
-        _previousFrame = now;
-        if (!_isAnimating) seconds = Math.Min(seconds, LongestStep);
-        _scale = _options.Scale ?? _window.ContentScale.X;
-        if (!float.IsFinite(_scale) || _scale <= 0) throw new InvalidOperationException("The window reported an invalid content scale.");
-
-        var (width, height) = _window.FramebufferSize;
-        _width = width / _scale;
-        _height = height / _scale;
-        _text.Trim();
-        _editor.BuildFrame(width, height, _scale, seconds, _draw);
-        _graphics.DrawFrame();
-
-        var ui = _editor.Interface;
-        _isAnimating = ui.Animating();
-        if (_isAnimating || _editor.NeedsFrame) _redrawRequested = true;
-        var pointer = ui.PointerState();
-        if (pointer.State is PointerState.PressedThisFrame or PointerState.ReleasedThisFrame)
-            ui.SetPointer(pointer.Position.X, pointer.Position.Y, _leftButtonDown);
-        ApplyFills();
-        ReadFields();
-        while (_afterFrame.TryDequeue(out var action))
-        {
-            action();
-            _redrawRequested = true;
-        }
-
-        if (!_leftButtonDown && !ui.WantsKeyboard() && _dialog is null) FocusEditor();
-        QueueAnalysis();
-        UpdateWindowTextState();
     }
 
     private void Draw(Ui ui)
@@ -193,7 +141,8 @@ public sealed partial class Workbench : IDisposable
         {
             Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom, BackgroundColor = ui.Ink(Inks.Window),
         });
-        if (IsZen) DrawZen(ui);
+        if (_here != _main) DrawSides(ui);
+        else if (IsZen) DrawZen(ui);
         else
         {
             DrawToolbar(ui);
@@ -206,13 +155,13 @@ public sealed partial class Workbench : IDisposable
         }
 
         ui.Close();
-
+        ui.Toasts();
+        if (_here != _typed) return;
         DrawMenus(ui);
         DrawQuickPick(ui);
         DrawLanguagePopup(ui);
         DrawColorPopup(ui);
         DrawDialog(ui);
-        ui.Toasts();
     }
 
     /// <summary>Runs on the window's thread before its next frame, and has one drawn.</summary>
@@ -277,6 +226,9 @@ public sealed partial class Workbench : IDisposable
         _redrawRequested = true;
     }
 
+    /// <summary>The views of code in all windows.</summary>
+    private IEnumerable<CodeView> CodeViews => _windows.SelectMany(static window => window.View.CodeViews);
+
     private void SetIcons()
     {
         var kit = new Dictionary<string, int>
@@ -307,9 +259,9 @@ public sealed partial class Workbench : IDisposable
         }
 
         ShowTheme(_theme);
-        _editor.Interface.SetPace(_settings.IsOn("appearance.motion") ? 1 : 0);
+        foreach (var window in _windows) window.View.Interface.SetPace(_settings.IsOn("appearance.motion") ? 1 : 0);
         ApplyViewOptions();
-        _editor.Terminal.Options = _editor.Terminal.Options with { FontSize = (ushort)_settings.Number("terminal.fontSize"), WheelLines = _settings.Number("editor.wheelLines") };
+        _main.View.Terminal.Options = _main.View.Terminal.Options with { FontSize = (ushort)_settings.Number("terminal.fontSize"), WheelLines = _settings.Number("editor.wheelLines") };
         ApplyEditingRules();
         ApplyWorkspaceSettings();
         ForgetLabels();
@@ -319,9 +271,10 @@ public sealed partial class Workbench : IDisposable
 
     private void ShowTheme(Theme theme)
     {
-        _editor.ApplyTheme($"{theme.InterfaceText}metrics.font_size = {_settings.Number("appearance.fontSize")}\n");
-        foreach (var view in _editor.CodeViews) view.SetColors(theme.CodeColors);
-        _editor.Terminal.SetColors(theme.CodeColors);
+        var text = $"{theme.InterfaceText}metrics.font_size = {_settings.Number("appearance.fontSize")}\n";
+        foreach (var window in _windows) window.View.ApplyTheme(text);
+        foreach (var view in CodeViews) view.SetColors(theme.CodeColors);
+        _main.View.Terminal.SetColors(theme.CodeColors);
         _redrawRequested = true;
     }
 

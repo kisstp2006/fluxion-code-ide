@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Text;
+using Fluxion.Code.EditorCore.Documents;
+using Fluxion.Code.EditorCore.Languages;
+using Fluxion.Code.EditorCore.Text;
+using Fluxion.RendererCore.UI;
+
+namespace Fluxion.Code.Workbench.Shell;
+
+/// <summary>The open files, and the tabs that each side has of them.</summary>
+public sealed partial class Workbench
+{
+    /// <summary>The open files, each once, however many sides show it.</summary>
+    private readonly List<DocumentTab> _tabs = [];
+
+    /// <summary>An open file with what the shell keeps of it.</summary>
+    private sealed class DocumentTab
+    {
+        public DocumentTab(EditorDocument document, LanguageDefinition? language, string? root)
+        {
+            Document = document;
+            Language = language;
+            Name = Path.GetFileName(document.Path);
+            EncodingName = document.EncodingName;
+            var shown = root is not null && !document.IsUntitled && IsWithin(document.Path, root) ? Path.GetRelativePath(root, document.Path) : document.Path;
+            Crumbs = shown.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        public EditorDocument Document { get; }
+        public LanguageDefinition? Language { get; }
+        public string Name { get; }
+        public string EncodingName { get; }
+        public string[] Crumbs { get; }
+        public bool HasChangedOnDisk { get; set; }
+        /// <summary>What was picked for the file here, over what it says itself.</summary>
+        public FileIndentation Indentation { get; set; }
+        /// <summary>The revision last coloured without the compiler, or -1.</summary>
+        public long LexedRevision { get; set; } = -1;
+        /// <summary>Stops the reading of its colours that is under way.</summary>
+        public CancellationTokenSource? LexStop { get; set; }
+        /// <summary>Whether its colours are to be read once the keys rest.</summary>
+        public bool AwaitsLexer { get; set; }
+        public bool HasCompilerColors { get; set; }
+        /// <summary>The text of the last commit, or null where the file is not in one.</summary>
+        public LineComparison? Committed { get; set; }
+    }
+
+    /// <summary>A tab in the row of a side: of a file, or of a page.</summary>
+    private sealed class SideTab
+    {
+        public SideTab(EditorSide side, DocumentTab file)
+        {
+            File = file;
+            (Id, CloseId) = (Pin(side.NameOf($"document:{file.Document.Path}")), Pin(side.NameOf($"document:{file.Document.Path}:close")));
+        }
+
+        public SideTab(EditorSide side, Page page)
+        {
+            Page = page;
+            (Id, CloseId) = (Pin(side.NameOf($"{page.Id}-tab")), Pin(side.NameOf($"{page.Id}-close")));
+        }
+
+        public DocumentTab? File { get; }
+        public Page? Page { get; }
+        public byte[] Id { get; }
+        public byte[] CloseId { get; }
+        /// <summary>What the file is shown beside, if it is.</summary>
+        public Comparison? Compared { get; set; }
+        /// <summary>The changes that are shown, and are stepped through and reverted.</summary>
+        public LineComparison? ShownLines => Compared?.Lines ?? File?.Committed;
+
+        private static byte[] Pin(string text)
+        {
+            var bytes = GC.AllocateUninitializedArray<byte>(Encoding.UTF8.GetByteCount(text), pinned: true);
+            Encoding.UTF8.GetBytes(text, bytes);
+            return bytes;
+        }
+    }
+
+    /// <summary>The tab of the file that is edited, if there is one. A page may be in front of it.</summary>
+    private SideTab? EditedTab => _typed.Side.FileTab;
+
+    /// <summary>The file being edited, if there is one.</summary>
+    private DocumentTab? ActiveTab => EditedTab?.File;
+
+    /// <summary>The page in front of the editor, if one is.</summary>
+    private Page? FrontPage => _typed.Side.Front?.Page;
+
+    private DocumentTab? TabOf(string? path) => path is null ? null : _tabs.Find(tab => tab.Document.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>All tabs, those of the side that is typed in first, and then those of its window.</summary>
+    private IEnumerable<(EditorSide Side, SideTab Tab)> AllTabs => _windows.SelectMany(static window => window.Sides)
+        .OrderBy(side => side == _typed.Side ? 0 : side.Window == _typed ? 1 : 2).SelectMany(static side => side.Tabs, static (side, tab) => (side, tab));
+
+    private IEnumerable<(EditorSide Side, SideTab Tab)> PlacesOf(DocumentTab file) => AllTabs.Where(place => place.Tab.File == file);
+
+    // ---- In front
+
+    private DocumentTab AddTab(EditorDocument document)
+    {
+        var file = new DocumentTab(document, _data.LanguageOf(Path.GetFileName(document.Path)), _tree?.Root.Path);
+        _tabs.Add(file);
+        Activate(file);
+        return file;
+    }
+
+    /// <summary>Shows an open file: where it has a tab already, or in a new one here.</summary>
+    private void Activate(DocumentTab file)
+    {
+        var (side, tab) = PlacesOf(file).FirstOrDefault();
+        if (tab is null) (side, tab) = (_typed.Side, _typed.Side.Add(new SideTab(_typed.Side, file)));
+        Show(side, tab);
+    }
+
+    /// <summary>Goes on with a tab, in its side.</summary>
+    private void Show(EditorSide side, SideTab tab)
+    {
+        if (side != _typed.Side) Enter(side);
+        SetFront(side, tab);
+    }
+
+    /// <summary>Puts a tab in front of its side, or nothing. It is not gone to, where another side is typed in.</summary>
+    private void SetFront(EditorSide side, SideTab? tab)
+    {
+        side.Front = tab;
+        if (tab?.File is { } file)
+        {
+            side.FileTab = tab;
+            side.Code.Document = file.Document;
+            side.Code.Rules = RulesOf(file);
+            ShowComparison(side);
+            ReadCommitted(file);
+        }
+        else if (tab is null) side.FileTab = null;
+
+        if (side == _typed.Side) FrontChanged();
+        _redrawRequested = true;
+    }
+
+    /// <summary>Tells everything that is about the open file that it is another one, or a page.</summary>
+    private void FrontChanged()
+    {
+        ClearLanguagePopup();
+        FocusEditor();
+        if (FrontPage is { } page)
+        {
+            RenewFields(page);
+            FillFields(page);
+        }
+
+        _outline = [];
+        _outlineRevision = null;
+        _problemsAreOld = true;
+        UpdateFound();
+        CompleteNavigation();
+        UpdateTitle();
+        _redrawRequested = true;
+    }
+
+    private void StepTab(int by)
+    {
+        var side = _typed.Side;
+        if (side.Tabs.Count > 1) Show(side, side.Tabs[(side.Tabs.IndexOf(side.Front!) + by + side.Tabs.Count) % side.Tabs.Count]);
+    }
+
+    private void FocusEditor()
+    {
+        if (_here.Side.Front?.File is not null) _editor.FocusSource();
+        else _editor.Interface.ClearFocus();
+    }
+
+    // ---- Closing
+
+    private void CloseTab(EditorSide side, SideTab tab) => CloseTabs([(side, tab)]);
+
+    /// <summary>Closes tabs, and asks about the unsaved files that have no other.</summary>
+    private void CloseTabs((EditorSide Side, SideTab Tab)[] places) => AskToSave(
+        [.. places.Select(static place => place.Tab.File).OfType<DocumentTab>().Distinct().Where(file => file.Document.IsModified && !PlacesOf(file).Except(places).Any())], () =>
+        {
+            // The one in front goes last, so that no other is shown for a moment.
+            foreach (var (side, tab) in places.OrderBy(static place => place.Side.Front == place.Tab)) TakeOut(side, tab);
+        });
+
+    /// <summary>Closes a file, wherever it is open.</summary>
+    private void RemoveTab(DocumentTab file)
+    {
+        foreach (var (side, tab) in PlacesOf(file).ToArray()) TakeOut(side, tab);
+    }
+
+    /// <summary>Takes a tab away. A file that has no other is closed with it, and so is a side where there is another one.</summary>
+    private void TakeOut(EditorSide side, SideTab tab)
+    {
+        var index = side.Tabs.IndexOf(tab);
+        if (index < 0) return;
+        side.Tabs.RemoveAt(index);
+        _redrawRequested = true;
+        if (tab.Page is { } page)
+        {
+            if (!Pages.Contains(page)) PageClosed(page);
+        }
+        else if (!PlacesOf(tab.File!).Any())
+        {
+            tab.File!.LexStop?.Cancel();
+            _tabs.Remove(tab.File);
+            Log("note.closed", tab.File.Document.Path);
+        }
+
+        if (side.Tabs.Count == 0)
+        {
+            if (RemoveSide(side)) return;
+            if (_findShown) CloseFind();
+            SetFront(side, null);
+            return;
+        }
+
+        var near = side.Tabs[Math.Min(index, side.Tabs.Count - 1)];
+        // A page was in front of a file, and leaves it there.
+        if (side.Front == tab) SetFront(side, tab.Page is not null && side.FileTab is { } behind ? behind : near);
+        else if (side.FileTab == tab)
+        {
+            side.FileTab = side.Tabs.Find(static other => other.File is not null);
+            if (side.FileTab?.File is { } file) side.Code.Document = file.Document;
+        }
+
+        if (tab.File is { } gone) side.Code.Forget(gone.Document);
+    }
+
+    // ---- What it looks like
+
+    private void DrawTabs(Ui ui, EditorSide side)
+    {
+        ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(_metrics.TabHeight), Gap = ui.Sizes.Tight, AlignY = AlignY.CenterY });
+        ui.Open(new Declaration
+        {
+            Id = Str.Of(IdOf(side, "document-tabs")), Width = Sizing.Grow(), Height = Sizing.Grow(), Clip = new Clip { Horizontal = true, ScrollX = true, NoDragScroll = true },
+        });
+        foreach (var tab in side.Tabs) DrawTab(ui, side, tab);
+        ui.Close();
+        // What the buttons do is done to the side that is typed in.
+        if (side == _typed.Side)
+            foreach (var command in _layout.TabRow)
+                if (_commands.Find(command)!.IsEnabled) CommandButton(ui, "side-tool", command, showsState: true);
+        ui.Close();
+    }
+
+    private void DrawTab(Ui ui, EditorSide side, SideTab tab)
+    {
+        var isShown = side.Front == tab;
+        var isActive = isShown && side == _typed.Side;
+        BeginTab(ui, tab.Id, isShown, isActive);
+        if (tab.File is { } file)
+        {
+            var (icon, color) = FileIcon(ui, file.Name);
+            DrawIcon(ui, icon, _metrics.ToolIcon, color);
+        }
+        else DrawIcon(ui, tab.Page!.Icon);
+
+        SayFitting(ui, tab.File?.Name ?? TitleOf(tab.Page!), ui.Ink((byte)(isActive ? Inks.Text : Inks.DimText)));
+        // The mark of unsaved text gives way to the cross under the pointer.
+        var isModified = tab.File is { Document.IsModified: true } && !ui.IsPointerWithin(tab.Id);
+        if (IconButton(ui, tab.CloseId, isModified ? "dot" : "close", Word(isModified ? "tab.unsaved" : "tab.close"), side: ui.Sizes.TreeRow - ui.Sizes.Tight,
+                iconSize: ui.Sizes.SmallerSize)) LaterClose(side, tab);
+        else if (EndTab(ui)) LaterShow(side, tab);
+        ui.Close();
+    }
+
+    /// <summary>A tab that is one surface with the pane below it while it is the open one.</summary>
+    /// <param name="isActive">Whether its pane is the one that is typed in.</param>
+    private void BeginTab(Ui ui, byte[] id, bool isShown, bool isActive)
+    {
+        var radius = _metrics.TabRadius;
+        ui.Open(new Declaration
+        {
+            Id = Str.Of(id), Width = Sizing.Fit(_metrics.TabMinimumWidth, _metrics.TabMaximumWidth), Height = Sizing.Grow(),
+            Padding = new Padding { Left = ui.Sizes.Loose, Right = ui.Sizes.Tight }, Gap = ui.Sizes.Normal, AlignY = AlignY.CenterY, PreserveFocus = true,
+            BackgroundColor = isShown ? ui.Ink(Inks.Panel) : ui.IsPointerWithin(id) ? ui.Ink(Inks.Hover) with { A = Lit } : default,
+            CornerRadius = new Corners { TopLeft = radius, TopRight = radius },
+        });
+        if (!isShown) return;
+        var line = new Floating { Anchor = new Anchor { ElementX = AlignX.CenterX, ParentX = AlignX.CenterX } };
+        ui.Empty(TabLine(ui, ref line, isActive));
+    }
+
+    private unsafe Declaration TabLine(Ui ui, ref Floating line, bool isActive) => new()
+    {
+        Width = Sizing.Percent(0.5f), Height = Sizing.Fixed(_metrics.AccentLine), BackgroundColor = ui.Ink((byte)(isActive ? Inks.Accent : Inks.Border)), CornerRadius = Corners.All(1),
+        Floating = (Floating*)System.Runtime.CompilerServices.Unsafe.AsPointer(ref line), Passthrough = true,
+    };
+
+    private static bool EndTab(Ui ui) => ui.JustReleased();
+
+    private void LaterShow(EditorSide side, SideTab tab) => Later(() => Show(side, tab));
+    private void LaterClose(EditorSide side, SideTab tab) => Later(() => CloseTab(side, tab));
+}

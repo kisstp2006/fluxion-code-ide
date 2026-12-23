@@ -3,7 +3,7 @@
   "app.title": "Fluxion Code",
   "app.windowTitle": "{0} — Fluxion Code",
 
-  "menu.file": "File", "menu.edit": "Edit", "menu.selection": "Selection", "menu.lines": "Lines", "menu.view": "View", "menu.go": "Go", "menu.git": "Git", "menu.terminal": "Terminal", "menu.build": "Build", "menu.help": "Help",
+  "menu.file": "File", "menu.edit": "Edit", "menu.selection": "Selection", "menu.lines": "Lines", "menu.view": "View", "menu.go": "Go", "menu.git": "Git", "menu.terminal": "Terminal", "menu.build": "Build", "menu.window": "Window", "menu.help": "Help",
   "toolbar.menu": "Menu", "toolbar.search": "Search files, or type > for commands", "toolbar.target": "Startup project", "toolbar.noTarget": "No startup project",
 
   "file.new": "New file…", "file.open": "Open file…", "file.openFolder": "Open folder…", "file.openSolution": "Open solution or project…", "file.closeWorkspace": "Close project, solution or folder", "file.save": "Save", "file.saveAll": "Save all",
@@ -34,7 +34,8 @@
   "view.output": "Output", "view.changes": "Changes", "view.terminal": "Terminal", "view.references": "References", "view.sideBar": "Show or hide side bar", "view.panel": "Show or hide panel", "view.theme": "Color theme…",
   "view.language": "Display language…", "view.zoomIn": "Increase editor font size", "view.zoomOut": "Decrease editor font size",
   "color.square": "Square", "color.wheel": "Wheel", "view.wordWrap": "Word wrap", "view.whitespace": "Show spaces and tabs", "view.codeMap": "Code map", "view.headers": "Pinned headers", "view.zen": "Zen mode",
-  "view.split": "Split editor", "view.otherSide": "Go to other side",
+  "view.split": "Split to the right", "view.splitDown": "Split downward", "view.otherSide": "Go to next side",
+  "view.joinSides": "Join all sides", "view.evenSides": "Make sides even", "view.enlarge": "Enlarge side",
   "view.nextTab": "Next tab", "view.previousTab": "Previous tab",
 
   "go.back": "Back", "go.forward": "Forward", "go.file": "Go to file…", "go.line": "Go to line…", "go.symbol": "Go to symbol…",

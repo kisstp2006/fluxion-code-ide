@@ -26,26 +26,25 @@ public sealed unsafe class EditorView : IDisposable
     private readonly Layer _layer;
     private readonly List<Command> _commands = [];
     private readonly List<TextSurface> _surfaces = [];
+    private readonly List<CodeView> _codeViews = [];
     private readonly PictureStore _pictures;
     private float _scale = 1;
     private long _caretWokenAt = Stopwatch.GetTimestamp();
     private bool _frameOpen;
+    /// <summary>The number of the surface that was made last. None is given twice.</summary>
+    private uint _lastNumber;
 
     public EditorView(GraphicsDevice graphics, InterfaceFonts fonts, EditorDocument? document = null)
     {
         _graphics = graphics;
-        var nothing = EditorDocument.OpenGenerated(string.Empty, string.Empty);
-        Code = Add(new CodeView(fonts.Code, "source", document ?? nothing));
-        Sides = [Code, Add(new CodeView(fonts.Code, "source-2", nothing) { IsActive = false })];
-        Compared = Add(new CodeView(fonts.Code, "compared", nothing));
-        CodeViews = [.. Sides, Compared];
+        Fonts = fonts;
         Terminal = Add(new TerminalView(fonts.Code, "terminal"));
         _renderer = new InterfaceRenderer(graphics, fonts.Faces[InterfaceFonts.TextSlot]);
         _renderer.Batcher.SetFaces(fonts.Faces);
         // A letter the code's face lacks is drawn from the interface's.
         _renderer.Batcher.SetFallbacks([InterfaceFonts.TextSlot]);
         _pictures = new PictureStore(graphics.Device, _renderer.Batcher);
-        foreach (var view in CodeViews) view.Pictures = _pictures;
+        Code = AddView("source", document);
         _layer = new Layer(this);
         _facesHandle = GCHandle.Alloc(fonts.Faces);
         _ui.SetMeasurer(&Measure, &LineHeight, (void*)GCHandle.ToIntPtr(_facesHandle));
@@ -54,12 +53,10 @@ public sealed unsafe class EditorView : IDisposable
     }
 
     public Ui Interface => _ui;
-    /// <summary>The editor that is typed in: one of the sides.</summary>
-    public CodeView Code { get; private set; }
-    public IReadOnlyList<CodeView> Sides { get; }
-    /// <summary>Shows what the text of <see cref="Code"/> is compared with.</summary>
-    public CodeView Compared { get; }
-    public IReadOnlyList<CodeView> CodeViews { get; }
+    public InterfaceFonts Fonts { get; }
+    /// <summary>The editor that is typed in.</summary>
+    public CodeView Code { get; set; }
+    public IReadOnlyList<CodeView> CodeViews => _codeViews;
     public TerminalView Terminal { get; }
     public EditorDocument Document => Code.Document;
     public bool SourceFocused => IsFocused(Code);
@@ -93,8 +90,24 @@ public sealed unsafe class EditorView : IDisposable
     private T Add<T>(T surface) where T : TextSurface
     {
         _surfaces.Add(surface);
-        surface.Number = (uint)_surfaces.Count;
+        surface.Number = ++_lastNumber;
         return surface;
+    }
+
+    /// <summary>Makes another view of code.</summary>
+    /// <param name="name">What it is called in the interface.</param>
+    public CodeView AddView(string name, EditorDocument? document = null)
+    {
+        var view = Add(new CodeView(Fonts.Code, name, document ?? EditorDocument.OpenGenerated(string.Empty, string.Empty)) { Pictures = _pictures });
+        _codeViews.Add(view);
+        return view;
+    }
+
+    public void RemoveView(CodeView view)
+    {
+        _codeViews.Remove(view);
+        _surfaces.Remove(view);
+        view.Leave();
     }
 
     /// <summary>Keeps a picture to be drawn in the interface.</summary>
@@ -116,14 +129,6 @@ public sealed unsafe class EditorView : IDisposable
             Focus = &focus,
             Cursor = (byte)(surface.IsOverButton(pointer.X, pointer.Y) ? Cursor.PointingHand : surface.IsOverText(pointer.X, pointer.Y) ? Cursor.Ibeam : Cursor.Arrow),
         });
-    }
-
-    /// <summary>Goes on in another side.</summary>
-    public void Activate(CodeView side)
-    {
-        Code.IsActive = false;
-        Code = side;
-        side.IsActive = true;
     }
 
     public void Focus(TextSurface surface) => _ui.SetFocus(surface.Id);
@@ -167,7 +172,12 @@ public sealed unsafe class EditorView : IDisposable
         return CollectionsMarshal.AsSpan(_commands);
     }
 
-    private TextSurface? SurfaceOf(uint number) => number > 0 && number <= _surfaces.Count ? _surfaces[(int)number - 1] : null;
+    private TextSurface? SurfaceOf(uint number)
+    {
+        foreach (var surface in _surfaces)
+            if (surface.Number == number) return surface;
+        return null;
+    }
 
     private static FontFace FaceOf(void* context, TextStyle* style)
     {

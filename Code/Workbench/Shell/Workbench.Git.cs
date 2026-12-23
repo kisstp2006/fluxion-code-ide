@@ -37,7 +37,7 @@ public sealed partial class Workbench
         _commands.Add("git.previousChange", () => StepChange(forward: false), HasLineChanges);
         _commands.Add("git.revertChange", RevertChange, () => CanEdit && ChangeAtCaret is not null);
 
-        bool HasLineChanges() => IsEditorShown && ActiveTab!.ShownLines?.Changes.Count > 0;
+        bool HasLineChanges() => IsEditorShown && EditedTab!.ShownLines?.Changes.Count > 0;
         bool HasFiles(bool staged) => Array.Exists(_changeRows, row => row.IsStaged == staged);
         GitFile[] FilesOf(bool staged) => [.. _changeRows.Where(row => row.IsStaged == staged && row.File is not null).Select(static row => row.File!)];
     }
@@ -61,7 +61,9 @@ public sealed partial class Workbench
 
     private void RefreshGit()
     {
-        ReadCommitted();
+        foreach (var window in _windows)
+            foreach (var side in window.Sides)
+                if (side.Front?.File is { } file) ReadCommitted(file);
         if (_repository is not { } repository)
         {
             // One may have been made since.
@@ -172,9 +174,9 @@ public sealed partial class Workbench
     // ---- Lines
 
     /// <summary>Reads the open file as it was committed. It may be in another repository than the folder.</summary>
-    private void ReadCommitted()
+    private void ReadCommitted(DocumentTab tab)
     {
-        if (_active is not { Document: { IsReadOnly: false, IsUntitled: false } } tab) return;
+        if (tab.Document is { IsReadOnly: true } or { IsUntitled: true }) return;
         var path = tab.Document.Path;
         InBackground(() => GitRepository.Find(Path.GetDirectoryName(path)!)?.ReadCommitted(path, _stop.Token) is { } contents ? EditorDocument.ReadText(contents) : null, text =>
         {
@@ -184,7 +186,7 @@ public sealed partial class Workbench
                 if (text is null) _editor.Code.SetChanges(tab.Document, []);
             }
 
-            if (_compareWhenOpen != path || _active != tab) return;
+            if (_compareWhenOpen != path || ActiveTab != tab) return;
             _compareWhenOpen = null;
             _commands.TryRun("compare.commit");
         }, static _ => { });
@@ -213,7 +215,8 @@ public sealed partial class Workbench
 
     private void TextCompared(DocumentTab tab, LineComparison lines)
     {
-        if (tab == _active && tab.Compared?.Lines == lines) ShowComparison(tab);
+        foreach (var (side, shown) in PlacesOf(tab))
+            if (side.FileTab == shown && shown.Compared?.Lines == lines) ShowComparison(side);
     }
 
     private LineChange? ChangeAtCaret
@@ -222,7 +225,7 @@ public sealed partial class Workbench
         {
             var buffer = _editor.Document.Buffer;
             var line = buffer.LineAt(buffer.Caret);
-            foreach (var change in ActiveTab!.ShownLines?.Changes ?? [])
+            foreach (var change in EditedTab!.ShownLines?.Changes ?? [])
                 if (line >= change.NewStart && line < Math.Max(change.NewEnd, change.NewStart + 1)) return change;
             return null;
         }
@@ -232,7 +235,7 @@ public sealed partial class Workbench
     {
         var buffer = _editor.Document.Buffer;
         var line = buffer.LineAt(buffer.Caret);
-        var changes = ActiveTab!.ShownLines!.Changes;
+        var changes = EditedTab!.ShownLines!.Changes;
         // Past the last it starts over.
         var to = forward ? changes.FirstOrDefault(change => change.NewStart > line, changes[0]) : changes.LastOrDefault(change => change.NewStart < line, changes[^1]);
         var start = buffer.LineStart(Math.Min(to.NewStart, buffer.LineCount - 1));
@@ -245,7 +248,7 @@ public sealed partial class Workbench
     {
         var tab = ActiveTab!;
         // The change was found in this text, or its lines are others by now.
-        if (tab.ShownLines is not { Old: var committed } lines || lines.Revision != tab.Document.Revision || ChangeAtCaret is not { } change) return;
+        if (EditedTab!.ShownLines is not { Old: var committed } lines || lines.Revision != tab.Document.Revision || ChangeAtCaret is not { } change) return;
         var (from, count) = LineDiff.RangeOf(committed, change.OldStart, change.OldCount);
         var (start, length) = LineDiff.RangeOf(tab.Document.Text, change.NewStart, change.NewCount);
         _editor.Code.Replace(start, length, committed.Substring(from, count));

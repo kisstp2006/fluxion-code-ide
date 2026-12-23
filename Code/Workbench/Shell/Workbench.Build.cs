@@ -71,7 +71,7 @@ public sealed partial class Workbench
         else if (framework is not null)
         {
             // A solution has no framework of its own: the project that has it is built.
-            var open = _active?.Document.Path ?? string.Empty;
+            var open = ActiveTab?.Document.Path ?? string.Empty;
             var project = _projects.Where(project => string.Equals(project.Framework, framework, StringComparison.OrdinalIgnoreCase))
                 .MaxBy(project => project.Documents.Contains(open, StringComparer.OrdinalIgnoreCase));
             if (project is null) framework = null;

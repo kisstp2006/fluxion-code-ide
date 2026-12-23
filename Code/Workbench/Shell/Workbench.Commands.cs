@@ -50,13 +50,13 @@ public sealed partial class Workbench
         _commands.Add("file.saveAs", () => SaveAs(ActiveTab!), () => ActiveTab is { Document.IsReadOnly: false });
         _commands.Add("file.saveAll", () => Save([.. _tabs]), () => _tabs.Exists(static tab => tab.Document.IsModified));
         _commands.Add("file.reload", () => Reload(ActiveTab!), () => ActiveTab is { Document: { IsReadOnly: false, IsUntitled: false } });
-        _commands.Add("file.close", () =>
+        _commands.Add("file.close", () => CloseTab(TargetTab!.Value.Side, TargetTab.Value.Tab), () => TargetTab is not null);
+        _commands.Add("file.closeAll", () => CloseTabs([.. AllTabs]), () => AllTabs.Any());
+        _commands.Add("file.closeOthers", () =>
         {
-            if (_page is { } page && _contextMenu is null) ClosePage(page);
-            else if (TabOf(TargetPath) is { } tab) CloseTab(tab);
-        }, () => _page is not null || ActiveTab is not null);
-        _commands.Add("file.closeAll", () => CloseTabs([.. _tabs]), () => _tabs.Count > 0);
-        _commands.Add("file.closeOthers", () => CloseTabs([.. _tabs.Where(tab => tab != TabOf(TargetPath))]), () => _tabs.Count > 1);
+            var (side, tab) = TargetTab!.Value;
+            CloseTabs([.. side.Tabs.Where(other => other != tab).Select(other => (side, other))]);
+        }, () => TargetTab is { Side.Tabs.Count: > 1 });
         _commands.Add("file.copyPath", CopyTargetPath, hasTarget);
         _commands.Add("file.reveal", RevealTarget, hasTarget);
 
@@ -79,8 +79,8 @@ public sealed partial class Workbench
             else _tree!.CollapseAll();
         }, hasWorkspace);
 
-        _commands.Add("app.settings", ShowSettings, isOn: () => _page is not null && _page == _settingsPage);
-        _commands.Add("app.about", ShowAbout, isOn: () => _page is not null && _page == _aboutPage);
+        _commands.Add("app.settings", ShowSettings, isOn: () => FrontPage is { } page && page == _settingsPage);
+        _commands.Add("app.about", ShowAbout, isOn: () => FrontPage is { } page && page == _aboutPage);
         _commands.Add("app.settingsFile", () => OpenUserFile(Settings.FileName, "{\n}\n"), () => _data.UserDirectory is not null);
         _commands.Add("app.keymapFile", () => OpenUserFile(Keymap.FileName, "{\n  \"global\": {\n  },\n  \"text\": {\n  }\n}\n"), () => _data.UserDirectory is not null);
         _commands.Add("app.exit", RequestExit);
@@ -105,7 +105,11 @@ public sealed partial class Workbench
         catch (PlatformException error) { Notify(Tones.Bad, "note.failed", error.Message); }
     }
 
-    private void RequestExit() => AskToSave([.. _tabs.Where(tab => tab.Document.IsModified)], () => _window.ShouldClose = true);
+    private void RequestExit() => AskToSave([.. _tabs.Where(tab => tab.Document.IsModified)], () =>
+    {
+        var window = _main.Window;
+        window.ShouldClose = true;
+    });
 
     private void AddTextCommands()
     {
@@ -132,7 +136,7 @@ public sealed partial class Workbench
         });
     }
 
-    private bool IsEditorShown => ActiveTab is not null && _page is null;
+    private bool IsEditorShown => _typed.Side.Front?.File is not null;
     private bool CanEdit => IsEditorShown && !ActiveTab!.Document.IsReadOnly;
 
     private void Perform(EditorCommand command, bool extend)
@@ -174,8 +178,8 @@ public sealed partial class Workbench
         _commands.Add("view.language", PickLocale);
         _commands.Add("view.zoomIn", () => _settings.Set(FontSizeSetting, _settings.Number(FontSizeSetting) + 1));
         _commands.Add("view.zoomOut", () => _settings.Set(FontSizeSetting, _settings.Number(FontSizeSetting) - 1));
-        _commands.Add("view.nextTab", () => StepTab(1), () => _tabs.Count > 1);
-        _commands.Add("view.previousTab", () => StepTab(-1), () => _tabs.Count > 1);
+        _commands.Add("view.nextTab", () => StepTab(1), () => _typed.Side.Tabs.Count > 1);
+        _commands.Add("view.previousTab", () => StepTab(-1), () => _typed.Side.Tabs.Count > 1);
     }
 
     private const string FontSizeSetting = "editor.fontSize";
@@ -195,7 +199,7 @@ public sealed partial class Workbench
             OpenQuickPick(PrefixOf("symbols"));
         }, hasLanguage);
         // In a project's file a package is what is gone to.
-        _commands.Add("go.definition", () => { if (_page is null && PackageAtHand is { } package) ShowPackages(null, package); else RequestLanguage(LanguageOperation.Definition); }, hasLanguage);
+        _commands.Add("go.definition", () => { if (FrontPage is null && PackageAtHand is { } package) ShowPackages(null, package); else RequestLanguage(LanguageOperation.Definition); }, hasLanguage);
         _commands.Add("code.inspect", () => RequestLanguage(LanguageOperation.Inspect), hasLanguage);
         _commands.Add("code.signature", () => RequestCall(quietly: false), hasLanguage);
         _commands.Add("code.complete", () => RequestCompletions(quietly: false), () => CanEdit);

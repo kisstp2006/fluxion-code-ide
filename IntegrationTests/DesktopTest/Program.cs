@@ -712,7 +712,7 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.Run("view.split");
         desktop.Draw();
         desktop.Draw();
-        desktop.Check(desktop.HasBox("source") && desktop.HasBox("source-2"), "There are no two sides.");
+        desktop.Check(desktop.HasBox("source") && desktop.HasBox("source:2"), "There are no two sides.");
         desktop.GoTo(1, 1);
         desktop.Type('x');
         desktop.Check(desktop.Text == "x" + DesktopFixture.InitialText, "The second side does not type.");
@@ -721,14 +721,18 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.Check(desktop.Position == (1, 4), $"The first side's caret is at {desktop.Position}.");
         desktop.Click(desktop.SecondPath);
         desktop.WaitFor(() => desktop.Path == desktop.SecondPath, "B did not open in the first side.");
-        desktop.Click("source-2");
+        desktop.Click("source:2");
         desktop.Draw();
         desktop.Check(desktop.Path == desktop.FirstPath, "A click did not go to the other side.");
         desktop.Run("file.close");
-        desktop.Draw();
-        desktop.Draw();
+        desktop.WaitFor(() => desktop.Path == desktop.SecondPath && desktop.HasBox("source") && !desktop.HasBox("source:2"), "The side did not end with its last tab.");
+        desktop.Check(desktop.HasBox($"document:{desktop.FirstPath}"), "The file was closed in the first side too.");
+        desktop.Click($"document:{desktop.FirstPath}");
+        desktop.WaitFor(() => desktop.Path == desktop.FirstPath && desktop.IsModified, "The unsaved text is gone.");
+        desktop.Run("file.close");
+        desktop.WaitFor(() => desktop.HasBox("dialog.discard"), "The last tab of an unsaved file was closed unasked.");
         desktop.Click("dialog.discard");
-        desktop.WaitFor(() => desktop.Path == desktop.SecondPath && desktop.HasBox("source") != desktop.HasBox("source-2"), "The split did not end with its file.");
+        desktop.WaitFor(() => desktop.Path == desktop.SecondPath && !desktop.HasBox($"document:{desktop.FirstPath}"), "The file was not closed.");
     }),
     ("an untitled text is saved as a file", desktop =>
     {
@@ -953,7 +957,7 @@ var memoryTests = new (string Name, Action<DesktopFixture> Run)[]
 };
 
 var testCount = 0;
-RunAll([.. tests, .. ViewTests.All], null);
+RunAll([.. tests, .. ViewTests.All, .. SideTests.All], null);
 RunAll(memoryTests, new ToolingPaths("none.dll", "none.dll"));
 
 void RunAll((string Name, Action<DesktopFixture> Run)[] all, ToolingPaths? tooling)
@@ -1864,11 +1868,11 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
     public (float X, float Y) PointOf(int line, int column) => TextPoint(line, column);
 
     /// <summary>How much further down the text of a comparison goes than its own lines.</summary>
-    public int RowsBeside => editor.Compared.RowCount - editor.Compared.Document.LineCount;
+    public int RowsBeside => editor.Code.Partner is { } other ? other.RowCount - other.Document.LineCount : 0;
 
     /// <summary>Whether a line and the one it is compared with are at one height.</summary>
     public bool IsAligned(int line, int comparedLine) =>
-        Math.Abs(editor.Code.PointAt(editor.Document.OffsetAt(line, 1)).Y - editor.Compared.PointAt(editor.Compared.Document.OffsetAt(comparedLine, 1)).Y) < 1;
+        editor.Code.Partner is { } other && Math.Abs(editor.Code.PointAt(editor.Document.OffsetAt(line, 1)).Y - other.PointAt(other.Document.OffsetAt(comparedLine, 1)).Y) < 1;
 
     /// <summary>Presses the arrow beside a line.</summary>
     public void PressBeside(int line)

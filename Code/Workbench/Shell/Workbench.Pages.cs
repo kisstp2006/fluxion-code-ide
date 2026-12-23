@@ -7,10 +7,6 @@ namespace Fluxion.Code.Workbench.Shell;
 /// <summary>Tabs that are no files: pages of rows to fill in, which come from the data, and what each page adds to them.</summary>
 public sealed partial class Workbench
 {
-    private readonly List<Page> _pages = [];
-    /// <summary>The page in front of the editor, if one is.</summary>
-    private Page? _page;
-
     /// <param name="Key">What its control is called in the interface.</param>
     /// <param name="Values">What there is to choose from, with the names of it.</param>
     private sealed record Field(SettingDefinition Definition, string Key, string Name, string About, string[] Values, string[] Names)
@@ -29,8 +25,7 @@ public sealed partial class Workbench
         public string Icon { get; } = icon;
         public string Words { get; } = words;
         public IFieldValues Values { get; set; } = values;
-        public string Tab { get; } = $"{id}-tab";
-        public string Cross { get; } = $"{id}-close";
+        public string TitleWord { get; } = $"{words}.title";
         public string Search { get; } = $"{id}-search";
         public string List { get; } = $"{id}-list";
         public string GroupPlace { get; } = $"{id}-group";
@@ -67,32 +62,34 @@ public sealed partial class Workbench
         public bool CanAccept => Answer is not null && Problem is null && IsReady && !IsBusy;
     }
 
-    private Page? PageOf(string id) => _pages.Find(page => page.Id == id);
+    /// <summary>All pages there are. They are in the main window, where their fields are filled in.</summary>
+    private IEnumerable<Page> Pages => _main.Sides.SelectMany(static side => side.Tabs).Select(static tab => tab.Page).OfType<Page>();
+
+    private Page? PageOf(string id) => Pages.FirstOrDefault(page => page.Id == id);
 
     private void ShowPage(Page page)
     {
-        if (!_pages.Contains(page)) _pages.Add(page);
-        _page = page;
-        RenewFields(page);
-        FillFields(page);
-        _editor.Interface.ClearFocus();
-        ClearLanguagePopup();
-        _redrawRequested = true;
+        var (side, tab) = AllTabs.FirstOrDefault(place => place.Tab.Page == page);
+        if (tab is null) (side, tab) = (_main.Side, _main.Side.Add(new SideTab(_main.Side, page)));
+        Show(side, tab);
     }
 
     private void ClosePage(Page page)
     {
+        foreach (var (side, tab) in AllTabs.Where(place => place.Tab.Page == page).ToArray()) TakeOut(side, tab);
+    }
+
+    private static void PageClosed(Page page)
+    {
         page.Turn++;
         page.Closed?.Invoke();
-        _pages.Remove(page);
-        if (_page == page) _page = null;
-        FocusEditor();
-        _redrawRequested = true;
     }
+
+    private bool IsInFront(Page page) => _main.Sides.Exists(side => side.Front?.Page == page);
 
     private void AcceptPage()
     {
-        if (_page is { CanAccept: true, Answer: { } answer }) answer.Run();
+        if (FrontPage is { CanAccept: true, Answer: { } answer }) answer.Run();
     }
 
     /// <summary>Makes the rows of what is known now: their words are the open language's.</summary>
@@ -110,7 +107,7 @@ public sealed partial class Workbench
     /// <summary>Has the fields show what was found out for them meanwhile. What was typed since the last look goes before it.</summary>
     private void SuggestValues(Page page, Form form, IEnumerable<(string Id, string Value)> found)
     {
-        if (_page == page) ReadPage();
+        if (IsInFront(page)) ReadPage(page);
         foreach (var (id, value) in found) form.Suggest(id, value);
         foreach (var field in page.Fields)
             if (field.IsWritten && form.IsDefault(field.Definition.Id)) FillField(field.Key, form.Text(field.Definition.Id));
@@ -123,9 +120,8 @@ public sealed partial class Workbench
     }
 
     /// <summary>Takes what was typed into the page's fields.</summary>
-    private void ReadPage()
+    private void ReadPage(Page page)
     {
-        if (_page is not { } page) return;
         if (Changed(page.Search, page.Query, out var query))
         {
             page.Query = query;
@@ -147,19 +143,7 @@ public sealed partial class Workbench
 
     // ---- What it looks like
 
-    private void DrawPageTab(Ui ui, Page page)
-    {
-        var isShown = _page == page;
-        BeginTab(ui, _text[page.Tab], isShown);
-        DrawIcon(ui, page.Icon);
-        SayFitting(ui, page.Name ?? Word($"{page.Words}.title"), ui.Ink((byte)(isShown ? Inks.Text : Inks.DimText)));
-        if (IconButton(ui, _text[page.Cross], "close", Word("tab.close"), side: ui.Sizes.TreeRow - ui.Sizes.Tight, iconSize: ui.Sizes.SmallerSize)) LaterClose(page);
-        else if (EndTab(ui)) LaterShow(page);
-        ui.Close();
-    }
-
-    private void LaterClose(Page page) => Later(() => ClosePage(page));
-    private void LaterShow(Page page) => Later(() => ShowPage(page));
+    private string TitleOf(Page page) => page.Name ?? Word(page.TitleWord);
 
     private void DrawPage(Ui ui, Page page)
     {

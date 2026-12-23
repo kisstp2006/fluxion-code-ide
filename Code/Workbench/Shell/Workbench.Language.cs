@@ -26,7 +26,6 @@ public sealed partial class Workbench
     private readonly Dictionary<LanguageDefinition, SourceLexer> _lexers = [];
     private CancellationTokenSource? _hostStop;
     private CancellationTokenSource? _analysisStop;
-    private CancellationTokenSource? _lexStop;
     private Timer? _lexTimer;
     private HostSession? _host;
     private string? _workspaceProject;
@@ -66,7 +65,7 @@ public sealed partial class Workbench
     {
         get
         {
-            var question = (_projects, _startup, _framework, _active);
+            var question = (_projects, _startup, _framework, ActiveTab);
             if (_startupFound is not { } known || known.Question != question) _startupFound = known = (question, FindStartup());
             return known.Project;
         }
@@ -84,7 +83,7 @@ public sealed partial class Workbench
             if (!project.Runnable) continue;
             var rank = _startup == (project.Path, project.Framework) ? 8 : 0;
             if (!project.IsTest) rank += 4;
-            if (_active is { } tab && project.Documents.Contains(tab.Document.Path)) rank += 2;
+            if (ActiveTab is { } tab && project.Documents.Contains(tab.Document.Path)) rank += 2;
             if (string.Equals(project.Framework, _framework, StringComparison.OrdinalIgnoreCase)) rank++;
             if (rank > bestRank) (best, bestRank) = (project, rank);
         }
@@ -267,37 +266,47 @@ public sealed partial class Workbench
 
     // ---- Colours and problems
 
-    /// <summary>Has the open file read again if its text is another one than was last read.</summary>
+    /// <summary>Has each file in view read again if its text is another one than was last read.</summary>
     private void QueueAnalysis()
     {
-        if (_active is not { } tab) return;
-        QueueComparison(tab, tab.Committed, CommitCompared);
-        QueueComparison(tab, tab.Compared?.Lines, TextCompared);
-        if (!tab.HasCompilerColors && tab.LexedRevision != tab.Document.Revision && tab.Language is { } language) QueueLexer(tab, language);
-        if (_host is { } host && IsCSharp(tab.Document)) QueueCompiler(tab, host);
+        foreach (var window in _windows)
+            foreach (var side in window.Sides)
+            {
+                if (side.FileTab is not { File: { } file } tab) continue;
+                QueueComparison(file, file.Committed, CommitCompared);
+                QueueComparison(file, tab.Compared?.Lines, TextCompared);
+                if (!file.HasCompilerColors && file.LexedRevision != file.Document.Revision && file.Language is { } language) QueueLexer(file, language);
+            }
+
+        if (_host is { } host && ActiveTab is { } active && IsCSharp(active.Document)) QueueCompiler(active, host);
     }
 
     private void QueueLexer(DocumentTab tab, LanguageDefinition language)
     {
         var isFirst = tab.LexedRevision < 0;
         tab.LexedRevision = tab.Document.Revision;
-        if (isFirst) RunLexer(tab, language);
-        else
+        if (isFirst)
         {
-            // One timer for all keys: the text is taken once they stop, and not copied for each of them.
-            _lexTimer ??= new Timer(_ => Post(() =>
-            {
-                if (_active is { HasCompilerColors: false, Language: { } wanted } active) RunLexer(active, wanted);
-            }));
-            _lexTimer.Change(LexDelay, Timeout.InfiniteTimeSpan);
+            RunLexer(tab, language);
+            return;
         }
+
+        // One timer for all keys: the text is taken once they stop, and not copied for each of them.
+        tab.AwaitsLexer = true;
+        _lexTimer ??= new Timer(_ => Post(() =>
+        {
+            foreach (var waiting in _tabs)
+                if (waiting is { AwaitsLexer: true, HasCompilerColors: false, Language: { } wanted }) RunLexer(waiting, wanted);
+        }));
+        _lexTimer.Change(LexDelay, Timeout.InfiniteTimeSpan);
     }
 
     private void RunLexer(DocumentTab tab, LanguageDefinition language)
     {
         if (!_lexers.TryGetValue(language, out var lexer)) _lexers[language] = lexer = new SourceLexer(language);
-        _lexStop?.Cancel();
-        var source = _lexStop = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        tab.AwaitsLexer = false;
+        tab.LexStop?.Cancel();
+        var source = tab.LexStop = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         var stop = source.Token;
         var (text, revision) = (tab.Document.Text, tab.Document.Revision);
         InBackground(() => lexer.Read(text, stop), found =>
@@ -357,7 +366,7 @@ public sealed partial class Workbench
             var captured = new TaskCompletionSource<(LanguageRequest, string)>(TaskCreationOptions.RunContinuationsAsynchronously);
             Post(() =>
             {
-                if (stop.IsCancellationRequested || _active != tab) captured.TrySetCanceled(stop);
+                if (stop.IsCancellationRequested || ActiveTab != tab) captured.TrySetCanceled(stop);
                 else captured.TrySetResult((CaptureRequest(operation, path), tab.Document.Text));
             });
             return await captured.Task.WaitAsync(stop).ConfigureAwait(false);
@@ -396,7 +405,7 @@ public sealed partial class Workbench
     private void UpdateProblems()
     {
         _problemsAreOld = false;
-        _problems = [.. _liveProblems.Concat(_lintProblems.Path == _active?.Document.Path ? _lintProblems.Found : []).Concat(_packageProblems).Concat(_buildProblems.Where(IsNews)).Distinct().OrderByDescending(problem => problem.Severity)
+        _problems = [.. _liveProblems.Concat(_lintProblems.Path == ActiveTab?.Document.Path ? _lintProblems.Found : []).Concat(_packageProblems).Concat(_buildProblems.Where(IsNews)).Distinct().OrderByDescending(problem => problem.Severity)
             .Select(problem => new ProblemRow(problem, problem.Location is { } at ? $"{Path.GetFileName(at.Path)}:{at.Line}" : string.Empty))];
         _errorCount = _problems.Count(row => row.Problem.Severity == ProblemSeverity.Error);
         _warningCount = _problems.Count(row => row.Problem.Severity == ProblemSeverity.Warning);
@@ -408,11 +417,16 @@ public sealed partial class Workbench
         bool IsNews(CodeProblem problem) => !Array.Exists(_packageProblems, known => known.Code == problem.Code && known.Message == problem.Message);
     }
 
-    /// <summary>Underlines the open file's problems, each from its place to the end of the word there.</summary>
+    /// <summary>Underlines the problems of the files in view, each from its place to the end of the word there.</summary>
     private void UpdateMarks()
     {
-        if (_active is not { } tab) return;
-        var document = tab.Document;
+        foreach (var window in _windows)
+            foreach (var side in window.Sides)
+                if (side.FileTab?.File is { } file) UpdateMarks(file.Document);
+    }
+
+    private void UpdateMarks(EditorDocument document)
+    {
         _editor.Code.SetMarks(document, _problems
             .Where(row => row.Problem.Location is { } at && at.Path.Equals(document.Path, StringComparison.OrdinalIgnoreCase))
             .Select(row =>
@@ -434,7 +448,7 @@ public sealed partial class Workbench
     /// <param name="quietly">Whether an answer of nothing is no news.</param>
     private void RequestLanguage(LanguageOperation operation, int? offset = null, bool quietly = false)
     {
-        if (_host is not { } host || _active is not { } tab)
+        if (_host is not { } host || ActiveTab is not { } tab)
         {
             if (!quietly) Notify(Tones.Warning, "note.noLanguage");
             return;
@@ -446,7 +460,7 @@ public sealed partial class Workbench
         if (offset is { } at) request = request with { Position = at };
         _ = AskHost(host, request, reply =>
         {
-            if (stop.IsCancellationRequested || _active != tab) return;
+            if (stop.IsCancellationRequested || ActiveTab != tab) return;
             if (offset is not null && (!_mouseHover || _editor.Code.OffsetAtPoint(_hoverPoint.X, _hoverPoint.Y) != offset)) return;
             ShowReply(reply, quietly, isHover: offset is not null);
         }, stop);
@@ -478,13 +492,13 @@ public sealed partial class Workbench
 
     private void RequestOutline()
     {
-        if (_host is not { } host || _active is not { } tab || !IsCSharp(tab.Document)) return;
+        if (_host is not { } host || ActiveTab is not { } tab || !IsCSharp(tab.Document)) return;
         var stamp = (tab.Document.Path, tab.Document.Revision);
         if (_outlineRevision == stamp) return;
         _outlineRevision = stamp;
         _ = AskHost(host, CaptureRequest(LanguageOperation.Outline, tab.Document.Path), reply =>
         {
-            if (_active != tab) return;
+            if (ActiveTab != tab) return;
             _outline = reply.Symbols;
             RefreshQuickItems();
         }, host.Token);

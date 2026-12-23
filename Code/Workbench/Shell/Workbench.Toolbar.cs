@@ -12,7 +12,7 @@ public sealed partial class Workbench
     private string? _menu;
     private MenuLayout _menuPart;
     private readonly Dictionary<string, string> _menuTitles;
-    private (string Name, Vector2 At, string? Path)? _contextMenu;
+    private (string Name, Vector2 At, string? Path, (EditorSide Side, SideTab Tab)? Tab)? _contextMenu;
     private string? _branch;
 
     private void DrawToolbar(Ui ui)
@@ -134,15 +134,19 @@ public sealed partial class Workbench
         _menuPart = _layout.MenuBar[0];
     }
 
-    private void OpenContextMenu(string name, string? path)
+    /// <param name="tab">The tab it is opened on, if it is on one.</param>
+    private void OpenContextMenu(string name, string? path, (EditorSide Side, SideTab Tab)? tab = null)
     {
         _menu = null;
-        _contextMenu = (name, _editor.Interface.PointerState().Position, path);
+        _contextMenu = (name, _editor.Interface.PointerState().Position, path, tab);
         _redrawRequested = true;
     }
 
     /// <summary>What a command works on: the file a context menu was opened on, else the one being edited.</summary>
     private string? TargetPath => _contextMenu?.Path ?? ActiveTab?.Document.Path;
+
+    /// <summary>The tab a command works on: the one its menu was opened on, else the one in front.</summary>
+    private (EditorSide Side, SideTab Tab)? TargetTab => _contextMenu is { } menu ? menu.Tab : _typed.Side.Front is { } front ? (_typed.Side, front) : null;
 
     private void DrawMenus(Ui ui)
     {

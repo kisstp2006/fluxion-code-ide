@@ -404,7 +404,7 @@ internal sealed partial class DesktopFixture
         Draw();
     }
 
-    private Box BoxOf(string id)
+    public Box BoxOf(string id)
     {
         Check(editor.Interface.BoxOf(System.Text.Encoding.UTF8.GetBytes(id), out var box), $"Missing UI element '{id}'.");
         return box;

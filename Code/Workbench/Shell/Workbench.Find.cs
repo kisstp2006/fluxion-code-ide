@@ -37,7 +37,7 @@ public sealed partial class Workbench
 
     private void ShowFind(bool replace)
     {
-        if (ActiveTab is null || _page is not null) return;
+        if (!IsEditorShown) return;
         _findShown = true;
         _replaceShown = replace;
         var buffer = _editor.Document.Buffer;

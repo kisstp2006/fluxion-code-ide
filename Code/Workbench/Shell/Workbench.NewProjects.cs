@@ -25,7 +25,7 @@ public sealed partial class Workbench
         _commands.Add("file.newProject", () => ShowNewProject(string.Empty), () => _options.Tooling is not null);
         _commands.Add("solution.newProject", () => ShowNewProject(TargetSolutionFolder), () => _options.Tooling is not null && HasSolution);
         // Where a package is still to be picked, the first one is.
-        _commands.Add("page.accept", () => { if (IsPickingPackage) StepPackage(1); else AcceptPage(); }, () => _page is { CanAccept: true } || IsPickingPackage);
+        _commands.Add("page.accept", () => { if (IsPickingPackage) StepPackage(1); else AcceptPage(); }, () => FrontPage is { CanAccept: true } || IsPickingPackage);
     }
 
     /// <summary>Where somebody's projects are most likely to be: beside the last one.</summary>
@@ -178,7 +178,7 @@ public sealed partial class Workbench
     private void PickTemplate(ProjectTemplate template)
     {
         if (PageOf(NewProjectPage) is not { Values: Form form } page) return;
-        if (_page == page) ReadPage();
+        if (IsInFront(page)) ReadPage(page);
         // What was chosen for another template is not an answer to this one's questions.
         if (_template != template)
             foreach (var option in page.Definitions.Where(static definition => definition.Group == TemplateGroup)) form.Reset(option.Id);

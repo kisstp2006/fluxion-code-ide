@@ -24,7 +24,7 @@ public sealed partial class Workbench
     private CodeView? _gliding;
     private PickedColor? _picked;
 
-    private bool IsZen => _isZen && IsEditorShown;
+    private bool IsZen => _isZen && _main.Side.Front?.File is not null;
 
     private void AddLookCommands()
     {
@@ -39,7 +39,7 @@ public sealed partial class Workbench
             _formerHeaders = lines;
         }, isOn: () => _settings.Number(HeadersSetting) > 0);
         _commands.Add("view.zen", () => SetZen(!_isZen), () => IsEditorShown, () => IsZen);
-        _commands.Add("code.foldDefinitions", () => _editor.Code.FoldBodies(), () => IsEditorShown && ActiveTab!.Compared is null);
+        _commands.Add("code.foldDefinitions", () => _editor.Code.FoldBodies(), () => IsEditorShown && EditedTab!.Compared is null);
 
         // Goes between one choice and the other one that was set last.
         void AddChoice(string command, string setting, string choice, bool restsAt)
@@ -82,7 +82,7 @@ public sealed partial class Workbench
     private void ApplyViewOptions()
     {
         var options = ReadViewOptions();
-        foreach (var view in _editor.CodeViews) view.Options = options;
+        foreach (var view in CodeViews) view.Options = options;
         _redrawRequested = true;
     }
 
@@ -97,8 +97,8 @@ public sealed partial class Workbench
     /// <summary>Has each view go by the rules of the file in it.</summary>
     private void ApplyEditingRules()
     {
-        _editor.Code.Rules = _editor.Compared.Rules = RulesOf(ActiveTab);
-        if (_otherTab is not null) OtherSide.Rules = RulesOf(_otherTab);
+        foreach (var window in _windows)
+            foreach (var side in window.Sides) side.Code.Rules = RulesOf(side.FileTab?.File);
     }
 
     private EditingRules RulesOf(DocumentTab? tab)
@@ -139,10 +139,11 @@ public sealed partial class Workbench
     /// <summary>The code in the middle of the window, and nothing beside it.</summary>
     private void DrawZen(Ui ui)
     {
-        var sides = ActiveTab!.Compared is null && _otherTab is null ? 1 : 2;
+        var (side, tab) = (_main.Side, _main.Side.Front!);
+        var texts = tab.Compared is null ? 1 : 2;
         ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), AlignX = AlignX.CenterX, BackgroundColor = ui.Ink(Inks.Panel) });
-        ui.Open(new Declaration { Width = Sizing.Fixed(Math.Min(_metrics.ZenWidth * sides, _width)), Height = Sizing.Grow(), Direction = Direction.TopToBottom });
-        DrawEditor(ui, ActiveTab);
+        ui.Open(new Declaration { Width = Sizing.Fixed(Math.Min(_metrics.ZenWidth * texts, _width)), Height = Sizing.Grow(), Direction = Direction.TopToBottom });
+        DrawEditor(ui, side, tab);
         ui.Close();
         ui.Close();
     }
@@ -151,7 +152,6 @@ public sealed partial class Workbench
 
     private void StartGliding(CodeView view, float x, float y)
     {
-        ActivatePressed(view);
         _gliding = view;
         view.StartGlide(x, y);
     }
@@ -184,7 +184,6 @@ public sealed partial class Workbench
     private bool PressColor(CodeView view, float x, float y)
     {
         if (view.Document.IsReadOnly || view.ColorAt(x, y) is not { } color) return false;
-        ActivatePressed(view);
         _picked = new PickedColor(view.Document, color);
         return true;
     }

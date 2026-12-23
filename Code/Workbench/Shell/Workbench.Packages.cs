@@ -103,7 +103,7 @@ public sealed partial class Workbench
     /// <summary>Whether what the projects have is known, and nothing is being changed about it.</summary>
     internal bool HasQuietPackages => _hasReadPackages && _packages is null or { IsAsking: false, Page.IsBusy: false } && _packages?.ListTurn == _packages?.ListedTurn;
 
-    private bool IsPickingPackage => _page?.Id == PackagesPage && _packages is { Name: null, Rows.Length: > 0 };
+    private bool IsPickingPackage => FrontPage?.Id == PackagesPage && _packages is { Name: null, Rows.Length: > 0 };
 
     /// <summary>Of another workspace, or of its projects read anew, nothing is known yet.</summary>
     private void ForgetPackages()
@@ -118,7 +118,7 @@ public sealed partial class Workbench
 
     /// <summary>The package whose entry the menu was opened on, or that stands at the caret of a project's file.</summary>
     private string? PackageAtHand => MenuNode is { Kind: SolutionNodeKind.Package } node ? NameOf(node)
-        : _active is { } tab && HoldsPackages(tab.Document.Path) ? PackagePlace.At(tab.Document.Text, tab.Document.Buffer.Caret)?.Package : null;
+        : ActiveTab is { } tab && HoldsPackages(tab.Document.Path) ? PackagePlace.At(tab.Document.Text, tab.Document.Buffer.Caret)?.Package : null;
 
     /// <summary>The tree says the version too.</summary>
     private static string NameOf(SolutionNode package) => package.Name.Split(' ')[0];
@@ -576,14 +576,14 @@ public sealed partial class Workbench
     /// <param name="rest">How long nothing more is to be typed before they are asked.</param>
     private bool OfferPackages(TimeSpan rest = default)
     {
-        if (_active is not { } tab || _startedHost is not { } host || !HoldsPackages(tab.Document.Path)) return false;
+        if (ActiveTab is not { } tab || _startedHost is not { } host || !HoldsPackages(tab.Document.Path)) return false;
         var buffer = tab.Document.Buffer;
         if (PackagePlace.At(tab.Document.Text, buffer.Caret) is not { } place) return false;
         var stop = Renew(ref _completionStop, host.Token);
         var question = place.IsVersion ? new PackageQuestion(PackageOperation.Versions) { Names = [place.Package] } : new PackageQuestion(PackageOperation.Names) { Text = tab.Document.Text[place.Start..buffer.Caret] };
         AskPackages(question, answer =>
         {
-            if (_active != tab) return;
+            if (ActiveTab != tab) return;
             var words = place.IsVersion ? answer.Versions.SelectMany(static package => package.Versions).Select(static version => version.Version) : answer.Names;
             _offered = (new CodeCompletionList(place.Start, place.Length, IsPartial: !place.IsVersion, [.. words.Select(static (word, index) => new CodeCompletion(index, word, string.Empty, word, null))]), NoReply);
             _offersPackages = true;

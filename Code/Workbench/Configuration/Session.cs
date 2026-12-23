@@ -3,6 +3,23 @@ namespace Fluxion.Code.Workbench.Configuration;
 
 public sealed record OpenFile(string Path, int Line, int Column);
 
+/// <summary>A place for editors, with the files that have tabs in it.</summary>
+public sealed record SavedSide
+{
+    public OpenFile[] Files { get; set; } = [];
+    /// <summary>The file in front.</summary>
+    public string? Active { get; set; }
+}
+
+/// <summary>A row or column of places for editors, or one of them.</summary>
+public sealed record SavedSplit
+{
+    public float Share { get; set; } = 1;
+    public bool IsColumn { get; set; }
+    public SavedSplit[]? Parts { get; set; }
+    public SavedSide? Side { get; set; }
+}
+
 /// <summary>What was picked for a solution: what it starts, and how it is built.</summary>
 public sealed record SolutionState(string Path, string? Startup, string? Framework, string? Configuration);
 

@@ -226,6 +226,35 @@ public sealed partial class CodeView : TextSurface
         (_view.Top, _view.Left) = (PieceWith(other.NearestPiece(row).Start).Row + other._view.Top - row, other._view.Left);
     }
 
+    /// <summary>Takes over how another view has a document: its scroll, its folds and its carets.</summary>
+    public void TakeView(CodeView other, EditorDocument document)
+    {
+        var (to, from) = (ViewOf(document), other.ViewOf(document));
+        to.Folds.Clear();
+        to.Folds.AddRange(from.Folds);
+        to.RowsChanged();
+        (to.Top, to.Left) = (from.Top, from.Left);
+        to.Carets = other._isActive && other._document == document ? [document.Buffer.MainCaret, .. document.Buffer.OtherCarets] : [.. from.Carets];
+    }
+
+    /// <summary>Lets go of what it kept of a document that it does not show any more.</summary>
+    public void Forget(EditorDocument document)
+    {
+        if (document == _document || !_views.TryGetValue(document, out var view)) return;
+        view.Leave();
+        _views.Remove(document);
+    }
+
+    /// <summary>Lets go of everything, as nothing is shown in it any more.</summary>
+    internal void Leave()
+    {
+        foreach (var (_, view) in _views) view.Leave();
+        _views.Clear();
+        if (_mapPicture is { } picture) Pictures?.Free(picture);
+        _mapPicture = null;
+        _mapSize = default;
+    }
+
     /// <summary>Selects a place that was asked for from elsewhere, and leaves room around it.</summary>
     public void Show(int anchor, int caret)
     {
@@ -449,19 +478,34 @@ public sealed partial class CodeView : TextSurface
         public IReadOnlyList<LineChange>? Compared;
         public bool IsOld;
 
+        private readonly EditorBuffer _buffer;
+        private readonly DocumentInks _inks;
+
         public DocumentView(EditorBuffer buffer, DocumentInks inks)
         {
-            LineCount = buffer.LineCount;
+            (_buffer, _inks, LineCount) = (buffer, inks, buffer.LineCount);
             inks.Recolored += Repaint;
-            inks.InsetsFound += (first, last) => Wraps?.Reread(first, last);
-            buffer.Changed += change =>
-            {
-                // All that is below moves where lines came or went.
-                Repaint(buffer.LineAt(change.Start), buffer.LineCount == LineCount ? buffer.LineAt(change.Start + change.Inserted) : int.MaxValue);
-                Wraps?.Follow(change);
-                FollowFolds(this, buffer, change);
-                for (var index = 0; index < Carets.Length; index++) Carets[index] = Carets[index].After(change);
-            };
+            inks.InsetsFound += Rewrap;
+            buffer.Changed += Follow;
+        }
+
+        /// <summary>Follows its document no longer.</summary>
+        public void Leave()
+        {
+            _inks.Recolored -= Repaint;
+            _inks.InsetsFound -= Rewrap;
+            _buffer.Changed -= Follow;
+        }
+
+        private void Rewrap(int first, int last) => Wraps?.Reread(first, last);
+
+        private void Follow(TextChange change)
+        {
+            // All that is below moves where lines came or went.
+            Repaint(_buffer.LineAt(change.Start), _buffer.LineCount == LineCount ? _buffer.LineAt(change.Start + change.Inserted) : int.MaxValue);
+            Wraps?.Follow(change);
+            FollowFolds(this, _buffer, change);
+            for (var index = 0; index < Carets.Length; index++) Carets[index] = Carets[index].After(change);
         }
 
         public void RowsChanged()

@@ -8,9 +8,17 @@ namespace Fluxion.Code.RendererCore.EditorView;
 internal sealed class PictureStore(Device device, Batcher batcher) : IDisposable
 {
     private readonly List<Texture> _pictures = [];
+    /// <summary>The numbers of pictures that nobody needs any more.</summary>
+    private readonly Stack<uint> _free = [];
 
     public uint Add(ReadOnlySpan<byte> pixels, int width, int height)
     {
+        if (_free.TryPop(out var free))
+        {
+            Replace(free, pixels, width, height);
+            return free;
+        }
+
         _pictures.Add(Create(pixels, width, height));
         Tell();
         return (uint)_pictures.Count - 1;
@@ -21,10 +29,22 @@ internal sealed class PictureStore(Device device, Batcher batcher) : IDisposable
     {
         var nothing = new byte[width * height * 4];
         if (number is not { } known) return Add(nothing, width, height);
-        device.Destroy(_pictures[(int)known]);
-        _pictures[(int)known] = Create(nothing, width, height);
-        Tell();
+        Replace(known, nothing, width, height);
         return known;
+    }
+
+    /// <summary>Gives a picture's number to the next one that is added.</summary>
+    public void Free(uint number)
+    {
+        Replace(number, [0, 0, 0, 0], 1, 1);
+        _free.Push(number);
+    }
+
+    private void Replace(uint number, ReadOnlySpan<byte> pixels, int width, int height)
+    {
+        device.Destroy(_pictures[(int)number]);
+        _pictures[(int)number] = Create(pixels, width, height);
+        Tell();
     }
 
     /// <summary>Changes some rows of a picture, all of their width.</summary>
