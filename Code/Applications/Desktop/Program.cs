@@ -33,9 +33,11 @@ internal static class Program
         // The window is there first, in the theme's colour, and gets its picture as soon as there is a device.
         var metrics = data.Layout.Metrics;
         var window = context.CreateWindow(new WindowOptions { Title = data.Locale(settings)["app.title"], Width = metrics.WindowWidth, Height = metrics.WindowHeight, Visible = false });
-        WindowSizing.Open(context, window, metrics);
+        var bounds = session.Windows is [var main, ..] ? main.Bounds : null;
+        WindowSizing.Open(context, window, metrics, bounds);
         WindowGround.Set(window, data.Theme(settings).Ground);
         window.Show();
+        if (bounds is { IsMaximized: true }) window.Maximize();
         driver.Wait(window);
         if (window.ShouldClose) return 0;
         var (width, height) = window.FramebufferSize;

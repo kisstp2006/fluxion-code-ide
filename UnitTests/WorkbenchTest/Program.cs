@@ -466,13 +466,19 @@ static void SavedSession() => WithWorkspace(root =>
 {
     var data = WorkbenchData.Load(userDirectory: root);
     var empty = Session.Load(data);
-    True(empty.SideBarShown && empty.PanelShown && empty.Files.Length == 0);
-    (empty with { Workspace = root, Files = [new OpenFile("a.cs", 3, 7)] }).WithRecent("x").WithRecent("y").WithRecent("X").Save(data);
+    True(empty.SideBarShown && empty.PanelShown && empty.Windows.Length == 0);
+    var file = new OpenFile("a.cs", 3, 7) { IsPinned = true };
+    var bounds = new SavedBounds(-1200, 40, 800, 600, true);
+    var grid = new SavedSplit { IsColumn = true, Parts = [new SavedSplit { Share = 0.25f, Side = new SavedSide { Files = [file], Active = "a.cs" } }, new SavedSplit { Share = 0.75f, Side = new SavedSide() }] };
+    (empty with { Workspace = root, Windows = [new SavedWindow(), new SavedWindow { Bounds = bounds, Grid = grid, ActiveSide = 1 }], ActiveWindow = 1 }).WithRecent("x").WithRecent("y").WithRecent("X").Save(data);
     var session = Session.Load(data);
-    Equal(new OpenFile("a.cs", 3, 7), session.Files.Single());
+    True(session is { ActiveWindow: 1, Windows: [{ Bounds: null }, { ActiveSide: 1, Grid: { IsColumn: true, Parts: [{ Share: 0.25f, Side: { Active: "a.cs" } side }, _] } }] } && side.Files.Single() == file && session.Windows[1].Bounds == bounds);
     Equal("X|y", string.Join("|", session.RecentWorkspaces));
     File.WriteAllText(data.UserFile("session.json")!, "{}");
-    True(Session.Load(data) is { SideBarShown: true, Files.Length: 0 });
+    True(Session.Load(data) is { SideBarShown: true, Windows.Length: 0 });
+    // One from before there were several windows.
+    File.WriteAllText(data.UserFile("session.json")!, """{ "files": [{ "path": "a.cs", "line": 3, "column": 7 }, { "path": "b.cs", "line": 1, "column": 1 }], "activeFile": "b.cs" }""");
+    True(Session.Load(data) is { Files: null, Windows: [{ Grid.Side: { Active: "b.cs", Files: [{ Line: 3, Column: 7 }, _] } }] });
 });
 
 static void Branch() => WithWorkspace(root =>

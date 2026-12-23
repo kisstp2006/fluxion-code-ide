@@ -35,7 +35,7 @@
   "view.language": "Megjelenítési nyelv…", "view.zoomIn": "Nagyobb betű a szerkesztőben", "view.zoomOut": "Kisebb betű a szerkesztőben",
   "color.square": "Négyzet", "color.wheel": "Színkör", "view.wordWrap": "Sortörés", "view.whitespace": "Szóközök és tabulátorok", "view.codeMap": "Kódtérkép", "view.headers": "Rögzített fejlécek", "view.zen": "Zen mód",
   "view.split": "Osztás jobbra", "view.splitDown": "Osztás lefelé", "view.otherSide": "Ugrás a következő oldalra",
-  "view.joinSides": "Oldalak egyesítése", "view.evenSides": "Oldalak kiegyenlítése", "view.enlarge": "Oldal kinagyítása",
+  "view.joinSides": "Oldalak egyesítése", "view.evenSides": "Oldalak kiegyenlítése", "view.enlarge": "Oldal kinagyítása", "view.moveToWindow": "Áthelyezés külön ablakba",
   "view.nextTab": "Következő lap", "view.previousTab": "Előző lap",
 
   "go.back": "Vissza", "go.forward": "Előre", "go.file": "Ugrás fájlhoz…", "go.line": "Ugrás sorhoz…", "go.symbol": "Ugrás szimbólumhoz…",

@@ -7,8 +7,16 @@ namespace Fluxion.Code.Workbench.Shell;
 /// <summary>The window's size in the screen's pixels, from sizes at a scale of one.</summary>
 public static class WindowSizing
 {
-    /// <summary>Gives a new window the size the layout names.</summary>
-    public static void Open(Context context, Window window, LayoutMetrics metrics) => Fit(context, window, metrics, metrics.WindowWidth, metrics.WindowHeight);
+    /// <summary>About how high a window's title is at a scale of one.</summary>
+    private const float TitleHeight = 32;
+
+    /// <summary>Gives a new window the place and size it had, or else the size the layout names.</summary>
+    public static void Open(Context context, Window window, LayoutMetrics metrics, SavedBounds? bounds = null)
+    {
+        // First where it is: that is what its scale depends on.
+        if (bounds is not null) window.SetPosition(bounds.X, bounds.Y);
+        Fit(context, window, metrics, bounds?.Width ?? metrics.WindowWidth, bounds?.Height ?? metrics.WindowHeight);
+    }
 
     /// <summary>Gives the window a size at the scale it has now, and keeps it on its screen.</summary>
     public static void Fit(Context context, Window window, LayoutMetrics metrics, float width, float height)
@@ -24,9 +32,12 @@ public static class WindowSizing
         var size = Pixels(width, height, scale, screen, metrics.WindowScreenShare);
         window.SetSize(size.Width, size.Height);
         if (screen is not { } area) return;
-        var (x, y) = window.Position;
-        if (x >= area.X && y >= area.Y && x + size.Width <= area.X + area.Width && y + size.Height <= area.Y + area.Height) return;
-        window.SetPosition(area.X + (int)(area.Width - size.Width) / 2, area.Y + (int)(area.Height - size.Height) / 2);
+        // Its place is told without its title, which has to be on the screen as well.
+        var (x, y, title) = (window.Position.X, window.Position.Y, (int)(TitleHeight * scale));
+        var (left, top) = (Within(x, area.X, area.Width, size.Width), Within(y, area.Y + title, area.Height - (uint)title, size.Height));
+        if (left != x || top != y) window.SetPosition(left, top);
+
+        static int Within(int at, int start, uint room, uint length) => Math.Max(start, Math.Min(at, start + (int)room - (int)length));
     }
 
     /// <summary>A size at a scale, but no larger than <paramref name="share"/> of the screen.</summary>

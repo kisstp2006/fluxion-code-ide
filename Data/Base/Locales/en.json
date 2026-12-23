@@ -35,7 +35,7 @@
   "view.language": "Display language…", "view.zoomIn": "Increase editor font size", "view.zoomOut": "Decrease editor font size",
   "color.square": "Square", "color.wheel": "Wheel", "view.wordWrap": "Word wrap", "view.whitespace": "Show spaces and tabs", "view.codeMap": "Code map", "view.headers": "Pinned headers", "view.zen": "Zen mode",
   "view.split": "Split to the right", "view.splitDown": "Split downward", "view.otherSide": "Go to next side",
-  "view.joinSides": "Join all sides", "view.evenSides": "Make sides even", "view.enlarge": "Enlarge side",
+  "view.joinSides": "Join all sides", "view.evenSides": "Make sides even", "view.enlarge": "Enlarge side", "view.moveToWindow": "Move to a window of its own",
   "view.nextTab": "Next tab", "view.previousTab": "Previous tab",
 
   "go.back": "Back", "go.forward": "Forward", "go.file": "Go to file…", "go.line": "Go to line…", "go.symbol": "Go to symbol…",

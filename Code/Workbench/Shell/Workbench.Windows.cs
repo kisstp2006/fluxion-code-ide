@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using Fluxion.Code.RendererCore.EditorView;
+using Fluxion.Code.Workbench.Configuration;
 using Fluxion.Core.Graphics;
 using Fluxion.Platform;
 using Fluxion.RendererCore.UI;
@@ -45,6 +46,10 @@ public sealed partial class Workbench
         public float Height { get; set; }
         public float Scale { get; set; } = 1;
         public byte? Cursor { get; set; }
+        /// <summary>Where it is, and how large while it is not maximized.</summary>
+        public SavedBounds? Bounds { get; set; }
+        /// <summary>A window is shown with its first picture.</summary>
+        public bool IsShown { get; set; }
         /// <summary>Whether this window has to be drawn, though the others need not.</summary>
         public bool NeedsFrame { get; set; }
         public bool IsAnimating { get; set; }
@@ -64,6 +69,102 @@ public sealed partial class Workbench
         (_here, _editor, _window) = (window, window.View, window.Window);
         (_width, _height, _scale) = (window.Width, window.Height, window.Scale);
     }
+
+    // ---- Coming and going
+
+    /// <summary>The windows beside the main one.</summary>
+    internal IEnumerable<(Window Window, GraphicsDevice Graphics, EditorView View)> FurtherWindows =>
+        _windows.Where(window => window != _main).Select(static window => (window.Window, window.Graphics, window.View));
+
+    private void AddWindowCommands() => _commands.Add("view.moveToWindow", () => MoveToWindow(TargetTab!.Value.Side, TargetTab.Value.Tab, null), () => TargetTab is { Tab.File: not null } at && !IsAlone(at.Side));
+
+    /// <summary>Whether a side is all that a further window has, with one tab: another window would be the same again.</summary>
+    private bool IsAlone(EditorSide side) => side.Window != _main && side.Window.Sides.Count == 1 && side.Tabs.Count == 1;
+
+    /// <summary>Opens a window with nothing but an empty side in it. It shows with its first picture.</summary>
+    /// <returns>The window, or null where there is none to be had, which is told.</returns>
+    private EditorWindow? OpenWindow(SavedBounds bounds)
+    {
+        var window = _context.CreateWindow(new WindowOptions { Title = Word("app.title"), Width = (uint)bounds.Width, Height = (uint)bounds.Height, Visible = false });
+        GraphicsDevice? graphics = null;
+        try
+        {
+            WindowSizing.Open(_context, window, _metrics, bounds);
+            var (width, height) = window.FramebufferSize;
+            graphics = GraphicsDevice.ForWindow((nint)window.NativeHandle, width, height, capture: _options.IsUnseen);
+            var view = new EditorView(graphics, _main.View.Fonts);
+            view.Code.IsActive = false;
+            SetIcons(view.Interface);
+            Dress(view, _theme);
+            view.Code.SetSyntax(_data.Syntax);
+            view.Code.Options = ReadViewOptions();
+            var made = new EditorWindow(window, graphics, view) { NeedsFrame = true, Bounds = bounds };
+            _windows.Add(made);
+            return made;
+        }
+        catch (Exception error)
+        {
+            graphics?.Dispose();
+            window.Destroy();
+            Notify(Tones.Bad, "note.failed", error.Message);
+            return null;
+        }
+    }
+
+    /// <summary>Gives a tab a window of its own.</summary>
+    /// <param name="at">Where its corner goes on the desktop, or null for a little beside the window it is in.</param>
+    private void MoveToWindow(EditorSide from, SideTab tab, (int X, int Y)? at)
+    {
+        var (window, step) = (from.Window, (int)(_metrics.HeaderHeight * from.Window.Scale));
+        if (at is { } place && IsAlone(from))
+        {
+            window.Window.SetPosition(place.X, place.Y);
+            return;
+        }
+
+        // It is as large as its side was.
+        var isKnown = window.View.Interface.BoxOf(IdOf(from, "editor-pane"), out var box);
+        var (width, height) = isKnown ? (box.Width / window.Scale, box.Height / window.Scale + _metrics.TabHeight) : (_metrics.WindowWidth, _metrics.WindowHeight);
+        var (x, y) = at ?? (window.Window.Position.X + (int)box.X + step, window.Window.Position.Y + (int)box.Y + step);
+        if (OpenWindow(new SavedBounds(x, y, width, height, false)) is not { } made) return;
+        tab.IsPreview = false;
+        Show(made.Side, MoveTab(from, tab, made.Side));
+    }
+
+    /// <summary>Takes a window off the desktop, with nothing left in it.</summary>
+    private void CloseWindow(EditorWindow window)
+    {
+        if (window == _typed) GoTo(_main.Side);
+        _windows.Remove(window);
+        if (window == _here) TurnTo(_typed);
+        End(window);
+        _redrawRequested = true;
+    }
+
+    private static void End(EditorWindow window)
+    {
+        window.View.Dispose();
+        window.Graphics.Dispose();
+        window.Window.Destroy();
+    }
+
+    /// <summary>Goes on in the main window, where the side bars, the panel and the pages are.</summary>
+    private void GoToMain()
+    {
+        if (_typed != _main) GoTo(_main.Side);
+    }
+
+    /// <summary>Keeps where a window is. What it goes back to from being maximized is not to be asked for then.</summary>
+    private void KeepBounds(EditorWindow window)
+    {
+        var handle = window.Window;
+        if (handle.IsIconified) return;
+        var ((x, y), (width, height), scale) = (handle.Position, handle.Size, handle.ContentScale.X);
+        window.Bounds = handle.IsMaximized ? (window.Bounds ?? new SavedBounds(x, y, _metrics.WindowWidth, _metrics.WindowHeight, true)) with { X = x, Y = y, IsMaximized = true }
+            : new SavedBounds(x, y, width / scale, height / scale, false);
+    }
+
+    // ---- Drawing
 
     private EditorWindow? WindowOf(uint id) => id == 0 ? _typed : _windows.Find(window => window.Window.Id == id);
 
@@ -116,8 +217,10 @@ public sealed partial class Workbench
         var (width, height) = _window.FramebufferSize;
         (window.Width, window.Height) = (width / window.Scale, height / window.Scale);
         TurnTo(window);
+        _editor.CaretEnabled = _options.IsUnseen || _window.IsFocused;
         _editor.BuildFrame(width, height, _scale, seconds, _draw);
         window.Graphics.DrawFrame();
+        if (!window.IsShown) ShowFirst(window);
 
         var ui = _editor.Interface;
         window.IsAnimating = ui.Animating();
@@ -137,5 +240,14 @@ public sealed partial class Workbench
         TurnTo(window);
         if (!_leftButtonDown && !ui.WantsKeyboard() && _dialog is null) FocusEditor();
         UpdateWindowTextState();
+    }
+
+    private void ShowFirst(EditorWindow window)
+    {
+        window.IsShown = true;
+        if (window == _main || _options.IsUnseen) return;
+        _window.Show();
+        if (window.Bounds is { IsMaximized: true }) _window.Maximize();
+        if (window == _typed) _window.Focus();
     }
 }

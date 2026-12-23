@@ -15,6 +15,7 @@ public sealed partial class Workbench
 
     private void ShowSideView(string view, bool toggles = true)
     {
+        GoToMain();
         _sideBarShown = LeaveZen() || !toggles || !_sideBarShown || _sideView != view;
         _sideView = view;
         if (_sideBarShown && view == SearchView) _editor.Interface.SetFocus(_text[SearchField]);

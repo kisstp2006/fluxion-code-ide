@@ -112,7 +112,7 @@ public sealed partial class Workbench
         ui.Empty(new Declaration { Width = side, Height = side });
         if (_readsLogo) return;
         _readsLogo = true;
-        InBackground(() => Fluxion.Image.Image.DecodeFile(_data.Picture(_layout.Logo)), read => _logo = _editor.AddPicture(read.Pixels, read.Width, read.Height));
+        InBackground(() => Fluxion.Image.Image.DecodeFile(_data.Picture(_layout.Logo)), read => _logo = _main.View.AddPicture(read.Pixels, read.Width, read.Height));
     }
 
     private void DrawWelcome(Ui ui)

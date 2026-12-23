@@ -237,6 +237,18 @@ public sealed partial class CodeView : TextSurface
         to.Carets = other._isActive && other._document == document ? [document.Buffer.MainCaret, .. document.Buffer.OtherCarets] : [.. from.Carets];
     }
 
+    /// <summary>Where the caret of this view is in a document, shown or not.</summary>
+    public int CaretIn(EditorDocument document) => _isActive && _document == document ? document.Buffer.Caret : ViewOf(document).Carets is [var caret, ..] ? caret.Caret : document.Buffer.Caret;
+
+    /// <summary>Puts the caret of this view somewhere in a document that need not be shown yet.</summary>
+    public void Place(EditorDocument document, int offset)
+    {
+        if (_isActive && _document == document) document.Buffer.Select(offset, offset);
+        var view = ViewOf(document);
+        view.Carets = [new CaretRange(offset, offset)];
+        view.Reveal = view.RevealInMiddle = true;
+    }
+
     /// <summary>Lets go of what it kept of a document that it does not show any more.</summary>
     public void Forget(EditorDocument document)
     {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using Fluxion.Code.RendererCore.EditorView;
 using Fluxion.Code.Terminal;
 using Fluxion.Code.Workbench.Commands;
 using Fluxion.Code.Workbench.Configuration;
@@ -21,7 +22,14 @@ public sealed partial class Workbench
 
     private sealed record OpenTerminal(TerminalSession Session, string Name, string Shell);
 
-    private bool IsTerminalFocused => _editor.FocusedSurface == _editor.Terminal;
+    private TerminalView Screen => _main.View.Terminal;
+    private bool IsTerminalFocused => _editor.FocusedSurface == Screen;
+
+    private void FocusTerminal()
+    {
+        GoToMain();
+        _editor.Focus(Screen);
+    }
 
     private void AddTerminalCommands()
     {
@@ -33,14 +41,14 @@ public sealed partial class Workbench
         _commands.Add("terminal.clear", ClearTerminal, hasTerminal);
         _commands.Add("terminal.copy", () =>
         {
-            Copy(_editor.Terminal.SelectedText);
-            _editor.Terminal.ClearSelection();
-        }, () => _editor.Terminal.HasSelection);
+            Copy(Screen.SelectedText);
+            Screen.ClearSelection();
+        }, () => Screen.HasSelection);
         _commands.Add("terminal.paste", () => Paste(ClipboardText()), hasTerminal);
-        _commands.Add("terminal.selectAll", _editor.Terminal.SelectAll, hasTerminal);
-        _commands.Add("terminal.pageUp", () => _editor.Terminal.ScrollPages(-1), hasTerminal);
-        _commands.Add("terminal.pageDown", () => _editor.Terminal.ScrollPages(1), hasTerminal);
-        _commands.Add("terminal.end", _editor.Terminal.ShowEnd, hasTerminal);
+        _commands.Add("terminal.selectAll", Screen.SelectAll, hasTerminal);
+        _commands.Add("terminal.pageUp", () => Screen.ScrollPages(-1), hasTerminal);
+        _commands.Add("terminal.pageDown", () => Screen.ScrollPages(1), hasTerminal);
+        _commands.Add("terminal.end", Screen.ShowEnd, hasTerminal);
         _commands.Add("explorer.terminal", () => StartTerminal(TargetFolder), () => TargetFolder is not null);
     }
 
@@ -56,14 +64,14 @@ public sealed partial class Workbench
 
         (_panelShown, _panel) = (true, TerminalPanel);
         if (_terminal is null) StartTerminal(_tree?.Root.Path);
-        else _editor.Focus(_editor.Terminal);
+        else FocusTerminal();
     }
 
     private void StartTerminal(string? folder)
     {
         (_panelShown, _panel) = (true, TerminalPanel);
         var chosen = _settings.Text("terminal.shell").Trim();
-        var (columns, rows) = _editor.Terminal.Size;
+        var (columns, rows) = Screen.Size;
         var history = _settings.Number("terminal.history");
         folder ??= Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         InBackground(() =>
@@ -90,8 +98,8 @@ public sealed partial class Workbench
     private void Show(OpenTerminal terminal)
     {
         _terminal = terminal;
-        _editor.Terminal.Session = terminal.Session;
-        if (_panelShown && _panel == TerminalPanel && _dialog is null && _quick is null) _editor.Focus(_editor.Terminal);
+        Screen.Session = terminal.Session;
+        if (_panelShown && _panel == TerminalPanel && _dialog is null && _quick is null) FocusTerminal();
     }
 
     private void StepTerminal(int by) => Show(_terminals[(_terminals.IndexOf(_terminal!) + by + _terminals.Count) % _terminals.Count]);
@@ -109,7 +117,7 @@ public sealed partial class Workbench
             return;
         }
 
-        (_terminal, _editor.Terminal.Session, _shownTerminal) = (null, null, null);
+        (_terminal, Screen.Session, _shownTerminal) = (null, null, null);
         if (_panel == TerminalPanel) _panelShown = false;
         FocusEditor();
     }
@@ -139,7 +147,7 @@ public sealed partial class Workbench
         lock (screen.Gate) screen.ClearHistory();
         // The shell clears the rest itself: only it knows what stands in its line.
         if (!_terminal.Shell.Equals("cmd", StringComparison.OrdinalIgnoreCase)) _terminal.Session.Send("\f");
-        _editor.Terminal.ShowEnd();
+        Screen.ShowEnd();
     }
 
     // ---- The keyboard
@@ -147,8 +155,8 @@ public sealed partial class Workbench
     private void SendText(string text)
     {
         if (_terminal is null) return;
-        _editor.Terminal.ShowEnd();
-        _editor.Terminal.ClearSelection();
+        Screen.ShowEnd();
+        Screen.ClearSelection();
         _editor.WakeCaret();
         _terminal.Session.Send(text);
     }
@@ -192,6 +200,6 @@ public sealed partial class Workbench
         }
 
         _shownTerminal = _terminal.Session;
-        _editor.Draw(_editor.Terminal);
+        _editor.Draw(Screen);
     }
 }

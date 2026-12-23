@@ -21,7 +21,7 @@
     { "id": "git", "items": ["view.changes", "-", "git.stageAll", "git.unstageAll", "git.commit", "-", "git.nextChange", "git.previousChange", "git.revertChange", "-", "compare.commit", "compare.saved", "compare.file", "compare.close", "-", "git.refresh"] },
     { "id": "terminal", "items": ["terminal.new", "terminal.next", "terminal.previous", "-", "terminal.clear", "terminal.close"] },
     { "id": "build", "items": ["build.run", "build.stop", "-", "build.build", "build.rebuild", "build.clean", "build.restore", "build.test", "-", "packages.manage", "-", "project.build", "project.test", "-", "build.startup", "build.configuration", "build.framework", "build.reload"] },
-    { "id": "window", "items": ["view.split", "view.splitDown", "-", "view.otherSide", "view.enlarge", "view.evenSides", "view.joinSides"] },
+    { "id": "window", "items": ["view.split", "view.splitDown", "-", "view.otherSide", "view.enlarge", "view.evenSides", "view.joinSides", "-", "view.moveToWindow"] },
     { "id": "help", "items": ["code.inspect", "code.signature", "code.complete", "-", "app.keymapFile", "app.settingsFile", "-", "app.about"] }
   ],
   // What a picker shows for the first letter typed in it; without one of these it finds files.
@@ -30,7 +30,7 @@
   "welcome": ["file.newProject", "file.openSolution", "file.openFolder", "file.open", "file.untitled", "go.file", "view.palette", "app.settings"],
   "contextMenus": {
     "editor": ["go.definition", "code.references", "code.inspect", "-", "code.fixes", "code.rename", "code.format", "-", "text.cut", "text.copy", "text.paste", "-", "git.revertChange", "compare.commit", "text.toggleComment", "find.show", "find.inFiles", "-", "view.palette"],
-    "tab": ["file.close", "file.closeOthers", "file.closeAll", "-", "file.pinTab", "file.keepOpen", "-", "view.split", "view.splitDown", "-", "file.copyPath", "file.reveal"],
+    "tab": ["file.close", "file.closeOthers", "file.closeAll", "-", "file.pinTab", "file.keepOpen", "-", "view.split", "view.splitDown", "view.moveToWindow", "-", "file.copyPath", "file.reveal"],
     "tree": ["explorer.open", "-", "project.newItem", "explorer.newFile", "explorer.newFolder", "-", "explorer.rename", "explorer.delete", "-", "explorer.copyPath", "explorer.reveal", "explorer.terminal"],
     "workspace": ["file.newSolution", "file.newProject", "-", "file.openSolution", "file.openFolder", "file.open", "-", "file.closeWorkspace"],
     "solutionFile": ["explorer.openSolution", "explorer.open", "-", "explorer.newFile", "explorer.newFolder", "-", "explorer.rename", "explorer.delete", "-", "explorer.copyPath", "explorer.reveal", "explorer.terminal"],
@@ -80,7 +80,7 @@
     "macro.record": "record", "macro.play": "run", "macro.save": "save",
     "view.palette": "palette", "view.explorer": "files", "view.search": "search", "view.changes": "changes", "view.outline": "outline",
     "view.problems": "problems", "view.references": "references", "view.output": "output", "view.terminal": "terminal",
-    "view.split": "split", "view.splitDown": "splitDown", "view.evenSides": "splitEven", "view.joinSides": "splitJoin", "view.enlarge": "enlarge", "view.zen": "zen", "view.wordWrap": "wrap", "view.whitespace": "whitespace", "view.codeMap": "map", "view.headers": "headers", "view.sideBar": "sideBar", "view.panel": "panel", "view.theme": "theme", "view.language": "language", "view.zoomIn": "zoomIn", "view.zoomOut": "zoomOut",
+    "view.split": "split", "view.splitDown": "splitDown", "view.evenSides": "splitEven", "view.joinSides": "splitJoin", "view.enlarge": "enlarge", "view.moveToWindow": "windows", "view.zen": "zen", "view.wordWrap": "wrap", "view.whitespace": "whitespace", "view.codeMap": "map", "view.headers": "headers", "view.sideBar": "sideBar", "view.panel": "panel", "view.theme": "theme", "view.language": "language", "view.zoomIn": "zoomIn", "view.zoomOut": "zoomOut",
     "go.back": "back", "go.forward": "forward", "go.file": "files", "go.line": "line", "go.symbol": "code", "go.definition": "definition",
     "code.references": "references", "code.rename": "rename", "code.format": "format", "code.fixes": "fix", "code.inspect": "inspect", "code.foldAll": "fold", "code.foldDefinitions": "fold", "code.unfoldAll": "unfold",
     "git.commit": "check", "git.stageAll": "plus", "git.unstageAll": "minus", "git.nextChange": "arrowDown", "git.previousChange": "arrowUp", "git.revertChange": "undo", "git.refresh": "refresh",

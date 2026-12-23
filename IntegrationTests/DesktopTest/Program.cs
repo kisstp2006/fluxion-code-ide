@@ -844,7 +844,7 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.WaitFor(() => desktop.HasBox("welcome:file.openSolution") && !desktop.HasBox(desktop.SecondPath), "Closing did not leave the welcome page.");
         desktop.Check(!desktop.HasBox(Button), "There is still a button to close what is not open.");
         var session = desktop.SaveSession();
-        desktop.Check(session is { Workspace: null, Project: null, ActiveFile: null, Files.Length: 0 }, "The next start would open it again.");
+        desktop.Check(session is { Workspace: null, Project: null, Windows: [{ Grid.Side: { Active: null, Files.Length: 0 } }] }, "The next start would open it again.");
     }),
     ("the session remembers what was open", desktop =>
     {
@@ -852,7 +852,7 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.Click(desktop.SecondPath);
         desktop.WaitFor(() => desktop.Path == desktop.SecondPath, "B did not open.");
         var session = desktop.SaveSession();
-        desktop.Check(session.ActiveFile == desktop.SecondPath && session.Files.Length == 2, "The session does not hold the open files.");
+        desktop.Check(session.Windows is [{ Grid.Side: { Files.Length: 2 } side }] && side.Active == desktop.SecondPath, "The session does not hold the open files.");
     }),
 };
 
@@ -957,7 +957,7 @@ var memoryTests = new (string Name, Action<DesktopFixture> Run)[]
 };
 
 var testCount = 0;
-RunAll([.. tests, .. ViewTests.All, .. SideTests.All, .. TabTests.All], null);
+RunAll([.. tests, .. ViewTests.All, .. SideTests.All, .. TabTests.All, .. WindowTests.All], null);
 RunAll(memoryTests, new ToolingPaths("none.dll", "none.dll"));
 
 void RunAll((string Name, Action<DesktopFixture> Run)[] all, ToolingPaths? tooling)
@@ -1595,7 +1595,7 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
             using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Code, data.IconFontFile);
             using var editor = new EditorView(graphics, fonts, EditorDocument.Open(firstPath));
             var clipboard = new KeptClipboard();
-            using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions { WorkspaceRoot = workspace.FullName, Tooling = tooling is null ? null : tooling with { Memory = MemoryOf(user) }, Scale = Scale, Clipboard = clipboard });
+            using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions { WorkspaceRoot = workspace.FullName, Tooling = tooling is null ? null : tooling with { Memory = MemoryOf(user) }, Scale = Scale, Clipboard = clipboard, IsUnseen = true });
             var desktop = new DesktopFixture(window, graphics, editor, workbench, workspace.FullName, firstPath, secondPath, folderPath, childPath) { Clipboard = clipboard };
             desktop.Draw();
             desktop.Draw();

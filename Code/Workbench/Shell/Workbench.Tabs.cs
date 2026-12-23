@@ -102,10 +102,12 @@ public sealed partial class Workbench
 
     // ---- In front
 
+    private DocumentTab MakeFile(EditorDocument document) => new(document, _data.LanguageOf(Path.GetFileName(document.Path)), _tree?.Root.Path);
+
     /// <param name="isPreview">Whether it is only looked at, in the tab for that.</param>
     private DocumentTab AddTab(EditorDocument document, bool isPreview = false)
     {
-        var file = new DocumentTab(document, _data.LanguageOf(Path.GetFileName(document.Path)), _tree?.Root.Path);
+        var file = MakeFile(document);
         _tabs.Add(file);
         var side = _typed.Side;
         var used = isPreview ? side.Tabs.Find(static tab => tab is { IsPreview: true, File.Document.IsModified: false }) : null;

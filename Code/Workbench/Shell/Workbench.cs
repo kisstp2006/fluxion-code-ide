@@ -28,6 +28,8 @@ public sealed record WorkbenchOptions
     public float? Scale { get; init; }
     /// <summary>What stands in for the system's clipboard.</summary>
     public IClipboard? Clipboard { get; init; }
+    /// <summary>Whether further windows stay hidden and are drawn into pictures, for tests.</summary>
+    public bool IsUnseen { get; init; }
 }
 
 /// <summary>
@@ -83,7 +85,7 @@ public sealed partial class Workbench : IDisposable
         _theme = data.Themes.Values.First();
         _locale = data.Locales.Values.First();
         AddCommands();
-        SetIcons();
+        SetIcons(_editor.Interface);
         foreach (var view in CodeViews) view.SetSyntax(data.Syntax);
         ApplySettings();
         _settings.Changed += _ => ApplySettings();
@@ -102,7 +104,7 @@ public sealed partial class Workbench : IDisposable
         Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
         var (x, y) = _context.CursorPos;
         _editor.Interface.SetPointer((float)x, (float)y, _leftButtonDown = _context.MouseDown(MouseButton.Left));
-        RestoreFiles();
+        RestoreFiles(_session);
         DrawPendingFrame();
         _window.Show();
         started?.Invoke();
@@ -127,7 +129,6 @@ public sealed partial class Workbench : IDisposable
         {
             var blink = _window.IsFocused && !_window.IsIconified && TakesText ? _context.CaretBlinkTimeMs : 0;
             _editor.CaretBlink = TimeSpan.FromMilliseconds(blink);
-            foreach (var window in _windows) window.View.CaretEnabled = window.Window.IsFocused;
             _context.PumpWait(blink > 0 ? (int)Math.Min(blink, int.MaxValue) : -1);
             if (blink > 0) _typed.NeedsFrame = true;
         }
@@ -141,7 +142,12 @@ public sealed partial class Workbench : IDisposable
         {
             Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom, BackgroundColor = ui.Ink(Inks.Window),
         });
-        if (_here != _main) DrawSides(ui);
+        if (_here != _main)
+        {
+            ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Padding = Padding.All(_metrics.Gap) });
+            DrawSides(ui);
+            ui.Close();
+        }
         else if (IsZen) DrawZen(ui);
         else
         {
@@ -229,7 +235,7 @@ public sealed partial class Workbench : IDisposable
     /// <summary>The views of code in all windows.</summary>
     private IEnumerable<CodeView> CodeViews => _windows.SelectMany(static window => window.View.CodeViews);
 
-    private void SetIcons()
+    private void SetIcons(Ui ui)
     {
         var kit = new Dictionary<string, int>
         {
@@ -244,7 +250,7 @@ public sealed partial class Workbench : IDisposable
         void Set(string name, int slot)
         {
             _icons[name] = (ushort)slot;
-            _editor.Interface.SetIcon((ushort)slot, _text[_data.LetterOf(name)]);
+            ui.SetIcon((ushort)slot, _text[_data.LetterOf(name)]);
         }
     }
 
@@ -259,9 +265,8 @@ public sealed partial class Workbench : IDisposable
         }
 
         ShowTheme(_theme);
-        foreach (var window in _windows) window.View.Interface.SetPace(_settings.IsOn("appearance.motion") ? 1 : 0);
         ApplyViewOptions();
-        _main.View.Terminal.Options = _main.View.Terminal.Options with { FontSize = (ushort)_settings.Number("terminal.fontSize"), WheelLines = _settings.Number("editor.wheelLines") };
+        Screen.Options = Screen.Options with { FontSize = (ushort)_settings.Number("terminal.fontSize"), WheelLines = _settings.Number("editor.wheelLines") };
         ApplyEditingRules();
         ApplyWorkspaceSettings();
         ForgetLabels();
@@ -271,11 +276,17 @@ public sealed partial class Workbench : IDisposable
 
     private void ShowTheme(Theme theme)
     {
-        var text = $"{theme.InterfaceText}metrics.font_size = {_settings.Number("appearance.fontSize")}\n";
-        foreach (var window in _windows) window.View.ApplyTheme(text);
-        foreach (var view in CodeViews) view.SetColors(theme.CodeColors);
-        _main.View.Terminal.SetColors(theme.CodeColors);
+        foreach (var window in _windows) Dress(window.View, theme);
+        Screen.SetColors(theme.CodeColors);
         _redrawRequested = true;
+    }
+
+    /// <summary>Gives a window's interface and editors the colours and sizes of a theme.</summary>
+    private void Dress(EditorView view, Theme theme)
+    {
+        view.ApplyTheme($"{theme.InterfaceText}metrics.font_size = {_settings.Number("appearance.fontSize")}\n");
+        view.Interface.SetPace(_settings.IsOn("appearance.motion") ? 1 : 0);
+        foreach (var code in view.CodeViews) code.SetColors(theme.CodeColors);
     }
 
     private void TellProblems()
@@ -291,8 +302,12 @@ public sealed partial class Workbench : IDisposable
 
     private void UpdateTitle()
     {
-        var name = ActiveTab?.Name ?? (_tree is null ? null : _workspaceName);
-        _window.Title = name is null ? _locale["app.title"] : _locale.Format("app.windowTitle", name);
+        foreach (var window in _windows)
+        {
+            var name = window.Side.FileTab?.File!.Name ?? (_tree is null ? null : _workspaceName);
+            var titled = window.Window;
+            titled.Title = name is null ? _locale["app.title"] : _locale.Format("app.windowTitle", name);
+        }
     }
 
     public void Dispose()
@@ -304,5 +319,6 @@ public sealed partial class Workbench : IDisposable
         DisposeTooling();
         foreach (var terminal in _terminals) terminal.Session.Dispose();
         _stop.Dispose();
+        foreach (var window in _windows.Where(window => window != _main).ToArray()) End(window);
     }
 }

@@ -100,5 +100,5 @@ public sealed partial class Workbench
         LaterScroll(lines.Count * height * _scale);
     }
 
-    private void LaterScroll(float to) => Later(() => _editor.Interface.ScrollTo("output-list"u8, 0, to));
+    private void LaterScroll(float to) => Later(() => _main.View.Interface.ScrollTo("output-list"u8, 0, to));
 }

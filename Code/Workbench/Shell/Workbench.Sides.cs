@@ -61,6 +61,7 @@ public sealed partial class Workbench
         _commands.Add("view.joinSides", JoinSides, hasOthers);
         _commands.Add("view.evenSides", () => _here.Grid.Even(), hasOthers);
         _commands.Add(EnlargeCommand, () => _here.Enlarged = _here.Enlarged is null ? _here.Side : null, hasOthers, () => _here.Enlarged is not null);
+        AddWindowCommands();
         AddComparisonCommands();
         _commands.Add("code.fold", () => _editor.Code.Fold(), () => IsEditorShown && _editor.Code.CanFold);
         _commands.Add("code.unfold", () => _editor.Code.Unfold(), () => IsEditorShown && _editor.Code.HasFolds);
@@ -98,13 +99,19 @@ public sealed partial class Workbench
         return side;
     }
 
-    /// <summary>Takes a side away, and gives its room to the one beside it. The last one of a window stays.</summary>
+    /// <summary>Takes a side away, and gives its room to the one beside it. A window goes with its last one, but the main one keeps it.</summary>
     /// <returns>Whether it went.</returns>
     private bool RemoveSide(EditorSide side)
     {
         var window = side.Window;
         var place = window.Sides.IndexOf(side);
-        if (!window.Grid.Remove(side)) return false;
+        if (!window.Grid.Remove(side))
+        {
+            if (window == _main) return false;
+            CloseWindow(window);
+            return true;
+        }
+
         window.ListSides();
         if (window.Enlarged == side) window.Enlarged = null;
         var next = window.Sides[Math.Max(0, place - 1)];
@@ -171,6 +178,8 @@ public sealed partial class Workbench
     private void Enter(EditorSide side)
     {
         var from = _typed.Side;
+        var isElsewhere = side.Window != _typed;
+        if (isElsewhere) CloseLists();
         from.Code.SetMatches([]);
         _foundIn = null;
         from.Code.IsActive = false;
@@ -179,6 +188,24 @@ public sealed partial class Workbench
         if (side.Window.Enlarged is not null) side.Window.Enlarged = side.Window.Enlarged == side ? side : null;
         _typed = side.Window;
         TurnTo(_typed);
+        if (!isElsewhere) return;
+        if (_findShown)
+        {
+            FillField(FindField, _find.Text);
+            FillField(ReplaceField, _replacement);
+        }
+
+        if (!_options.IsUnseen && _typed.IsShown && !_window.IsFocused) _window.Focus();
+    }
+
+    /// <summary>Closes what is open over a window for a moment, as another one is gone to.</summary>
+    private void CloseLists()
+    {
+        CloseMenus();
+        CloseQuickPick(accepted: false);
+        ClearLanguagePopup();
+        EndGliding();
+        ClosePicker(keeps: true);
     }
 
     /// <summary>The side whose editor or page is under the pointer.</summary>

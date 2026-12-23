@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 namespace Fluxion.Code.Workbench.Configuration;
 
-public sealed record OpenFile(string Path, int Line, int Column);
+public sealed record OpenFile(string Path, int Line, int Column)
+{
+    public bool IsPinned { get; set; }
+    public bool IsPreview { get; set; }
+}
 
 /// <summary>A place for editors, with the files that have tabs in it.</summary>
 public sealed record SavedSide
@@ -18,6 +22,21 @@ public sealed record SavedSplit
     public bool IsColumn { get; set; }
     public SavedSplit[]? Parts { get; set; }
     public SavedSide? Side { get; set; }
+
+    /// <summary>All places in it, from the left to the right and from above down.</summary>
+    internal IEnumerable<SavedSide> Sides => Parts is { } parts ? parts.SelectMany(static part => part.Sides) : Side is { } side ? [side] : [];
+}
+
+/// <summary>Where a window is on the desktop, and its size at a scale of one. A maximized one has what it goes back to.</summary>
+public sealed record SavedBounds(int X, int Y, float Width, float Height, bool IsMaximized);
+
+/// <summary>A window with editors in it. The first one of a session is the main window.</summary>
+public sealed record SavedWindow
+{
+    public SavedBounds? Bounds { get; set; }
+    public SavedSplit Grid { get; set; } = new();
+    /// <summary>Which of the places was typed in.</summary>
+    public int ActiveSide { get; set; }
 }
 
 /// <summary>What was picked for a solution: what it starts, and how it is built.</summary>
@@ -33,7 +52,11 @@ public sealed record Session
 
     public string? Workspace { get; set; }
     public string? Project { get; set; }
-    public OpenFile[] Files { get; set; } = [];
+    public SavedWindow[] Windows { get; set; } = [];
+    /// <summary>Which of the windows was typed in.</summary>
+    public int ActiveWindow { get; set; }
+    /// <summary>What sessions held before there were several windows. It is read, and not written any more.</summary>
+    public OpenFile[]? Files { get; set; }
     public string? ActiveFile { get; set; }
     public string[] RecentWorkspaces { get; set; } = [];
     /// <summary>Those something was picked for, the latest first.</summary>
@@ -51,13 +74,18 @@ public sealed record Session
     {
         try
         {
-            return data.UserFile(FileName) is { } path && File.Exists(path) ? WorkbenchData.Read(path, DataJson.Default.Session) : new Session();
+            return data.UserFile(FileName) is { } path && File.Exists(path) ? WorkbenchData.Read(path, DataJson.Default.Session).InWindows() : new Session();
         }
         catch (DataException)
         {
             return new Session();
         }
     }
+
+    private Session InWindows() => Files is null ? this : this with
+    {
+        Windows = [new SavedWindow { Grid = new SavedSplit { Side = new SavedSide { Files = Files, Active = ActiveFile } } }], Files = null, ActiveFile = null,
+    };
 
     public void Save(WorkbenchData data)
     {

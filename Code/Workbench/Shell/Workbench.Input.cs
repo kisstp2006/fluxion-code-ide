@@ -42,14 +42,27 @@ public sealed partial class Workbench
     internal void Handle(in Event happened)
     {
         if (WindowOf(happened.Window) is not { } window) return;
-        // A window that is pressed in or brought forward is typed in from then on.
-        if (window != _typed && happened is { Kind: EventKind.MouseButton, Button.Action: not KeyAction.Release } or { Kind: EventKind.Focus, State.Value: true }) GoTo(window.Side);
+        if (window != _typed)
+        {
+            // A question is answered first. Other windows are drawn meanwhile, and do nothing.
+            if (_dialog is not null && happened.Kind is EventKind.MouseButton or EventKind.Cursor or EventKind.Scroll or EventKind.Key or EventKind.Char or EventKind.Close or EventKind.Drop) return;
+            // A window that is pressed in or brought forward is typed in from then on.
+            if (_dialog is null && happened is { Kind: EventKind.MouseButton, Button.Action: not KeyAction.Release } or { Kind: EventKind.Focus, State.Value: true } or { Kind: EventKind.Key or EventKind.Char or EventKind.Drop or EventKind.Close })
+                GoTo(window.Side);
+        }
+
         TurnTo(window);
         if (happened.Kind is EventKind.MouseButton or EventKind.Focus) _waitingKey = null;
         switch (happened.Kind)
         {
+            case EventKind.Close when window != _main:
+                CloseTabs([.. window.Sides.SelectMany(static side => side.Tabs, static (side, tab) => (side, tab))]);
+                break;
             case EventKind.Close:
                 RequestExit();
+                break;
+            case EventKind.Move:
+                KeepBounds(window);
                 break;
             case EventKind.Focus:
                 EndGliding();
@@ -58,6 +71,7 @@ public sealed partial class Workbench
                 break;
             case EventKind.FramebufferResize:
                 window.Graphics.Resize(happened.Size.Width, happened.Size.Height);
+                KeepBounds(window);
                 break;
             case EventKind.Scale:
                 // On another screen, or after its setting changed, the window shows as much as before.
@@ -67,7 +81,7 @@ public sealed partial class Workbench
                 SetPointer(happened.Cursor.X, happened.Cursor.Y, _leftButtonDown);
                 if (_leftButtonDown) _pressed?.DragTo((float)happened.Cursor.X, (float)happened.Cursor.Y);
                 _gliding?.GlideTo((float)happened.Cursor.X, (float)happened.Cursor.Y);
-                UpdateHover((float)happened.Cursor.X, (float)happened.Cursor.Y);
+                if (window == _typed) UpdateHover((float)happened.Cursor.X, (float)happened.Cursor.Y);
                 break;
             case EventKind.MouseButton:
                 HandleMouseButton(happened.Button);
@@ -167,7 +181,7 @@ public sealed partial class Workbench
     private void OpenContextMenuAt(float x, float y, TextSurface? surface)
     {
         CloseMenus();
-        if (surface == _editor.Terminal) OpenContextMenu(TerminalMenu, null);
+        if (surface == Screen) OpenContextMenu(TerminalMenu, null);
         else if (surface == _editor.Code)
         {
             var buffer = _editor.Document.Buffer;
@@ -314,12 +328,17 @@ public sealed partial class Workbench
 
     private enum FieldFocus { None, AtEnd, Selected }
 
+    /// <summary>The fields that are in the window that is typed in. All others are in the main one.</summary>
+    private static readonly string[] MovingFields = [QuickField, FindField, ReplaceField, NameField];
     private readonly List<(string Field, string Text, FieldFocus Focus)> _fills = [];
+    private readonly List<(string Field, string Text, FieldFocus Focus)> _filled = [];
+
+    private EditorWindow WindowOfField(string field) => MovingFields.Contains(field) ? _typed : _main;
 
     /// <summary>Puts text into a field. One that was never drawn has no text yet: it takes it after the next frame.</summary>
     private void FillField(string field, string text, FieldFocus focus = FieldFocus.None)
     {
-        if (focus != FieldFocus.None) _editor.Interface.SetFocus(_text[field]);
+        if (focus != FieldFocus.None) WindowOfField(field).View.Interface.SetFocus(_text[field]);
         _fills.RemoveAll(fill => fill.Field == field);
         _fills.Add((field, text, focus));
         _redrawRequested = true;
@@ -330,16 +349,21 @@ public sealed partial class Workbench
     private void ApplyFills()
     {
         var ui = _editor.Interface;
-        foreach (var (field, text, focus) in _fills)
+        foreach (var fill in _fills)
         {
+            var (field, text, focus) = fill;
+            if (WindowOfField(field) != _here) continue;
+            _filled.Add(fill);
             ui.SetTextValue(_text[field], _text[text]);
             if (focus == FieldFocus.None) continue;
             ui.SetFocus(_text[field]);
             ui.TextAction(focus == FieldFocus.Selected ? new EditAction { Kind = EditKind.SelectAll } : new EditAction { Kind = EditKind.Move, To = MoveTo.TextEnd });
         }
 
-        if (_fills.Count > 0) _redrawRequested = true;
-        _fills.Clear();
+        if (_filled.Count == 0) return;
+        _redrawRequested = true;
+        foreach (var fill in _filled) _fills.Remove(fill);
+        _filled.Clear();
     }
 
     /// <summary>

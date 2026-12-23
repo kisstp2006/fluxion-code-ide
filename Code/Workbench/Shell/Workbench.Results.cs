@@ -57,7 +57,7 @@ public sealed partial class Workbench
     private void ShowResults(Results results)
     {
         _results = results;
-        _editor.Interface.ScrollTo("results-list"u8, 0, 0);
+        _main.View.Interface.ScrollTo("results-list"u8, 0, 0);
         ShowPanel(ReferencesPanel, toggles: false);
     }
 
