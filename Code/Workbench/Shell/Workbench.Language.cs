@@ -53,9 +53,11 @@ public sealed partial class Workbench
     private (string Path, long Revision)? _outlineRevision;
 
     private sealed record HostSession(LanguageHost Host, CancellationToken Token);
+    /// <summary>The service that was started for the open workspace. It knows its solution before its projects.</summary>
+    private HostSession? _startedHost;
     private sealed record ProblemRow(CodeProblem Problem, string Where);
 
-    /// <summary>What Run starts: the one picked, else the one the open file is in, else the first there is.</summary>
+    /// <summary>What Run starts: the one picked, else the one the open file is in, else the first there is. Tests are only run so where there is nothing else.</summary>
     private ProjectInfo? StartupProject
     {
         get
@@ -76,7 +78,8 @@ public sealed partial class Workbench
         foreach (var project in _projects)
         {
             if (!project.Runnable) continue;
-            var rank = _startup == (project.Path, project.Framework) ? 4 : 0;
+            var rank = _startup == (project.Path, project.Framework) ? 8 : 0;
+            if (!project.IsTest) rank += 4;
             if (_active is { } tab && project.Documents.Contains(tab.Document.Path)) rank += 2;
             if (string.Equals(project.Framework, _framework, StringComparison.OrdinalIgnoreCase)) rank++;
             if (rank > bestRank) (best, bestRank) = (project, rank);
@@ -93,7 +96,7 @@ public sealed partial class Workbench
         _analysisStop?.Cancel();
         StopBuild();
         if (_host is { } previous) _ = previous.Host.DisposeAsync();
-        _host = null;
+        _host = _startedHost = null;
         _refreshes = _refreshAgain = false;
         _projects = [];
         _sources = _projectFiles = [];
@@ -115,7 +118,7 @@ public sealed partial class Workbench
         var stop = source.Token;
         ResolveSdk(root, stop);
         var host = new LanguageHost(tooling.LanguageHost, root, line => Post(() => { if (!stop.IsCancellationRequested) _output.Add(line); }), tooling.Memory, stop);
-        LoadProjects(new HostSession(host, stop), LanguageOperation.Open);
+        LoadProjects(_startedHost = new HostSession(host, stop), LanguageOperation.Open);
     }
 
     /// <summary>The SDK's version is only told: nothing waits for it.</summary>

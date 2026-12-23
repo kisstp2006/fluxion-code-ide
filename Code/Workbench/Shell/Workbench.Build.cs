@@ -30,7 +30,8 @@ public sealed partial class Workbench
     }
 
     /// <param name="only">The project it is done with, or null for the whole solution and for what is started usually.</param>
-    private void StartBuild(BuildOperation operation, string? only = null)
+    /// <param name="quietly">Whether it is a part of something else, and only worth a word when it fails.</param>
+    private void StartBuild(BuildOperation operation, string? only = null, bool quietly = false)
     {
         if (_build is not null) return;
         if (_options.Tooling is null || _workspaceProject is not { } target || _tree is null)
@@ -79,14 +80,14 @@ public sealed partial class Workbench
         _buildProblems.Clear();
         _knownBuildProblems.Clear();
         UpdateProblems();
-        if (_settings.IsOn("build.showOutput")) ShowPanel(OutputPanel, toggles: false);
+        if (_settings.IsOn("build.showOutput") && !quietly) ShowPanel(OutputPanel, toggles: false);
         var name = Word(WordOf(operation));
         Log("build.started", name, target, request.Configuration);
         var activity = _locale.Format("build.running", name);
         BeginActivity(activity);
         _ = _refreshStop?.CancelAsync();
         // A failed save leaves the build waiting for nothing: it is given up below.
-        Save(unsaved, () => _ = RunBuild(request, root, build, name, activity));
+        Save(unsaved, () => _ = RunBuild(request, root, build, name, activity, quietly));
         if (unsaved.Length > 0) WatchSaves(unsaved, build, activity);
     }
 
@@ -115,7 +116,7 @@ public sealed partial class Workbench
 
     private static readonly TimeSpan SavePoll = TimeSpan.FromMilliseconds(100);
 
-    private async Task RunBuild(BuildRequest request, string root, CancellationTokenSource build, string name, string activity)
+    private async Task RunBuild(BuildRequest request, string root, CancellationTokenSource build, string name, string activity, bool quietly)
     {
         var events = _buildEvents = new BuildEvents();
         var stop = build.Token;
@@ -147,7 +148,8 @@ public sealed partial class Workbench
             DrainBuildEvents();
             UpdateProblems();
             EndBuild(build, activity);
-            Notify(result.Tone, result.Word, result.Values);
+            if (quietly && result.Tone == Tones.Good) Log(result.Word, result.Values);
+            else Notify(result.Tone, result.Word, result.Values);
             if (_errorCount > 0 && result.Tone == Tones.Bad) ShowPanel(ProblemsPanel, toggles: false);
         });
     }

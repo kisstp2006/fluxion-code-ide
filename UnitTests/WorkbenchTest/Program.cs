@@ -18,6 +18,15 @@ var checks = new List<(string Name, Action Run)>
     ("workspace tree filters generated folders and expands lazily", WorkspaceTreeExpansion),
     ("a solution shows its folders, projects, what they depend on and their files", SolutionTrees.Shown),
     ("what is open in a solution stays open when it is read again", SolutionTrees.KeptOpen),
+    ("a project's properties change, and nothing else in it", ProjectTexts.Properties),
+    ("what a project lists is added, changed and taken out in place", ProjectTexts.Items),
+    ("the templates of the SDK are told once each, with the options of each framework", TemplateLists.Read),
+    ("versions go to where the solution keeps them", TemplateLists.Central),
+    ("a reference that closes a circle is told with its way round", ProjectPlanning.Circles),
+    ("a new file has the namespace of its folder", ProjectPlanning.Namespaces),
+    ("the projects that refer to a renamed one follow it", ProjectPlanning.Renamed),
+    ("a new solution comes with the files it is to have", ProjectPlanning.NewSolutions),
+    ("a form keeps what was filled in over what is suggested", ProjectPlanning.Forms),
     ("file search is bounded and skips generated folders", FileList),
     ("files are ranked by name before path", FileRanking),
     ("text search reads files, unsaved text and leaves binaries out", TextInFiles),
@@ -272,7 +281,11 @@ static void DataIsWhole()
     var commands = layout.MenuBar.SelectMany(menu => menu.Items).Concat(layout.ContextMenus.Values.SelectMany(items => items)).Concat(layout.Welcome)
         .Concat(layout.ActivityBar.Top).Concat(layout.ActivityBar.Bottom).Where(item => item != WorkbenchLayout.Separator).Distinct().ToArray();
     var words = commands.Concat(layout.MenuBar.Select(menu => $"menu.{menu.Id}")).Concat(layout.Panels.Select(panel => $"view.{panel}")).Concat(layout.OpenFilters.Keys)
-        .Concat(data.Settings.SelectMany(setting => (string[])[$"settings.{setting.Id}", $"settings.{setting.Id}.about", $"settings.group.{setting.Group}"])).ToArray();
+        .Concat(data.Settings.SelectMany(setting => (string[])[$"settings.{setting.Id}", $"settings.{setting.Id}.about", $"settings.group.{setting.Group}"]))
+        .Concat(layout.SolutionFilters.Keys).Concat(layout.ProjectFilters.Keys)
+        .Concat(data.Projects.NewSolution.SelectMany(static field => WordsOf("newSolution", field))).Concat(data.Projects.NewProject.SelectMany(static field => WordsOf("newProject", field)))
+        .Concat(data.Projects.Properties.SelectMany(static field => (string[])[.. WordsOf("property", field), $"property.group.{field.Group}"])).Concat(data.Projects.Items.Select(static item => $"item.{item.Id}")).ToArray();
+    foreach (var name in data.Projects.Items.Select(static item => item.Text).Concat(data.Projects.SolutionFiles.Keys.Select(static file => $"{file}.txt")).Append("Solution.sln").Append("Solution.slnx")) True(data.Template(name).Length > 0);
     foreach (var (name, locale) in data.Locales)
         foreach (var word in words)
             if (locale.Find(word) is null) throw new InvalidOperationException($"{name} has no words for {word}.");
@@ -291,6 +304,8 @@ static void DataIsWhole()
     foreach (var (file, own) in keys)
         foreach (var missing in keys[0].Keys.Except(own).Concat(own.Except(keys[0].Keys)))
             throw new InvalidOperationException($"{file} and {keys[0].Item1} differ in {missing}.");
+
+    static string[] WordsOf(string page, SettingDefinition field) => [$"{page}.{field.Id}", $"{page}.{field.Id}.about"];
 
     static HashSet<string> ReadKeys(string file)
     {

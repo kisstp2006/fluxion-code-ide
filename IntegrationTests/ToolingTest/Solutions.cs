@@ -92,6 +92,7 @@ internal static class Solutions
         Check(opened.Messages.Any(message => message.Contains("Gone.csproj", StringComparison.Ordinal)), "Nothing was said of the missing project.");
         var described = opened.Projects.Single(project => project.Name == "Library");
         Check(described.Packages.Single() is { Name: "Some.Package", Version: "1.2.3" }, "The package has not its central version.");
+        Check(described.Namespace == "Library" && described.CentralVersions == Path.Combine(root, "Directory.Packages.props"), "The namespace or the file of the central versions is missing.");
         Check(described.Frameworks.SequenceEqual(["Microsoft.NETCore.App"]), "The framework is missing.");
         Check(described.Files.Any(file => file.Path == Path.Combine("Notes", "Read me.txt") && file.Link is null), "A file that is not compiled is missing.");
         Check(described.Files.Any(file => file.Path == Path.Combine(root, "Shared", "Common.cs") && file.Link == Path.Combine("Linked", "Common.cs")), "The linked file does not say where it is shown.");
@@ -151,6 +152,154 @@ internal static class Solutions
         {
             var reply = await service.RequestAsync(Asked(LanguageOperation.Open, target, configuration), stop);
             return reply.Projects.Single(item => item.Name == "App").Files.Any(file => file.Link == "Shipped.txt");
+        }
+    }
+
+    /// <summary>What is changed in a solution of either format, and what stays as it was written.</summary>
+    public static async Task CheckChangesAsync(string host, DirectoryInfo folder, CancellationToken stop)
+    {
+        var root = folder.FullName;
+        var (app, library, tools) = (Project("App"), Project("Library"), Project("Tools"));
+        var newer = WriteIn(root, "Shop.slnx", """
+            <Solution>
+              <!-- What is sold. -->
+              <Project Path="App/App.csproj" />
+            </Solution>
+
+            """);
+        await using var service = new LanguageHost(host, root, Console.Error.WriteLine);
+        await CheckAsync(newer);
+
+        var older = Path.Combine(root, "Older", "Shop.sln");
+        Directory.CreateDirectory(Path.GetDirectoryName(older)!);
+        var written = await Change(newer, new SolutionChange(SolutionChangeKind.Migrate, string.Empty, older));
+        Check(written is [{ Path: var made, Before: null }] && made == older && File.Exists(older), "The solution was not written in the other format.");
+        var before = await Read(older);
+        Check(before.Projects.Select(project => project.Path).Order(StringComparer.Ordinal).SequenceEqual((await Read(newer)).Projects.Select(project => project.Path).Order(StringComparer.Ordinal)), "The other format has other projects.");
+        foreach (var project in before.Projects) await Change(older, new SolutionChange(SolutionChangeKind.RemoveProject, project.Path));
+        foreach (var name in before.Folders.OrderByDescending(item => item.Path.Length)) await Change(older, new SolutionChange(SolutionChangeKind.RemoveFolder, name.Path));
+        await Change(older, new SolutionChange(SolutionChangeKind.AddProject, app));
+        await CheckAsync(older);
+        Console.WriteLine("PASS projects and folders of solutions of both formats are added, moved, renamed and removed");
+
+        async Task CheckAsync(string solution)
+        {
+            await Change(solution, new SolutionChange(SolutionChangeKind.AddProject, library, "Code/Inner"), new SolutionChange(SolutionChangeKind.AddProject, tools));
+            Check(await Text() == "App, Code/Inner/Library, Tools | Code, Code/Inner", $"Adding made {await Text()}.");
+            Check(solution != newer || (await File.ReadAllTextAsync(newer, stop)).Contains("  <!-- What is sold. -->\n  <Project Path=\"App/App.csproj\" />", StringComparison.Ordinal), "What was written beside the changes is not as it was.");
+            await Change(solution, new SolutionChange(SolutionChangeKind.MoveProject, app, "Code"), new SolutionChange(SolutionChangeKind.AddFolder, "Empty"));
+            Check(await Text() == "Code/App, Code/Inner/Library, Tools | Code, Code/Inner, Empty", $"Moving made {await Text()}.");
+            await Change(solution, new SolutionChange(SolutionChangeKind.RenameFolder, "Code/Inner", "Parts"), new SolutionChange(SolutionChangeKind.MoveFolder, "Empty", "Code"));
+            Check(await Text() == "Code/App, Code/Parts/Library, Tools | Code, Code/Empty, Code/Parts", $"Renaming made {await Text()}.");
+            await Change(solution, new SolutionChange(SolutionChangeKind.MoveFolder, "Code/Parts"), new SolutionChange(SolutionChangeKind.RemoveFolder, "Code"));
+            Check(await Text() == "App, Parts/Library, Tools | Empty, Parts", $"Taking a folder out made {await Text()}.");
+            await Change(solution, new SolutionChange(SolutionChangeKind.RenameProject, tools, Path.Combine(root, "Gear", "Gear.csproj")), new SolutionChange(SolutionChangeKind.RemoveProject, app));
+            Check(await Text() == "Gear, Parts/Library | Empty, Parts", $"Renaming a project made {await Text()}.");
+            var twice = await service.RequestAsync(Asked(LanguageOperation.ChangeSolution, solution) with { Changes = [new SolutionChange(SolutionChangeKind.AddProject, library)] }, stop);
+            Check(twice.Error is not null && twice.Changes.Length == 0, "A project was added twice.");
+
+            async Task<string> Text()
+            {
+                var read = await Read(solution);
+                return string.Join(", ", read.Projects.Select(project => project.Folder.Length > 0 ? $"{project.Folder}/{project.Name}" : project.Name).Order(StringComparer.Ordinal)) + " | " +
+                    string.Join(", ", read.Folders.Select(item => item.Path).Order(StringComparer.Ordinal));
+            }
+        }
+
+        async Task<FileChange[]> Change(string solution, params SolutionChange[] changes)
+        {
+            var reply = await service.RequestAsync(Asked(LanguageOperation.ChangeSolution, solution) with { Changes = changes }, stop);
+            Check(reply.Error is null, reply.Error ?? string.Empty);
+            foreach (var change in reply.Changes)
+            {
+                var text = change.Before is null ? string.Empty : (await File.ReadAllTextAsync(change.Path, stop)).ReplaceLineEndings("\n");
+                Check(change.Before is null || FileChange.Fingerprint(text) == change.Before, "The change is for another text.");
+                var edit = change.Edits.Single();
+                await File.WriteAllTextAsync(change.Path, text[..edit.Start] + edit.Text + text[(edit.Start + edit.Length)..], stop);
+            }
+
+            return reply.Changes;
+        }
+
+        async Task<SolutionInfo> Read(string target)
+        {
+            var reply = await service.RequestAsync(Asked(LanguageOperation.Solution, target), stop);
+            return reply.Solution ?? throw new InvalidOperationException(reply.Error ?? $"{Path.GetFileName(target)} was not read.");
+        }
+
+        string Project(string name) => WriteIn(root, $"{name}/{name}.csproj", """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>""");
+    }
+
+    /// <summary>A solution made of the SDK's own templates builds, runs and passes its test.</summary>
+    public static async Task CheckNewProjectsAsync(string host, string logger, DirectoryInfo folder, CancellationToken stop)
+    {
+        var root = folder.FullName;
+        var solution = WriteIn(root, "Shop.slnx", "<Solution />\n");
+        // The versions that are there already are the ones the new projects get.
+        var versions = WriteIn(root, "Directory.Packages.props", """
+            <Project>
+              <PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally><NuGetAudit>false</NuGetAudit></PropertyGroup>
+              <ItemGroup>
+                <PackageVersion Include="MSTest" Version="4.2.3" />
+              </ItemGroup>
+            </Project>
+            """);
+        var sdk = await DotnetToolchain.ResolveAsync(root, stop);
+        var templates = await DotnetTemplates.ListAsync(sdk, stop);
+        var (app, library, tests) = (await Make("console", "Shop.App", ("--use-program-main", "true")), await Make("classlib", "Shop.Library"), await Make("mstest", "Shop.Tests"));
+        Check((await File.ReadAllTextAsync(Path.Combine(root, "Shop.App", "Program.cs"), stop)).Contains("static void Main", StringComparison.Ordinal), "The option was not taken.");
+        try
+        {
+            await Make("console", "Shop.App");
+            throw new InvalidOperationException("A project was made where another one is.");
+        }
+        catch (IOException) { }
+
+        Refer(app, library);
+        Refer(tests, library);
+        await File.WriteAllTextAsync(Path.Combine(root, "Shop.App", "Program.cs"), "System.Console.WriteLine(new Shop.Library.Class1().GetType().Name);", stop);
+        await using var service = new LanguageHost(host, root, Console.Error.WriteLine);
+        var reply = await service.RequestAsync(Asked(LanguageOperation.ChangeSolution, solution) with { Changes = [.. new[] { app, library, tests }.Select(project => new SolutionChange(SolutionChangeKind.AddProject, project))] }, stop);
+        Check(reply.Changes is [{ Edits: [_] }], reply.Error ?? "The projects were not added.");
+        var edit = reply.Changes[0].Edits[0];
+        await File.WriteAllTextAsync(solution, (await File.ReadAllTextAsync(solution, stop)).Remove(edit.Start, edit.Length).Insert(edit.Start, edit.Text), stop);
+
+        var output = new ConcurrentQueue<string>();
+        await Do(BuildOperation.Test, solution);
+        Check(output.Any(line => line.Contains("Passed", StringComparison.OrdinalIgnoreCase)), $"No test passed. {string.Join(Environment.NewLine, output)}");
+        await Do(BuildOperation.Run, app);
+        Check(output.Contains("Class1"), $"The application did not say its line. {string.Join(Environment.NewLine, output)}");
+
+        var said = DotnetProperties.ReadAsync(sdk, app, ["TargetFramework", "OutputType", "AssemblyName", "PackageTags"], stop);
+        var opened = await service.RequestAsync(Asked(LanguageOperation.Open, solution), stop);
+        Check(opened.Projects.Length == 3 && opened.Projects.All(project => project.IsTest == (project.Path == tests)), "A project does not say whether it is one of tests.");
+        var values = await said;
+        Check(values["OutputType"] == "Exe" && values["AssemblyName"] == "Shop.App" && values["PackageTags"].Length == 0 && values["TargetFramework"].StartsWith("net", StringComparison.Ordinal), "The properties are not what the project comes to.");
+        Console.WriteLine("PASS an application, a library and tests are made from templates, build, run and pass");
+
+        async Task<string> Make(string template, string name, params (string Option, string Value)[] options)
+        {
+            var found = templates.First(item => item.ShortName == template);
+            var made = await DotnetTemplates.CreateAsync(sdk, new NewProject(found, name, Path.Combine(root, name), found.Frameworks[0], options.ToDictionary()), stop);
+            Check(made is [var only] && only == Path.Combine(root, name, $"{name}.csproj"), $"{template} made {string.Join(", ", made)}.");
+            var (own, central) = (new ProjectText(await File.ReadAllTextAsync(made[0], stop)), new ProjectText(await File.ReadAllTextAsync(versions, stop)));
+            CentralVersions.Move(own, central);
+            await File.WriteAllTextAsync(made[0], own.Text, stop);
+            await File.WriteAllTextAsync(versions, central.Text, stop);
+            return made[0];
+        }
+
+        void Refer(string from, string to)
+        {
+            var text = new ProjectText(File.ReadAllText(from));
+            text.AddItem("ProjectReference", Path.GetRelativePath(Path.GetDirectoryName(from)!, to));
+            File.WriteAllText(from, text.Text);
+        }
+
+        async Task Do(BuildOperation operation, string target)
+        {
+            var status = await DotnetBuild.RunAsync(sdk, new BuildRequest(operation, target, "Debug", null), logger, (line, _) => output.Enqueue(line), problem => output.Enqueue(problem.Message), stop);
+            Check(status == 0, $"{operation} failed. {string.Join(Environment.NewLine, output)}");
         }
     }
 

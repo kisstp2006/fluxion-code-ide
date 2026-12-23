@@ -17,6 +17,8 @@ public sealed partial class Workbench
     {
         AddFileCommands();
         AddSolutionCommands();
+        AddNewProjectCommands();
+        AddProjectCommands();
         AddTextCommands();
         AddMacroCommands();
         AddFindCommands();
@@ -48,9 +50,9 @@ public sealed partial class Workbench
         _commands.Add("file.reload", () => Reload(ActiveTab!), () => ActiveTab is { Document: { IsReadOnly: false, IsUntitled: false } });
         _commands.Add("file.close", () =>
         {
-            if (_settingsShown && _contextMenu is null) _settingsOpen = _settingsShown = false;
+            if (_page is { } page && _contextMenu is null) ClosePage(page);
             else if (TabOf(TargetPath) is { } tab) CloseTab(tab);
-        }, () => _settingsShown || ActiveTab is not null);
+        }, () => _page is not null || ActiveTab is not null);
         _commands.Add("file.closeAll", () => CloseTabs([.. _tabs]), () => _tabs.Count > 0);
         _commands.Add("file.closeOthers", () => CloseTabs([.. _tabs.Where(tab => tab != TabOf(TargetPath))]), () => _tabs.Count > 1);
         _commands.Add("file.copyPath", CopyTargetPath, hasTarget);
@@ -74,7 +76,7 @@ public sealed partial class Workbench
             else _tree!.CollapseAll();
         }, hasWorkspace);
 
-        _commands.Add("app.settings", ShowSettings, isOn: () => _settingsShown);
+        _commands.Add("app.settings", ShowSettings, isOn: () => _page is not null && _page == _settingsPage);
         _commands.Add("app.settingsFile", () => OpenUserFile(Settings.FileName, "{\n}\n"), () => _data.UserDirectory is not null);
         _commands.Add("app.keymapFile", () => OpenUserFile(Keymap.FileName, "{\n  \"global\": {\n  },\n  \"text\": {\n  }\n}\n"), () => _data.UserDirectory is not null);
         _commands.Add("app.exit", RequestExit);
@@ -123,7 +125,7 @@ public sealed partial class Workbench
         });
     }
 
-    private bool IsEditorShown => ActiveTab is not null && !_settingsShown;
+    private bool IsEditorShown => ActiveTab is not null && _page is null;
     private bool CanEdit => IsEditorShown && !ActiveTab!.Document.IsReadOnly;
 
     private void Perform(EditorCommand command, bool extend)

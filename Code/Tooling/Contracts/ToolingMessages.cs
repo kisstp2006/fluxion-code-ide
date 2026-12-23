@@ -11,7 +11,7 @@ namespace Fluxion.Code.Tooling.Contracts;
 /// </summary>
 public static class ToolingProtocol
 {
-    public const int Version = 4;
+    public const int Version = 5;
     public const int MaximumMessageCharacters = 8 * 1024 * 1024;
 }
 
@@ -23,6 +23,8 @@ public enum LanguageOperation
     Refresh,
     /// <summary>What the target's own file says: its folders, projects and configurations. It waits for no evaluation.</summary>
     Solution,
+    /// <summary>The changes of files that change what is in a solution.</summary>
+    ChangeSolution,
     /// <summary>Files that are not open were written by another program.</summary>
     Reread,
     /// <summary>The compiler's problems and colours.</summary>
@@ -58,6 +60,12 @@ public sealed record SourceLocation(string Path, int Line, int Column);
 public sealed record CodeProblem(ProblemSeverity Severity, string Code, string Message, SourceLocation? Location, string? Project);
 public sealed record ProjectInfo(string Name, string Path, string Framework, bool Runnable, string[] Documents, string[] References)
 {
+    /// <summary>Whether it is one of tests, which are programs of their own too.</summary>
+    public bool IsTest { get; init; }
+    /// <summary>What the namespaces of its files start with.</summary>
+    public string Namespace { get; init; } = string.Empty;
+    /// <summary>The file that the versions of its packages are kept in, or null where it says them itself.</summary>
+    public string? CentralVersions { get; init; }
     public PackageInfo[] Packages { get; init; } = [];
     /// <summary>The shared frameworks it runs on.</summary>
     public string[] Frameworks { get; init; } = [];
@@ -82,6 +90,29 @@ public sealed record SolutionProject(string Name, string Path, string Folder);
 /// <param name="Path">The solution's file. For a filter, that of the whole solution.</param>
 public sealed record SolutionInfo(string Path, SolutionFolder[] Folders, SolutionProject[] Projects, string[] Configurations, string[] Platforms);
 
+/// <summary>What is done to a solution. Projects are named by their files, and folders by their paths.</summary>
+public enum SolutionChangeKind
+{
+    /// <summary>To the folder that is named with it, or to the top.</summary>
+    AddProject,
+    /// <summary>Its files stay.</summary>
+    RemoveProject,
+    MoveProject,
+    /// <summary>Its file is another one now.</summary>
+    RenameProject,
+    AddFolder,
+    /// <summary>What is in it goes to the folder above.</summary>
+    RemoveFolder,
+    RenameFolder,
+    MoveFolder,
+    /// <summary>Written anew in the format of the file that is named with it.</summary>
+    Migrate,
+}
+
+/// <param name="Path">The project or folder. Nothing where it is all of the solution.</param>
+/// <param name="To">The other folder, name or file.</param>
+public sealed record SolutionChange(SolutionChangeKind Kind, string Path, string? To = null);
+
 /// <param name="Item">The entry's number, to accept it by.</param>
 /// <param name="Text">What it writes in place of the word, or null where it has to be accepted to know.</param>
 /// <param name="Origin">The namespace that comes with it, if one does.</param>
@@ -98,6 +129,17 @@ public sealed record CodeEdit(int Start, int Length, string Text);
 /// <param name="Before">The fingerprint of the text they were made for, or null for a file that is new.</param>
 public sealed record FileChange(string Path, string? Before, CodeEdit[] Edits)
 {
+    /// <summary>Changes a file from one text to another where they differ.</summary>
+    public static FileChange Between(string path, string before, string after)
+    {
+        var start = before.AsSpan().CommonPrefixLength(after);
+        var (end, newEnd) = (before.Length, after.Length);
+        for (; end > start && newEnd > start && before[end - 1] == after[newEnd - 1]; end--) newEnd--;
+        return new FileChange(path, Fingerprint(before), [new CodeEdit(start, end - start, after[start..newEnd])]);
+    }
+
+    public static FileChange Made(string path, string text) => new(path, null, [new CodeEdit(0, 0, text)]);
+
     public static string Fingerprint(string text) => Convert.ToHexString(SHA256.HashData(MemoryMarshal.AsBytes(text.AsSpan())));
 }
 
@@ -126,6 +168,7 @@ public sealed record LanguageRequest(int Version, long Id, LanguageOperation Ope
     public string? Name { get; init; }
     /// <summary>The files to read again.</summary>
     public string[] Files { get; init; } = [];
+    public SolutionChange[] Changes { get; init; } = [];
 }
 
 public sealed record LanguageReply(int Version, long Id)

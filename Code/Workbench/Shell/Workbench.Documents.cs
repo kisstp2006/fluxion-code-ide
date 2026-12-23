@@ -28,9 +28,10 @@ public sealed partial class Workbench
     private string _excludedText = string.Empty;
     private CancellationTokenSource _workspaceStop = new();
     private (uint Id, DialogPurpose Purpose)? _fileDialog;
+    private Action<string>? _dialogPicked;
     private int _untitledCount;
 
-    private enum DialogPurpose { File, Folder, Solution, Compare }
+    private enum DialogPurpose { File, Folder, Solution, Compare, Project, Pick }
 
     /// <summary>An open file with what the shell keeps of it.</summary>
     private sealed class DocumentTab
@@ -92,7 +93,7 @@ public sealed partial class Workbench
 
     private void Activate(DocumentTab? tab)
     {
-        _settingsShown = false;
+        _page = null;
         _active = tab;
         ClearLanguagePopup();
         if (tab is not null && !ReferenceEquals(_editor.Document, tab.Document)) _editor.SetDocument(tab.Document);
@@ -146,19 +147,22 @@ public sealed partial class Workbench
 
     private void FocusEditor()
     {
-        if (_active is not null && !_settingsShown) _editor.FocusSource();
+        if (_active is not null && _page is null) _editor.FocusSource();
         else _editor.Interface.ClearFocus();
     }
 
     // ---- Opening and closing
 
-    private void RequestDialog(DialogPurpose purpose)
+    /// <param name="picked">What is done with the answer, where it is not opened.</param>
+    private void RequestDialog(DialogPurpose purpose, Action<string>? picked = null)
     {
         if (_fileDialog is not null) return;
-        var folder = purpose == DialogPurpose.Folder;
+        var folder = purpose is DialogPurpose.Folder or DialogPurpose.Pick;
         var (title, filters) = purpose switch
         {
             DialogPurpose.Folder => ("dialog.openFolder", []),
+            DialogPurpose.Pick => ("dialog.pickFolder", []),
+            DialogPurpose.Project => ("dialog.addProject", _layout.ProjectFilters),
             DialogPurpose.Solution => ("dialog.openSolution", _layout.SolutionFilters),
             _ => ("dialog.openFile", _layout.OpenFilters),
         };
@@ -169,6 +173,7 @@ public sealed partial class Workbench
                 Window = _window, Title = Word(title), Folder = folder, InitialFolder = _tree?.Root.Path,
                 Filters = [.. filters.Select(filter => new FileFilter(Word(filter.Key), filter.Value))],
             }), purpose);
+            _dialogPicked = picked;
         }
         catch (PlatformException failed)
         {
@@ -181,6 +186,13 @@ public sealed partial class Workbench
         var purpose = _fileDialog!.Value.Purpose;
         _fileDialog = null;
         if (selected is null) return;
+        if (_dialogPicked is { } picked)
+        {
+            _dialogPicked = null;
+            picked(selected);
+            return;
+        }
+
         if (purpose == DialogPurpose.Compare) CompareWithFile(selected);
         else RequestOpen(selected);
     }
@@ -243,9 +255,9 @@ public sealed partial class Workbench
         }
 
         if (_tabs.Count == 0) CloseFind();
-        var isBehindSettings = _settingsShown;
+        var page = _page;
         Activate(_tabs.Count == 0 ? null : _tabs[Math.Min(index, _tabs.Count - 1)]);
-        _settingsShown = isBehindSettings;
+        _page = page;
     }
 
     // ---- Saving

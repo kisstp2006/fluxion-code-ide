@@ -101,7 +101,11 @@ internal static class ProjectEvaluator
             .ToLookup(parts => parts[0], parts => parts[1]);
         return new ProjectDescription(values["path"].First(), values["name"].First(), values["framework"].FirstOrDefault() ?? string.Empty,
             values["kind"].FirstOrDefault() ?? string.Empty, [.. values["output"]], [.. values["reference"].Order(StringComparer.OrdinalIgnoreCase)], [.. values["argument"]],
-            PackagesOf(values), [.. values["shared"].Distinct(StringComparer.OrdinalIgnoreCase)], [.. values["direct"].Distinct(StringComparer.OrdinalIgnoreCase)], FilesOf(values));
+            PackagesOf(values), [.. values["shared"].Distinct(StringComparer.OrdinalIgnoreCase)], [.. values["direct"].Distinct(StringComparer.OrdinalIgnoreCase)], FilesOf(values))
+        {
+            IsTest = bool.TrueString.Equals(values["test"].FirstOrDefault(), StringComparison.OrdinalIgnoreCase),
+            Namespace = values["namespace"].FirstOrDefault() ?? string.Empty, CentralVersions = values["central"].FirstOrDefault(),
+        };
     }
 
     private static PackageInfo[] PackagesOf(ILookup<string, string> values)

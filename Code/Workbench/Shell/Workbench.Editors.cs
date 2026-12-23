@@ -40,7 +40,7 @@ public sealed partial class Workbench
     private void DrawEditors(Ui ui)
     {
         ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom });
-        var hasTabs = _tabs.Count > 0 || _settingsOpen;
+        var hasTabs = _tabs.Count > 0 || _pages.Count > 0;
         if (hasTabs) DrawTabs(ui);
         var radius = _metrics.PanelRadius;
         ui.Open(new Declaration
@@ -49,7 +49,7 @@ public sealed partial class Workbench
             BackgroundColor = ui.Ink(Inks.Panel),
             CornerRadius = new Corners { TopLeft = hasTabs ? 0 : radius, TopRight = radius, BottomLeft = radius, BottomRight = radius },
         });
-        if (_settingsShown) DrawSettings(ui);
+        if (_page is { } page) DrawPage(ui, page);
         else if (ActiveTab is { } tab) DrawEditor(ui, tab);
         else DrawWelcome(ui);
         ui.Close();
@@ -64,13 +64,13 @@ public sealed partial class Workbench
             Clip = new Clip { Horizontal = true, ScrollX = true, NoDragScroll = true },
         });
         foreach (var tab in _tabs) DrawTab(ui, tab);
-        if (_settingsOpen) DrawSettingsTab(ui);
+        foreach (var page in _pages) DrawPageTab(ui, page);
         ui.Close();
     }
 
     private void DrawTab(Ui ui, DocumentTab tab)
     {
-        var isActive = !_settingsShown && tab == ActiveTab;
+        var isActive = _page is null && tab == ActiveTab;
         var (icon, color) = FileIcon(ui, tab.Name);
         BeginTab(ui, tab.Id, isActive);
         DrawIcon(ui, icon, _metrics.ToolIcon, color);
@@ -80,17 +80,6 @@ public sealed partial class Workbench
         if (IconButton(ui, tab.CloseId, isModified ? "dot" : "close", Word(isModified ? "tab.unsaved" : "tab.close"), side: ui.Sizes.TreeRow - ui.Sizes.Tight,
                 iconSize: ui.Sizes.SmallerSize)) LaterClose(tab);
         else if (EndTab(ui)) LaterActivate(tab);
-        ui.Close();
-    }
-
-    private void DrawSettingsTab(Ui ui)
-    {
-        BeginTab(ui, _text["settings-tab"], _settingsShown);
-        DrawIcon(ui, "settings");
-        SayFitting(ui, Word("settings.title"), ui.Ink((byte)(_settingsShown ? Inks.Text : Inks.DimText)));
-        if (IconButton(ui, _text["settings-close"], "close", Word("tab.close"), side: ui.Sizes.TreeRow - ui.Sizes.Tight, iconSize: ui.Sizes.SmallerSize))
-            Later(() => _settingsOpen = _settingsShown = false);
-        else if (EndTab(ui)) Later(() => _settingsShown = true);
         ui.Close();
     }
 

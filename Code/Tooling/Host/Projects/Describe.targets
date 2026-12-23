@@ -10,7 +10,10 @@
       <_FluxionCodeLine Include="path=$(MSBuildProjectFullPath)" />
       <_FluxionCodeLine Include="name=$(MSBuildProjectName)" />
       <_FluxionCodeLine Include="framework=$(TargetFramework)" />
+      <_FluxionCodeLine Include="namespace=$(RootNamespace)" />
+      <_FluxionCodeLine Include="central=$(DirectoryPackagesPropsPath)" Condition="'$(ManagePackageVersionsCentrally)' == 'true'" />
       <_FluxionCodeLine Include="kind=$(OutputType)" />
+      <_FluxionCodeLine Include="test=$(IsTestProject)" />
       <_FluxionCodeLine Include="output=$(TargetPath)" />
       <_FluxionCodeLine Include="output=$(TargetRefPath)" />
       <_FluxionCodeLine Include="@(IntermediateAssembly->'output=%(FullPath)')" />

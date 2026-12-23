@@ -46,6 +46,9 @@ public sealed record LayoutMetrics
     public float SettingsWidth { get; init; }
     public float SettingsNavigationWidth { get; init; }
     public float SettingsControlWidth { get; init; }
+    public float TemplateListWidth { get; init; }
+    /// <summary>How far something is pulled before it comes along.</summary>
+    public float DragDistance { get; init; }
     public float WelcomeWidth { get; init; }
     public float FoldWidth { get; init; }
     public float AccentLine { get; init; }
@@ -87,10 +90,30 @@ public sealed record WorkbenchLayout
     /// <summary>What the file dialog offers, by the word for it.</summary>
     public required Dictionary<string, string[]> OpenFilters { get; init; }
     public required Dictionary<string, string[]> SolutionFilters { get; init; }
+    public required Dictionary<string, string[]> ProjectFilters { get; init; }
     /// <summary>The icon of each kind of entry in the tree of a solution.</summary>
     public required Dictionary<SolutionNodeKind, string> TreeIcons { get; init; }
     /// <summary>The ends of names that go under the same name with another end. A star stands for any one part of a name.</summary>
     public required Dictionary<string, string> Nesting { get; init; }
+}
+
+/// <summary>A file that can be added to a project.</summary>
+/// <param name="Name">What it is called unless it is told otherwise.</param>
+/// <param name="Text">The file its text is in.</param>
+/// <param name="Needs">Packages that it needs one of, or null.</param>
+public sealed record ItemTemplate(string Id, string Icon, string Name, string Text, string[]? Needs = null);
+
+/// <summary>What is asked and offered where solutions and projects are made and changed.</summary>
+public sealed record ProjectPages
+{
+    public required SettingDefinition[] NewSolution { get; init; }
+    /// <summary>The files a solution may start with, by the row that says whether it does.</summary>
+    public required Dictionary<string, string> SolutionFiles { get; init; }
+    public required SettingDefinition[] NewProject { get; init; }
+    /// <summary>The templates that go before the others, by their short names.</summary>
+    public required string[] UsualTemplates { get; init; }
+    public required SettingDefinition[] Properties { get; init; }
+    public required ItemTemplate[] Items { get; init; }
 }
 
 /// <summary>Letters of the icon font, as hexadecimal code points.</summary>
@@ -110,8 +133,12 @@ public sealed class WorkbenchData
 {
     private const string DefaultLocale = "en";
 
+    private readonly string _directory;
+    private ProjectPages? _projects;
+
     private WorkbenchData(string directory, string? userDirectory)
     {
+        _directory = directory;
         UserDirectory = userDirectory;
         Layout = Read(Path.Combine(directory, "Layouts", "Default.json"), DataJson.Default.WorkbenchLayout);
         Icons = Read(Path.Combine(directory, "Icons", "Icons.json"), DataJson.Default.IconFont);
@@ -145,6 +172,16 @@ public sealed class WorkbenchData
     /// <summary>The theme that is set, or the first where there is none of that name.</summary>
     public Theme Theme(Settings settings) => Themes.GetValueOrDefault(settings.Text("appearance.theme")) ?? Themes.Values.First();
     public Locale Locale(Settings settings) => Locales.GetValueOrDefault(settings.Text("appearance.language")) ?? Locales.Values.First();
+
+    /// <summary>Read when it is first asked for: a start has no use for it.</summary>
+    public ProjectPages Projects => _projects ??= Read(Path.Combine(_directory, "Projects", "Projects.json"), DataJson.Default.ProjectPages);
+
+    /// <summary>The text of a new file. The person's own goes before the given one.</summary>
+    public string Template(string name)
+    {
+        var own = UserFile(Path.Combine("Templates", name));
+        return File.ReadAllText(own is not null && File.Exists(own) ? own : Path.Combine(_directory, "Projects", "Templates", name)).ReplaceLineEndings("\n");
+    }
 
     public string? UserFile(string name) => UserDirectory is null ? null : Path.Combine(UserDirectory, name);
 
@@ -187,6 +224,7 @@ public sealed class WorkbenchData
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, ReadCommentHandling = JsonCommentHandling.Skip,
     AllowTrailingCommas = true, WriteIndented = true, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(WorkbenchLayout))]
+[JsonSerializable(typeof(ProjectPages))]
 [JsonSerializable(typeof(IconFont))]
 [JsonSerializable(typeof(FontChoices))]
 [JsonSerializable(typeof(SettingDefinition[]))]

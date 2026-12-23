@@ -48,6 +48,12 @@ public sealed class GitRepository(string root, string folder)
         return null;
     }
 
+    /// <summary>Makes a folder a repository. One that is in a repository already stays a part of that.</summary>
+    public static void Create(string folder, CancellationToken stop)
+    {
+        if (Find(folder) is null) new GitRepository(folder, Path.Combine(folder, ".git")).Run(stop, null, "init", "--quiet");
+    }
+
     /// <summary>The branch's name, or the start of the commit's hash where no branch is checked out. Read without git.</summary>
     public string? ReadBranch()
     {

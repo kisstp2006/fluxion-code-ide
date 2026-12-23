@@ -246,6 +246,20 @@ public sealed partial class Workbench : IDisposable
         }
     }, CancellationToken.None);
 
+    /// <summary>The same for work that waits, for a program or for the language service.</summary>
+    private void Await<T>(Func<CancellationToken, Task<T>> work, Action<T> done, Action<Exception> failed, CancellationToken stop) => Task.Run(async () =>
+    {
+        try
+        {
+            var result = await work(stop).ConfigureAwait(false);
+            Post(() => { if (!stop.IsCancellationRequested) done(result); });
+        }
+        catch (Exception error)
+        {
+            Post(() => { if (!stop.IsCancellationRequested) failed(error); });
+        }
+    }, CancellationToken.None);
+
     private void Log(string word, params ReadOnlySpan<object?> values) => _output.Add(_locale.Format(word, values));
 
     /// <summary>Says something in a corner of the window for a while, and keeps it in the output.</summary>

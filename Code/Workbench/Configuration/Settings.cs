@@ -6,7 +6,12 @@ using System.Text.Json.Serialization.Metadata;
 namespace Fluxion.Code.Workbench.Configuration;
 
 [JsonConverter(typeof(JsonStringEnumConverter<SettingKind>))]
-public enum SettingKind { Toggle, Number, Text, Choice }
+public enum SettingKind
+{
+    Toggle, Number, Text, Choice,
+    /// <summary>A text that is a folder on the disk.</summary>
+    Folder,
+}
 
 /// <summary>A setting there is: its kind, its default and its limits. The settings page is made from these.</summary>
 public sealed record SettingDefinition
@@ -20,12 +25,17 @@ public sealed record SettingDefinition
     /// <summary>How much one press of less or more is. The JSON reader keeps a default only where it can set the property later.</summary>
     public double Step { get; set; } = 1;
     public string[]? Options { get; init; }
+    /// <summary>What the options are called where no words are kept for them.</summary>
+    public string[]? OptionNames { get; init; }
+    /// <summary>Its name and what is told of it, where no words are kept for them.</summary>
+    public string? Name { get; init; }
+    public string? About { get; init; }
     /// <summary>Where the options come from when they are not listed: the themes or the locales.</summary>
     public string? Source { get; init; }
 }
 
 /// <summary>The settings' values: the person's own where there is one, else the default. Saved on every change.</summary>
-public sealed class Settings
+public sealed class Settings : IFieldValues
 {
     public const string FileName = "settings.json";
     private readonly Dictionary<string, SettingDefinition> _definitions;

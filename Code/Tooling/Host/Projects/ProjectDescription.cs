@@ -14,6 +14,11 @@ namespace Fluxion.Code.Tooling.Host.Projects;
 public sealed record ProjectDescription(string Path, string Name, string Framework, string Kind, string[] Outputs, string[] References, string[] Arguments,
     PackageInfo[] Packages, string[] Frameworks, string[] Projects, ProjectFile[] Files)
 {
+    public bool IsTest { get; init; }
+    public string Namespace { get; init; } = string.Empty;
+    /// <summary>The file that the versions of its packages are kept in, or null where it says them itself.</summary>
+    public string? CentralVersions { get; init; }
+
     [JsonIgnore]
     public (string, string) Key => (Path.ToUpperInvariant(), Framework.ToUpperInvariant());
 
@@ -24,7 +29,7 @@ public sealed record ProjectDescription(string Path, string Name, string Framewo
     public bool IsCompiledAs(ProjectDescription other) => Key == other.Key && Name == other.Name && Kind == other.Kind &&
         Outputs.SequenceEqual(other.Outputs) && References.SequenceEqual(other.References) && Arguments.SequenceEqual(other.Arguments);
 
-    public bool IsSameAs(ProjectDescription other) => IsCompiledAs(other) &&
+    public bool IsSameAs(ProjectDescription other) => IsCompiledAs(other) && IsTest == other.IsTest && Namespace == other.Namespace && CentralVersions == other.CentralVersions &&
         Packages.SequenceEqual(other.Packages) && Frameworks.SequenceEqual(other.Frameworks) && Projects.SequenceEqual(other.Projects) && Files.SequenceEqual(other.Files);
 }
 

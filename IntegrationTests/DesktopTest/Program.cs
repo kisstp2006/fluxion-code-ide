@@ -763,6 +763,40 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
 // What is remembered shows before the language service has started. Here it never does.
 var memoryTests = new (string Name, Action<DesktopFixture> Run)[]
 {
+    ("a new solution of either format has the files it was asked for, and takes no one else's place", desktop =>
+    {
+        foreach (var format in (string[])["slnx", "sln"])
+        {
+            desktop.Run("file.newSolution");
+            desktop.WaitFor(() => desktop.HasBox("newSolution:name"), "The page for a new solution did not open.");
+            desktop.Check(!desktop.HasBox("newSolution-search"), "A page with one group has a search.");
+            desktop.Fill("newSolution:folder", desktop.FolderPath);
+            desktop.Fill("newSolution:name", "Sho*p");
+            desktop.WaitFor(() => !desktop.CanRun("page.accept"), "A name that no file can have is taken.");
+            desktop.Fill("newSolution:name", $"Shop.{format}");
+            if (format == "sln")
+            {
+                desktop.Click("newSolution:format");
+                desktop.WaitFor(() => desktop.HasBox("newSolution:format-item1"), "The formats are not listed.");
+                desktop.Click("newSolution:format-item1");
+            }
+
+            desktop.WaitFor(() => desktop.CanRun("page.accept"), "The solution cannot be made.");
+            desktop.Click("newSolution-accept");
+            var home = Path.Combine(desktop.FolderPath, $"Shop.{format}");
+            desktop.WaitFor(() => File.Exists(Path.Combine(home, $"Shop.{format}.{format}")), "The solution was not made.");
+            desktop.WaitFor(() => !desktop.HasBox("newSolution:name") && desktop.HasBox("newProject-tab"), "The page stayed, or did not go on to a project.");
+            desktop.Check(File.ReadAllText(Path.Combine(home, ".gitignore")).Contains("obj/", StringComparison.Ordinal) && File.Exists(Path.Combine(home, ".editorconfig")), "The solution has not the files it was asked for.");
+            desktop.Check(!desktop.HasBox($"document:{desktop.FirstPath}:close"), "A file of the folder before stayed open.");
+        }
+
+        desktop.Run("file.newSolution");
+        desktop.WaitFor(() => desktop.HasBox("newSolution:name"), "The page for a new solution did not open again.");
+        desktop.Fill("newSolution:folder", desktop.FolderPath);
+        desktop.Fill("newSolution:name", "Shop.slnx");
+        desktop.Turn(TimeSpan.FromMilliseconds(300));
+        desktop.Check(!desktop.CanRun("page.accept"), "A solution may be made where another one is.");
+    }),
     ("a solution shows from memory, and leaves nothing behind for the folder that is opened next", desktop =>
     {
         var solution = desktop.WriteSolution();
@@ -998,6 +1032,146 @@ if (args.Length == 2)
             desktop.WaitFor(() => desktop.HasBox($"project:{desktop.ProjectPath}"), "The project of the folder did not come back.", DesktopFixture.BuildLimit);
             desktop.Check(!desktop.HasBox($"project:{desktop.AppProject}") && !desktop.HasBox("solution:/Extra"), "The solution before is still shown.");
         }),
+        ("a solution of a program, a library and tests is made without a terminal, builds, runs and passes", desktop =>
+        {
+            desktop.Run("view.panel");
+            desktop.Run("file.newSolution");
+            desktop.WaitFor(() => desktop.HasBox("newSolution:name"), "The page for a new solution did not open.");
+            desktop.Fill("newSolution:name", "Store");
+            desktop.Fill("newSolution:folder", desktop.WorkspacePath);
+            desktop.Click("newSolution:centralPackages");
+            desktop.WaitFor(() => desktop.CanRun("page.accept"), "The solution cannot be made.");
+            desktop.Key(Key.Enter);
+            var home = Path.Combine(desktop.WorkspacePath, "Store");
+            desktop.WaitFor(() => desktop.HasBox("template:console"), "The templates are not listed after the solution was made.", DesktopFixture.BuildLimit);
+            desktop.Check(File.Exists(Path.Combine(home, "Store.slnx")) && File.Exists(Path.Combine(home, ".gitignore")) && !File.Exists(Path.Combine(home, "global.json")), "The solution has not the files it was asked for.");
+            // The version here is one that needs no network.
+            var versions = Path.Combine(home, "Directory.Packages.props");
+            File.WriteAllText(versions, File.ReadAllText(versions).Replace("</Project>", "  <ItemGroup>\n    <PackageVersion Include=\"MSTest\" Version=\"4.2.3\" />\n  </ItemGroup>\n\n</Project>").Replace("</PropertyGroup>", "  <NuGetAudit>false</NuGetAudit>\n  </PropertyGroup>"));
+
+            var (app, library, tests) = (Make("console", "Store.App"), Make("classlib", "Store.Library"), Make("mstest", "Store.Tests"));
+            desktop.WaitFor(() => !desktop.IsBuilding && !desktop.IsReadingProjects, "The projects were not read to the end.", DesktopFixture.BuildLimit);
+            foreach (var project in (string[])[app, tests])
+            {
+                desktop.RightClick($"project:{project}");
+                desktop.WaitFor(() => desktop.HasBox("entry:project.references"), "The project has no menu.");
+                desktop.Click("entry:project.references");
+                desktop.WaitFor(() => desktop.HasBox($"reference:{library}"), "The library cannot be referred to.");
+                desktop.Click($"reference:{library}");
+                desktop.WaitFor(() => desktop.CanRun("page.accept"), "The reference cannot be saved.");
+                desktop.Run("page.accept");
+                desktop.WaitFor(() => File.ReadAllText(project).Contains(@"<ProjectReference Include=""..\Store.Library\Store.Library.csproj"" />", StringComparison.Ordinal), "The reference was not written.");
+                desktop.Run("file.close");
+            }
+
+            desktop.WaitFor(() => !desktop.IsBuilding && !desktop.IsReadingProjects, "The references were not taken in.", DesktopFixture.BuildLimit);
+            // It goes round from the library, which is told and not offered.
+            desktop.RightClick($"project:{library}");
+            desktop.WaitFor(() => desktop.HasBox("entry:project.references"), "The library has no menu.");
+            desktop.Click("entry:project.references");
+            desktop.WaitFor(() => desktop.HasBox($"properties:{library}-accept"), "The page of the library did not open.");
+            desktop.Turn(TimeSpan.FromSeconds(1));
+            desktop.Check(!desktop.HasBox($"reference:{app}"), "A reference that closes a circle is offered.");
+            desktop.Run("file.close");
+
+            File.WriteAllText(Path.Combine(home, "Store.App", "Program.cs"), "System.Console.WriteLine($\"made of {typeof(Store.Library.Class1).Name}\");");
+            desktop.WaitFor(() => desktop.CanRun("build.run"), "The program cannot be run.", DesktopFixture.BuildLimit);
+            desktop.Run("build.run");
+            desktop.WaitFor(() => desktop.Output.Contains("made of Class1"), "The program did not run.", DesktopFixture.BuildLimit);
+            desktop.WaitFor(() => !desktop.IsBuilding, "The run did not end.", DesktopFixture.BuildLimit);
+            desktop.Run("build.test");
+            desktop.WaitFor(() => !desktop.IsBuilding, "The tests did not end.", DesktopFixture.BuildLimit);
+            desktop.Check(desktop.Output.Any(line => line.Contains("Passed!", StringComparison.Ordinal)), $"No test passed: {string.Join(" | ", desktop.Output)}");
+
+            string Make(string template, string name)
+            {
+                if (!desktop.HasBox("newProject:name")) desktop.Run("file.newProject");
+                desktop.WaitFor(() => desktop.HasBox("newProject-search") && desktop.HasBox("newProject:name"), "The page for a new project did not open.", DesktopFixture.BuildLimit);
+                desktop.Fill("newProject-search", template);
+                desktop.WaitFor(() => desktop.HasBox($"template:{template}"), $"The template {template} is not listed.", DesktopFixture.BuildLimit);
+                desktop.Click($"template:{template}");
+                desktop.Draw();
+                desktop.Fill("newProject:name", name);
+                desktop.WaitFor(() => desktop.CanRun("page.accept"), $"{name} cannot be made.");
+                desktop.Key(Key.Enter);
+                var path = Path.Combine(home, name, $"{name}.csproj");
+                desktop.WaitFor(() => desktop.HasBox($"project:{path}") && !desktop.HasBox("newProject:name"), $"{name} is not in the solution.", DesktopFixture.BuildLimit);
+                desktop.WaitFor(() => desktop.Path.StartsWith(Path.GetDirectoryName(path)!, StringComparison.OrdinalIgnoreCase), $"No file of {name} was opened.");
+                desktop.Check(!File.ReadAllText(path).Contains("Version=", StringComparison.Ordinal), $"{name} says a version that the solution keeps.");
+                return path;
+            }
+        }),
+        ("projects get items, folders, names and properties from the tree, and move in it", desktop =>
+        {
+            var solution = desktop.WriteSolution();
+            desktop.Choose(solution);
+            var (app, library) = ($"project:{desktop.AppProject}", $"project:{desktop.LibraryProject}");
+            desktop.WaitFor(() => desktop.HasBox(library) && desktop.HasLanguage && !desktop.IsReadingProjects, "The solution did not show its projects.", DesktopFixture.BuildLimit);
+
+            Choose(library, "project.newItem");
+            desktop.WaitFor(() => desktop.HasBox("choice:0"), "There is nothing to add.");
+            desktop.Click("choice:0");
+            Name("Price");
+            desktop.WaitFor(() => desktop.Path.EndsWith("Price.cs", StringComparison.Ordinal), "The new class did not open.");
+            desktop.Check(desktop.Text == "namespace Library;\n\npublic class Price\n{\n    \n}\n" && desktop.Position == (5, 5), $"The new class is {desktop.Text} with the caret at {desktop.Position}.");
+
+            Choose("solution:", "solution.newFolder");
+            Name("Parts");
+            desktop.WaitFor(() => desktop.HasBox("solution:/Parts"), "The new folder is not shown.");
+            desktop.Drag(library, "solution:/Parts");
+            desktop.WaitFor(() => File.ReadAllText(solution).Contains("""<Folder Name="/Parts/">""", StringComparison.Ordinal) && !desktop.HasBox(library), "The project did not move into the folder.");
+            desktop.Run("changes.undo");
+            desktop.WaitFor(() => desktop.HasBox(library), "Moving the project was not undone.");
+            desktop.Drag(library, "solution:/Parts");
+            desktop.WaitFor(() => !desktop.HasBox(library), "The project did not move into the folder again.");
+            desktop.Click("solution:/Parts");
+            desktop.WaitFor(() => desktop.HasBox(library), "The project is not in its folder.");
+            desktop.WaitFor(() => !desktop.IsReadingProjects, "The projects were not read to the end.", DesktopFixture.BuildLimit);
+
+            Choose(library, "project.rename");
+            Name("Core");
+            var core = Path.Combine(Path.GetDirectoryName(solution)!, "Core", "Core.csproj");
+            desktop.WaitFor(() => desktop.HasBox($"project:{core}"), "The project has not its new name.", DesktopFixture.BuildLimit);
+            desktop.Check(File.Exists(core) && !Directory.Exists(Path.GetDirectoryName(desktop.LibraryProject)), "The folder did not follow the project's name.");
+            desktop.Check(File.ReadAllText(desktop.AppProject).Contains("../Core/Core.csproj", StringComparison.Ordinal), "The reference did not follow the project's name.");
+            desktop.WaitFor(() => desktop.Path == Path.Combine(Path.GetDirectoryName(core)!, "Price.cs"), "The open file did not follow the project.");
+
+            Choose(app, "project.properties");
+            var page = $"properties:{desktop.AppProject}";
+            desktop.WaitFor(() => desktop.HasBox($"{page}:AssemblyName"), "The page of the project did not open.");
+            desktop.Fill($"{page}:AssemblyName", "Shop");
+            desktop.WaitFor(() => desktop.CanRun("page.accept"), "The property cannot be saved.");
+            desktop.Key(Key.S, Mods.Control);
+            desktop.WaitFor(() => File.ReadAllText(desktop.AppProject).Contains("<AssemblyName>Shop</AssemblyName>", StringComparison.Ordinal), "The property was not written.");
+            desktop.WaitFor(() => !desktop.IsBuilding && !desktop.IsReadingProjects, "The projects were not read again.", DesktopFixture.BuildLimit);
+            desktop.Run("build.run");
+            desktop.WaitFor(() => desktop.Output.Contains("hello from the library"), "The renamed projects did not run.", DesktopFixture.BuildLimit);
+            desktop.WaitFor(() => !desktop.IsBuilding, "The run did not end.", DesktopFixture.BuildLimit);
+
+            Choose(app, "solution.removeProject");
+            desktop.WaitFor(() => desktop.HasBox("solution.remove"), "Removing the project is not asked about.");
+            desktop.Click("solution.remove");
+            desktop.WaitFor(() => !desktop.HasBox(app), "The project is still in the solution.");
+            desktop.Check(File.Exists(desktop.AppProject), "The files of the project are gone.");
+            desktop.AddToSolution(desktop.AppProject, "Extra");
+            desktop.WaitFor(() => File.ReadAllText(solution).Contains("App/App.csproj", StringComparison.Ordinal), "The project did not come back.");
+
+            void Choose(string node, string command)
+            {
+                desktop.RightClick(node);
+                desktop.WaitFor(() => desktop.HasBox($"entry:{command}"), $"{node} does not offer {command}.");
+                desktop.Click($"entry:{command}");
+            }
+
+            void Name(string name)
+            {
+                desktop.WaitFor(() => desktop.HasBox("dialog-name"), $"No name is asked for {name}.");
+                desktop.Key(Key.A, Mods.Control);
+                foreach (var letter in name) desktop.Type(letter);
+                desktop.Draw();
+                desktop.Key(Key.Enter);
+            }
+        }),
     ];
     RunAll(languageTests, new ToolingPaths(Path.GetFullPath(args[0]), Path.GetFullPath(args[1])));
 }
@@ -1143,6 +1317,41 @@ file sealed class DesktopFixture(Window window, GraphicsDevice graphics, EditorV
         WaitFor(() => HasBox($"quick-open-result:{path}"), "Quick Open did not find the file.");
         Key(Fluxion.Platform.Key.Enter);
         WaitFor(() => Path == path, "The file did not open.");
+    }
+
+    /// <summary>Has a project taken into the solution, as its dialog does.</summary>
+    public void AddToSolution(string project, string folder) => workbench.AddToSolution(project, folder);
+
+    /// <summary>Gives a field another text.</summary>
+    public void Fill(string field, string text)
+    {
+        Click(field);
+        Draw();
+        Key(Fluxion.Platform.Key.A, Mods.Control);
+        foreach (var letter in text) Type(letter);
+        Draw();
+    }
+
+    /// <summary>Lets the program go on for a while.</summary>
+    public void Turn(TimeSpan time)
+    {
+        for (var timer = Stopwatch.StartNew(); timer.Elapsed < time; Thread.Sleep(PollInterval)) Draw();
+    }
+
+    /// <summary>Pulls something onto something else.</summary>
+    public void Drag(string from, string to)
+    {
+        var (start, end) = (CenterOf(from), CenterOf(to));
+        SendMouseButton(KeyAction.Press, start.X, start.Y);
+        Draw();
+        for (var step = 1; step <= 4; step++)
+        {
+            MovePointer((start.X + (end.X - start.X) * step / 4, start.Y + (end.Y - start.Y) * step / 4));
+            Draw();
+        }
+
+        SendMouseButton(KeyAction.Release, end.X, end.Y);
+        Draw();
     }
 
     /// <summary>Opens what a dialog, the list of the last ones or a drop would give.</summary>

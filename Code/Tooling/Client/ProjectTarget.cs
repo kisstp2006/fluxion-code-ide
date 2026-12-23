@@ -8,6 +8,8 @@ public static class ProjectTarget
     private const string Project = ".csproj";
 
     public static bool IsSolution(string path) => Solutions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+    /// <summary>Whether it is one itself, and not a filter that shows a part of one.</summary>
+    public static bool IsWholeSolution(string path) => IsSolution(path) && !Path.GetExtension(path.AsSpan()).Equals(".slnf", StringComparison.OrdinalIgnoreCase);
     public static bool IsProject(string path) => Path.GetExtension(path.AsSpan()).Equals(Project, StringComparison.OrdinalIgnoreCase);
     public static bool IsSupported(string path) => IsSolution(path) || IsProject(path);
 

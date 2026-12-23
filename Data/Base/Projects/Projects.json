@@ -1,0 +1,59 @@
+{
+  // The rows of the page for a new solution. A row whose id is one of the files below says whether the solution has it.
+  "newSolution": [
+    { "id": "name", "group": "solution", "kind": "text", "default": "Solution1" },
+    { "id": "folder", "group": "solution", "kind": "folder", "default": "" },
+    { "id": "ownFolder", "group": "solution", "kind": "toggle", "default": true },
+    { "id": "format", "group": "solution", "kind": "choice", "options": ["slnx", "sln"], "default": "slnx" },
+    { "id": "gitIgnore", "group": "solution", "kind": "toggle", "default": true },
+    { "id": "editorConfig", "group": "solution", "kind": "toggle", "default": true },
+    { "id": "globalJson", "group": "solution", "kind": "toggle", "default": false },
+    { "id": "centralPackages", "group": "solution", "kind": "toggle", "default": false },
+    { "id": "repository", "group": "solution", "kind": "toggle", "default": false }
+  ],
+  "solutionFiles": { "gitIgnore": ".gitignore", "editorConfig": ".editorconfig", "globalJson": "global.json", "centralPackages": "Directory.Packages.props" },
+  // The rows of the page for a new project. The options of its template go below them.
+  "newProject": [
+    { "id": "name", "group": "project", "kind": "text", "default": "Project1" },
+    { "id": "folder", "group": "project", "kind": "folder", "default": "" },
+    { "id": "target", "group": "project", "kind": "choice", "options": ["open", "new"], "default": "open" },
+    { "id": "solutionName", "group": "project", "kind": "text", "default": "" },
+    { "id": "solutionFolder", "group": "project", "kind": "choice", "default": "" },
+    { "id": "framework", "group": "project", "kind": "choice", "default": "" }
+  ],
+  "usualTemplates": ["console", "classlib", "wpf", "winforms", "avalonia.app", "web", "webapi", "worker", "xunit", "mstest", "nunit"],
+  // The rows of the page of a project. Each is the property of the same name.
+  "properties": [
+    { "id": "TargetFramework", "group": "application", "kind": "text", "default": "" },
+    { "id": "OutputType", "group": "application", "kind": "choice", "options": ["Library", "Exe", "WinExe"], "default": "Library" },
+    { "id": "AssemblyName", "group": "application", "kind": "text", "default": "" },
+    { "id": "RootNamespace", "group": "application", "kind": "text", "default": "" },
+    { "id": "Nullable", "group": "build", "kind": "choice", "options": ["enable", "warnings", "annotations", "disable"], "default": "disable" },
+    { "id": "ImplicitUsings", "group": "build", "kind": "choice", "options": ["enable", "disable"], "default": "disable" },
+    { "id": "LangVersion", "group": "build", "kind": "choice", "options": ["default", "latest", "preview", "15.0", "14.0", "13.0", "12.0", "11.0", "10.0", "9.0", "8.0", "7.3"], "default": "" },
+    { "id": "TreatWarningsAsErrors", "group": "build", "kind": "toggle", "default": false },
+    { "id": "NoWarn", "group": "build", "kind": "text", "default": "" },
+    { "id": "AllowUnsafeBlocks", "group": "build", "kind": "toggle", "default": false },
+    { "id": "GenerateDocumentationFile", "group": "build", "kind": "toggle", "default": false },
+    { "id": "Version", "group": "package", "kind": "text", "default": "1.0.0" },
+    { "id": "IsPackable", "group": "package", "kind": "toggle", "default": true },
+    { "id": "PackageId", "group": "package", "kind": "text", "default": "" },
+    { "id": "Authors", "group": "package", "kind": "text", "default": "" },
+    { "id": "Description", "group": "package", "kind": "text", "default": "" },
+    { "id": "PackageLicenseExpression", "group": "package", "kind": "text", "default": "" },
+    { "id": "PackageProjectUrl", "group": "package", "kind": "text", "default": "" },
+    { "id": "RepositoryUrl", "group": "package", "kind": "text", "default": "" },
+    { "id": "PackageTags", "group": "package", "kind": "text", "default": "" }
+  ],
+  // What can be added to a project. One that needs a package is offered where the project has one of them.
+  "items": [
+    { "id": "class", "icon": "code", "name": "Class1", "text": "Class.cs" },
+    { "id": "interface", "icon": "code", "name": "IInterface1", "text": "Interface.cs" },
+    { "id": "record", "icon": "code", "name": "Record1", "text": "Record.cs" },
+    { "id": "struct", "icon": "code", "name": "Struct1", "text": "Struct.cs" },
+    { "id": "enum", "icon": "code", "name": "Enum1", "text": "Enum.cs" },
+    { "id": "test", "icon": "test", "name": "Tests1", "text": "TestMSTest.cs", "needs": ["MSTest", "MSTest.TestFramework"] },
+    { "id": "test", "icon": "test", "name": "Tests1", "text": "TestXunit.cs", "needs": ["xunit", "xunit.v3", "xunit.core", "xunit.v3.core"] },
+    { "id": "test", "icon": "test", "name": "Tests1", "text": "TestNUnit.cs", "needs": ["NUnit"] }
+  ]
+}

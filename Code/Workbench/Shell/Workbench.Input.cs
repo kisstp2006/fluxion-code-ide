@@ -11,7 +11,7 @@ namespace Fluxion.Code.Workbench.Shell;
 
 public sealed partial class Workbench
 {
-    private const string GlobalKeys = "global", TextKeys = Keymap.CodeContext, ListKeys = "list", WordListKeys = "words", FieldKeys = "field", TerminalKeys = "terminal", FindKeys = "find", MenuKeys = "menu", MessageKeys = "message", DialogKeys = "dialog";
+    private const string GlobalKeys = "global", TextKeys = Keymap.CodeContext, ListKeys = "list", WordListKeys = "words", FieldKeys = "field", TerminalKeys = "terminal", FindKeys = "find", MenuKeys = "menu", MessageKeys = "message", DialogKeys = "dialog", PageKeys = "page";
 
     private bool TakesText => _editor.FocusedSurface is not null || _editor.Interface.FocusedEdit(out _);
 
@@ -26,6 +26,7 @@ public sealed partial class Workbench
         : _editor.Interface.IsFocused(_text[MessageField]) ? [MessageKeys, FieldKeys, GlobalKeys]
         : IsTerminalFocused ? [TerminalKeys]
         : _editor.Interface.IsFocused(_text[FindField]) || _editor.Interface.IsFocused(_text[ReplaceField]) ? [FindKeys, FieldKeys, GlobalKeys]
+        : _page?.Answer is not null ? [PageKeys, FieldKeys, GlobalKeys]
         : _editor.Interface.FocusedEdit(out _) ? [FieldKeys, GlobalKeys]
         : [GlobalKeys];
 
@@ -353,15 +354,7 @@ public sealed partial class Workbench
             _redrawRequested = true;
         }
 
-        if (!_settingsShown) return;
-        if (Changed(SettingsSearch, _settingsQuery, out var query))
-        {
-            _settingsQuery = query;
-            _redrawRequested = true;
-        }
-
-        foreach (var setting in _data.Settings)
-            if (setting.Kind == SettingKind.Text && Changed(setting.Id, _settings.Text(setting.Id), out var text)) _settings.Set(setting.Id, text);
+        ReadPage();
     }
 
     private bool Changed(string field, string known, out string value)

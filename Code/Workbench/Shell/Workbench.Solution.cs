@@ -99,6 +99,8 @@ public sealed partial class Workbench
         // The one in front goes last, so that no other is shown for a moment.
         foreach (var tab in _tabs.OrderBy(tab => tab == _active).ToArray()) RemoveTab(tab);
         _openingPaths.Clear();
+        foreach (var page in _pages.Where(static page => page.IsOfWorkspace).ToArray()) ClosePage(page);
+        _projectEdits.Clear();
         _navigation = null;
         _placesBack.Clear();
         _placesForward.Clear();
@@ -142,14 +144,17 @@ public sealed partial class Workbench
     }
 
     /// <summary>A folder may have several solutions. The one picked is taken the next time.</summary>
-    private void PickSolution(string[] found) => PickFrom("quick.solutions", found, path => (Path.GetFileName(path), string.Empty), static _ => false, path =>
+    private void PickSolution(string[] found) => PickFrom("quick.solutions", found, path => (Path.GetFileName(path), string.Empty), static _ => false, SwitchSolution);
+
+    /// <summary>Goes on in the same folder with another solution.</summary>
+    private void SwitchSolution(string path)
     {
         _workspaceProject = path;
         TakeSolutionState();
         KeepSolutionState();
         ReloadLanguage();
         UpdateTitle();
-    });
+    }
 
     private void TakeSolutionState()
     {
@@ -300,9 +305,11 @@ public sealed partial class Workbench
                 Selected = node.Kind == SolutionNodeKind.File && string.Equals(active, node.Path, StringComparison.OrdinalIgnoreCase),
             });
             if (happened != 0) LaterTouch(tree, node, happened);
+            DragInTree(ui, node);
         }
 
         ui.VirtualListEnd();
+        EndDragInTree(ui);
     }
 
     private void LaterTouch(SolutionTree tree, SolutionNode node, int happened) => Later(() =>
@@ -323,11 +330,14 @@ public sealed partial class Workbench
     {
         if ((SolutionNodeAtPointer() ?? _solutionTree?.Root) is not { } node) return;
         // A reference is another project of the solution, and has that one's menu.
-        if (_layout.ContextMenus.ContainsKey(MenuOf(node.Kind))) OpenContextMenu(MenuOf(node.Kind), node.Path);
+        if (!_layout.ContextMenus.ContainsKey(MenuOf(node.Kind))) return;
+        _menuNode = node;
+        OpenContextMenu(MenuOf(node.Kind), node.Path);
 
         static string MenuOf(SolutionNodeKind kind) => kind switch
         {
             SolutionNodeKind.Solution => "solution",
+            SolutionNodeKind.Folder => "solutionFolder",
             SolutionNodeKind.Project or SolutionNodeKind.Reference => "project",
             SolutionNodeKind.File or SolutionNodeKind.Directory => "tree",
             _ => string.Empty,

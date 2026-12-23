@@ -18,6 +18,8 @@ public sealed record SolutionTreeRules(ExcludedFolders Excluded, IReadOnlyDictio
 /// <param name="project">The project it belongs to, or is.</param>
 public sealed class SolutionNode(string id, string name, SolutionNodeKind kind, string? path, string? project)
 {
+    public const char Slash = '/';
+
     public string Id { get; } = id;
     public string Name { get; } = name;
     public SolutionNodeKind Kind { get; } = kind;
@@ -27,6 +29,8 @@ public sealed class SolutionNode(string id, string name, SolutionNodeKind kind, 
     public byte[] NameBytes { get; } = Encoding.UTF8.GetBytes(name);
     public List<SolutionNode> Children { get; } = [];
     public bool IsExpanded { get; set; }
+    /// <summary>Where a folder of the solution is in it.</summary>
+    public string SolutionFolder => Kind == SolutionNodeKind.Folder ? Id[(Id.IndexOf(Slash) + 1)..] : string.Empty;
     /// <summary>Whether it is a file from elsewhere, which is only shown here.</summary>
     public bool IsLinked { get; internal set; }
     /// <summary>Whether it is a project that the C# service could not read.</summary>

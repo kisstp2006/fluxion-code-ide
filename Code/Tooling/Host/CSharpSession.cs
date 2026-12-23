@@ -46,6 +46,9 @@ internal sealed class CSharpSession(ToolingMemory memory)
                 return new LanguageReply(ToolingProtocol.Version, request.Id) { Solution = solution };
             };
 
+        if (request.Operation == LanguageOperation.ChangeSolution)
+            return async stop => new LanguageReply(ToolingProtocol.Version, request.Id) { Changes = await SolutionWriter.ChangeAsync(request.Target, request.Changes, stop).ConfigureAwait(false) };
+
         lock (_gate)
         {
             var identity = (request.Target, request.Configuration);
@@ -196,6 +199,7 @@ internal sealed class CSharpSession(ToolingMemory memory)
                 [.. item.Project.Documents.Select(document => document.FilePath!)], item.Description.Projects)
             {
                 Packages = item.Description.Packages, Frameworks = item.Description.Frameworks, Files = item.Description.Files,
+                IsTest = item.Description.IsTest, Namespace = item.Description.Namespace, CentralVersions = item.Description.CentralVersions,
             })];
     }
 

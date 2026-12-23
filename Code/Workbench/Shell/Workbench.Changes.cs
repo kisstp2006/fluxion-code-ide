@@ -17,7 +17,9 @@ public sealed partial class Workbench
 
     /// <summary>Makes all of the changes, or none where one of the files is no longer what they were made for.</summary>
     /// <param name="made">Told of how many places and files were changed.</param>
-    private void ApplyChanges(FileChange[] changes, Action<int, int> made)
+    /// <param name="written">Done when the files that are not open have their texts on the disk.</param>
+    /// <param name="keepsUndo">Whether it can be undone as one.</param>
+    private void ApplyChanges(FileChange[] changes, Action<int, int> made, Action? written = null, bool keepsUndo = true)
     {
         if (changes.Length == 0)
         {
@@ -69,18 +71,23 @@ public sealed partial class Workbench
                 files.Add(new ChangedFile(change.Path, text1, document.Text, tab?.Document, state, document.Buffer.State));
             }
 
-            _changeSets.Add(new ChangeSet([.. files]));
+            if (keepsUndo) _changeSets.Add(new ChangeSet([.. files]));
             if (_changeSets.Count > MostChangeSets) _changeSets.RemoveAt(0);
             _editor.WakeCaret();
             _redrawRequested = true;
-            WriteClosed(closed, files);
+            WriteClosed(closed, files, written);
             made(changes.Sum(change => change.Edits.Length), changes.Length);
         }
     }
 
-    private void WriteClosed(List<Action> writes, IEnumerable<ChangedFile> files)
+    private void WriteClosed(List<Action> writes, IEnumerable<ChangedFile> files, Action? written)
     {
-        if (writes.Count == 0) return;
+        if (writes.Count == 0)
+        {
+            written?.Invoke();
+            return;
+        }
+
         string[] paths = [.. files.Where(file => file.Document is null).Select(file => file.Path)];
         InBackground(() =>
         {
@@ -95,6 +102,7 @@ public sealed partial class Workbench
         }, failed =>
         {
             foreach (var error in failed) Notify(Tones.Bad, "changes.failed", error);
+            written?.Invoke();
             if (_watcher is not null) return;
             var changes = new WorkspaceChanges([.. paths], []);
             foreach (var path in paths) changes.Entries.Add(path);

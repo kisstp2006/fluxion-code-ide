@@ -37,6 +37,13 @@ public static class ClosedFiles
         file.Write(text.ReplaceLineEndings());
     }
 
+    /// <summary>Makes new files, or none where one of them is there already.</summary>
+    public static void MakeAll(FileChange[] files)
+    {
+        if (Array.Find(files, static file => Path.Exists(file.Path)) is { } taken) throw new IOException($"{taken.Path} is there already.");
+        foreach (var file in files) Make(file.Path, file.Edits[0].Text);
+    }
+
     /// <summary>Gives a file another text if it still has the one that is expected. Returns whether it had.</summary>
     public static bool Exchange(string path, string expected, string text)
     {

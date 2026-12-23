@@ -1,0 +1,14 @@
+# Made by builds
+bin/
+obj/
+artifacts/
+TestResults/
+*.nupkg
+*.snupkg
+*.binlog
+
+# One person's own
+.vs/
+.idea/
+*.user
+*.suo

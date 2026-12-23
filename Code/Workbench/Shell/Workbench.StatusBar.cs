@@ -29,7 +29,7 @@ public sealed partial class Workbench
 
     private void DrawStatus(Ui ui, string item)
     {
-        var tab = _settingsShown ? null : ActiveTab;
+        var tab = _page is not null ? null : ActiveTab;
         switch (item)
         {
             case "branch" when _branch is not null: DrawStatusItem(ui, item, "branch", _branch); break;

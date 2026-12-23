@@ -120,6 +120,7 @@ public sealed partial class Workbench
         _searchSummary.Forget();
         _findCount.Forget();
         _callCount.Forget();
+        foreach (var page in _pages) RenewFields(page);
     }
 
     /// <summary>A line of a list. Close it with <see cref="EndControl"/>.</summary>
