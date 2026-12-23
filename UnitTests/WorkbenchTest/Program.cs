@@ -17,6 +17,10 @@ var checks = new List<(string Name, Action Run)>
 {
     ("output retention is bounded by lines and characters", OutputRetention),
     ("workspace tree filters generated folders and expands lazily", WorkspaceTreeExpansion),
+    ("a file goes under the one whose name it begins with, by rules", FileTrees.Nested),
+    ("files under files stay open when their folder is read again", () => WithWorkspace(FileTrees.InAFolder)),
+    ("a tree of files shows only what is looked for", FileTrees.Filtered),
+    ("a tree of a solution shows only what is looked for", SolutionTrees.Filtered),
     ("a solution shows its folders, projects, what they depend on and their files", SolutionTrees.Shown),
     ("what is open in a solution stays open when it is read again", SolutionTrees.KeptOpen),
     ("a solution that is read twice at once is remembered without a word", RememberedAtOnce),
@@ -227,7 +231,7 @@ static void WorkspaceTreeExpansion()
         File.WriteAllText(Path.Combine(root, "Beta", "Nested.cs"), "class Nested {}");
 
         var tree = new WorkspaceTree(root);
-        var rootChildren = WorkspaceTree.ReadChildren(tree.Root, new ExcludedFolders(["bin"]), CancellationToken.None);
+        var rootChildren = WorkspaceTree.ReadChildren(tree.Root, new ExcludedFolders(["bin"]), FileNesting.Parse(string.Empty), CancellationToken.None);
         tree.SetChildren(tree.Root, rootChildren);
         Equal(3, tree.VisibleNodes.Count);
         Equal("alpha", tree.VisibleNodes[0].Node.Name);
@@ -236,7 +240,7 @@ static void WorkspaceTreeExpansion()
 
         var beta = tree.VisibleNodes[1].Node;
         beta.IsExpanded = true;
-        tree.SetChildren(beta, WorkspaceTree.ReadChildren(beta, new ExcludedFolders(["bin"]), CancellationToken.None));
+        tree.SetChildren(beta, WorkspaceTree.ReadChildren(beta, new ExcludedFolders(["bin"]), FileNesting.Parse(string.Empty), CancellationToken.None));
         Equal(4, tree.VisibleNodes.Count);
         Equal("Nested.cs", tree.VisibleNodes[2].Node.Name);
         Equal((uint)1, tree.VisibleNodes[2].Depth);

@@ -199,6 +199,7 @@ public sealed partial class Workbench
             _filesAreRead = true;
             if (files.IsTruncated) Log("quick.truncated");
             RefreshQuickItems();
+            Filter();
             if (_searchWaits) StartTextSearch();
         }, stop: stop);
     }

@@ -39,6 +39,7 @@
   { "id": "files.restoreSession", "group": "files", "kind": "toggle", "default": true },
   { "id": "files.watch", "group": "files", "kind": "toggle", "default": true },
   { "id": "files.excluded", "group": "files", "kind": "text", "default": ".git, .vs, .idea, bin, obj, node_modules, .zig-cache, zig-out" },
+  { "id": "files.nesting", "group": "files", "kind": "text", "default": ".xaml.cs = .xaml, .axaml.cs = .axaml, .razor.cs = .razor, .razor.css = .razor, .razor.js = .razor, .cshtml.cs = .cshtml, .cshtml.css = .cshtml, .aspx.cs = .aspx, .Designer.cs = .cs, .*.resx = .resx, .resx = .cs, .*.json = .json, .*.cs = .cs" },
   { "id": "terminal.shell", "group": "terminal", "kind": "text", "default": "" },
   { "id": "terminal.fontSize", "group": "terminal", "kind": "number", "default": 13, "minimum": 8, "maximum": 40 },
   { "id": "terminal.history", "group": "terminal", "kind": "number", "default": 5000, "minimum": 1000, "maximum": 100000, "step": 1000 },

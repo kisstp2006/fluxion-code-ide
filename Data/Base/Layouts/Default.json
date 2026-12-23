@@ -16,7 +16,7 @@
     { "id": "edit", "items": ["text.undo", "text.redo", "-", "text.cut", "text.copy", "text.paste", "text.pasteHistory", "-", "find.show", "find.replace", "find.inFiles", "find.replaceInFiles", "changes.undo", "-", "text.toggleComment", "code.fixes", "code.rename", "code.format", "code.indentation", "-", "macro.record", "macro.play", "macro.pick", "macro.save", "macro.file"] },
     { "id": "selection", "items": ["text.selectAll", "text.growSelection", "text.shrinkSelection", "-", "text.selectNextOccurrence", "text.selectAllOccurrences", "text.caretAbove", "text.caretBelow", "-", "text.blockStart", "text.blockEnd"] },
     { "id": "lines", "items": ["text.completeWord", "-", "text.lineAbove", "text.lineBelow", "text.joinLines", "text.duplicateLines", "text.moveLinesUp", "text.moveLinesDown", "text.deleteLines", "-", "text.swapWords", "text.deleteSpaces", "-", "text.upperCase", "text.lowerCase", "text.camelCase", "text.pascalCase", "text.snakeCase"] },
-    { "id": "view", "items": ["view.palette", "-", "view.explorer", "view.search", "view.changes", "view.outline", "-", "view.problems", "view.references", "view.output", "view.terminal", "-", "view.sideBar", "view.secondSideBar", "view.panel", "-", "view.zen", "view.wordWrap", "view.whitespace", "view.codeMap", "view.headers", "-", "code.fold", "code.unfold", "code.foldAll", "code.foldDefinitions", "code.unfoldAll", "-", "view.theme", "view.language", "view.zoomIn", "view.zoomOut"] },
+    { "id": "view", "items": ["view.palette", "explorer.filter", "-", "view.explorer", "view.search", "view.changes", "view.outline", "-", "view.problems", "view.references", "view.output", "view.terminal", "-", "view.sideBar", "view.secondSideBar", "view.panel", "-", "view.zen", "view.wordWrap", "view.whitespace", "view.codeMap", "view.headers", "-", "code.fold", "code.unfold", "code.foldAll", "code.foldDefinitions", "code.unfoldAll", "-", "view.theme", "view.language", "view.zoomIn", "view.zoomOut"] },
     { "id": "go", "items": ["go.back", "go.forward", "-", "go.file", "go.line", "go.symbol", "go.definition", "code.references", "text.matchingBracket", "-", "view.nextTab", "view.previousTab"] },
     { "id": "git", "items": ["view.changes", "-", "git.stageAll", "git.unstageAll", "git.commit", "-", "git.nextChange", "git.previousChange", "git.revertChange", "-", "compare.commit", "compare.saved", "compare.file", "compare.close", "-", "git.refresh"] },
     { "id": "terminal", "items": ["terminal.new", "terminal.next", "terminal.previous", "-", "terminal.clear", "terminal.close"] },
@@ -69,11 +69,6 @@
     "Solution": "solution", "Folder": "folder", "Project": "project", "Group": "references", "Package": "package", "Reference": "project",
     "Framework": "framework", "Directory": "folder", "File": "file", "Note": "warning"
   },
-  // Which files are shown under which: the end of a name, and what the same name ends with above it.
-  "nesting": {
-    ".xaml.cs": ".xaml", ".axaml.cs": ".axaml", ".razor.cs": ".razor", ".razor.css": ".razor", ".razor.js": ".razor", ".cshtml.cs": ".cshtml", ".cshtml.css": ".cshtml",
-    ".Designer.cs": ".cs", ".resx": ".cs", ".aspx.cs": ".aspx", ".*.resx": ".resx", ".*.json": ".json"
-  },
   "icons": {
     "file.newSolution": "solution", "file.newProject": "newProject", "file.new": "newFile", "file.untitled": "file", "file.openSolution": "solution", "file.openFolder": "folderOpen", "file.open": "open",
     "file.save": "save", "file.saveAs": "save", "file.saveAll": "save", "file.reload": "refresh", "file.close": "close", "file.pinTab": "pin", "file.closeAll": "close", "file.closeWorkspace": "closeFolder", "file.copyPath": "copy", "file.reveal": "reveal",
@@ -96,6 +91,6 @@
     "project.newItem": "newFile", "project.references": "references", "project.properties": "settings", "project.rename": "rename",
     "solution.newProject": "newProject", "solution.addProject": "open", "solution.newFolder": "newFolder", "solution.renameFolder": "rename", "solution.removeFolder": "close", "solution.removeProject": "close", "solution.migrate": "refresh",
     "explorer.solution": "solution", "explorer.openSolution": "solution", "explorer.open": "open", "explorer.newFile": "newFile", "explorer.newFolder": "newFolder", "explorer.rename": "rename", "explorer.delete": "delete",
-    "explorer.refresh": "refresh", "explorer.collapse": "fold", "explorer.copyPath": "copy", "explorer.reveal": "reveal", "explorer.terminal": "terminal"
+    "explorer.refresh": "refresh", "explorer.collapse": "fold", "explorer.filter": "filter", "explorer.copyPath": "copy", "explorer.reveal": "reveal", "explorer.terminal": "terminal"
   }
 }

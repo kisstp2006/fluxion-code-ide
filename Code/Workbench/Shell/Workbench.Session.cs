@@ -10,6 +10,7 @@ public sealed partial class Workbench
 {
     internal void RestoreLayout(Session session)
     {
+        _redrawRequested = true;
         RestoreSideBars(session);
         _showsFiles = session.ExplorerShowsFiles;
         _panel = session.PanelView is { } panel && _layout.Panels.Contains(panel) ? panel : ProblemsPanel;

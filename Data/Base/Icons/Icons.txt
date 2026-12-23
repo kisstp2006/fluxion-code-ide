@@ -95,3 +95,4 @@ split_down
 split_even
 split_join
 windows
+filter

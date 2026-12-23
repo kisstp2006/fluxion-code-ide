@@ -77,8 +77,8 @@ public sealed partial class Workbench
         }, hasWorkspace);
         _commands.Add("explorer.collapse", () =>
         {
-            if (ShowsSolution) _solutionTree?.CollapseAll();
-            else _tree!.CollapseAll();
+            if (ShowsSolution) ShownNodes?.CollapseAll();
+            else ShownFiles!.CollapseAll();
         }, hasWorkspace);
 
         _commands.Add("app.settings", ShowSettings, isOn: () => FrontPage is { } page && page == _settingsPage);
@@ -91,8 +91,8 @@ public sealed partial class Workbench
     private void RequestTargetOpen(string path)
     {
         if (!Directory.Exists(path)) RequestDocumentOpen(path);
-        else if (ShowsSolution) _solutionTree?.ToggleFolder(path);
-        else if (_tree?.Find(path) is { } folder) ToggleFolder(folder);
+        else if (ShowsSolution) ShownNodes?.ToggleFolder(path);
+        else if (ShownFiles?.Find(path) is { } folder) ToggleFolder(folder);
     }
 
     private void CopyTargetPath()
@@ -171,6 +171,7 @@ public sealed partial class Workbench
     {
         _commands.Add("view.palette", () => OpenQuickPick(PrefixOf("commands")));
         AddSideBarCommands();
+        AddFilterCommands();
         AddPanelCommands();
         _commands.Add("view.theme", PickTheme);
         _commands.Add("view.language", PickLocale);

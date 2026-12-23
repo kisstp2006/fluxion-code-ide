@@ -51,7 +51,7 @@
   "build.noRunnable": "Nincs itt futtatható C#-projekt", "build.saving": "Várd meg a mentés végét", "build.anyFramework": "Minden keretrendszer",
 
   "explorer.open": "Megnyitás", "explorer.newFile": "Új fájl…", "explorer.newFolder": "Új mappa…", "explorer.rename": "Átnevezés…", "explorer.delete": "Törlés",
-  "explorer.copyPath": "Útvonal másolása", "explorer.reveal": "Megjelenítés a Fájlkezelőben", "explorer.refresh": "Frissítés", "explorer.collapse": "Összes összecsukása",
+  "explorer.copyPath": "Útvonal másolása", "explorer.reveal": "Megjelenítés a Fájlkezelőben", "explorer.refresh": "Frissítés", "explorer.collapse": "Összes összecsukása", "explorer.filter": "Keresés a fájlkezelőben", "explorer.filterHint": "A név egy része", "explorer.filterEnd": "Minden fájl", "explorer.filterNone": "Nincs ilyen név a fájlkezelőben.", "explorer.found": "{0} találat", "explorer.foundMore": "több mint {0} találat",
   "explorer.terminal": "Megnyitás terminálban", "explorer.solution": "A megoldás mutatása", "explorer.openSolution": "Megnyitás megoldásként", "explorer.loading": "A megoldás beolvasása…", "explorer.loadingHint": "A projektjei itt jelennek meg.",
   "solution.name": "{0} ({1} projekt)", "solution.nameOfOne": "{0} (1 projekt)", "solution.dependencies": "Függőségek", "solution.packages": "Csomagok", "solution.projects": "Projektek", "solution.frameworks": "Keretrendszerek", "solution.notLoaded": "{0} (nem töltődött be)", "solution.foreign": "{0} (nem C#)",
   "file.newSolution": "Új megoldás…", "file.newProject": "Új projekt…",
@@ -210,6 +210,7 @@
   "settings.files.previewTab": "Egy lap a nézelődéshez", "settings.files.previewTab.about": "Amire a fájlkezelőben kattintasz, ugyanazon a lapon látszik, amíg nem módosítod vagy két kattintással meg nem nyitod.",
   "settings.files.restoreSession": "Legutóbbi munkamenet megnyitása", "settings.files.restoreSession.about": "A legutóbbi mappával és fájlokkal indul.",
   "settings.files.watch": "Lemezen történt változások követése", "settings.files.watch.about": "Újratölti a más program által módosított fájlokat.",
+  "settings.files.nesting": "Fájlok más fájlok alatt", "settings.files.nesting.about": "Ami az elsőre végződik, az ugyanolyan nevű, a másodikra végződő fájl alá kerül. A csillag a név bármely részeit jelenti; üresen minden fájl egymás mellett van.",
   "settings.files.excluded": "Rejtett mappák", "settings.files.excluded.about": "A fájlkezelőből és a keresésből kihagyott mappanevek, vesszővel elválasztva.",
   "settings.build.configuration": "Konfiguráció", "settings.build.configuration.about": "Ezt fordítja és futtatja.",
   "settings.packages.lookForUpdates": "Újabb csomagok keresése", "settings.packages.lookForUpdates.about": "Megnyitáskor egyszer megkérdezi a csomagforrásokat.",

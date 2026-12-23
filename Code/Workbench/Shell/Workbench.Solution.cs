@@ -32,6 +32,12 @@ public sealed partial class Workbench
     private readonly Label<string> _configurationText = new();
 
     private string Configuration => _pickedConfiguration ?? _usualConfiguration;
+    private void SwitchTree()
+    {
+        _showsFiles = !_showsFiles;
+        Filter();
+    }
+
     private bool ShowsSolution => !_showsFiles && (_solutionTree is not null || _solutionIsRead);
 
     private void AddSolutionCommands()
@@ -39,7 +45,7 @@ public sealed partial class Workbench
         _commands.Add("file.openSolution", () => RequestDialog(DialogPurpose.Solution));
         _commands.Add(CloseWorkspaceCommand, () => AskToSave(Unsaved, CloseWorkspace), () => _tree is not null);
         _commands.Add("explorer.openSolution", () => RequestOpen(TargetPath!), () => TargetPath is { } path && ProjectTarget.IsSupported(path));
-        _commands.Add("explorer.solution", () => _showsFiles = !_showsFiles, () => _solutionTree is not null, isOn: () => ShowsSolution);
+        _commands.Add("explorer.solution", SwitchTree, () => _solutionTree is not null, isOn: () => ShowsSolution);
         foreach (var operation in Enum.GetValues<BuildOperation>())
             _commands.Add($"project.{operation.ToString().ToLowerInvariant()}", () => StartBuild(operation, TargetProject),
                 () => _build is null && _options.Tooling is not null && TargetProject is { } project && (operation != BuildOperation.Run || IsRunnable(project)));
@@ -118,6 +124,7 @@ public sealed partial class Workbench
         // A tree that is still being put together is not taken either.
         _treeTurn++;
         (_solution, _solutionTree, _solutionIsRead) = (null, null, false);
+        (_filterShown, _foundFiles, _foundNodes) = (false, null, null);
         ReloadLanguage();
         UpdateTitle();
     }
@@ -229,7 +236,7 @@ public sealed partial class Workbench
         var (projects, said, folders) = (_projects, _projectsAreCurrent ? _projectMessages : null, _madeFolders.ToArray());
         var words = new SolutionWords(Word(solution.Projects.Length == 1 ? "solution.nameOfOne" : "solution.name"), Word("solution.dependencies"), Word("solution.packages"), Word("solution.projects"), Word("solution.frameworks"),
             Word("solution.notLoaded"), Word("solution.foreign"));
-        var rules = new SolutionTreeRules(_excluded, _layout.Nesting, words, folders);
+        var rules = new SolutionTreeRules(_excluded, _nesting, words, folders);
         // A project opened by itself shows those it refers to as well.
         if (_workspaceProject is { } target && ProjectTarget.IsProject(target))
             solution = solution with { Projects = [.. solution.Projects, .. projects.Where(project => project.Path != target).DistinctBy(project => project.Path).Select(project => new SolutionProject(project.Name, project.Path, string.Empty))] };
@@ -239,6 +246,7 @@ public sealed partial class Workbench
             if (_solutionTree is { } before) tree.OpenLike(before);
             _solutionTree = tree;
             _solutionIsRead = false;
+            Filter();
         });
     }
 
@@ -324,7 +332,7 @@ public sealed partial class Workbench
 
     private SolutionNode? SolutionNodeAtPointer()
     {
-        foreach (var (node, _) in _solutionTree!.VisibleNodes)
+        foreach (var (node, _) in ShownNodes!.VisibleNodes)
             if (_editor.Interface.IsPointerWithin(node.IdBytes)) return node;
         return null;
     }

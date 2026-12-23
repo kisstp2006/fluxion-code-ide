@@ -68,7 +68,8 @@ internal static class BarTests
             desktop.Check(Math.Abs(desktop.BoxOf("bottom-pane").Height - below.Height) < 1, "The panel is not as high as before.");
             desktop.Restore(session);
             desktop.Settle();
-            desktop.Check(Math.Abs(desktop.BoxOf("bottom-pane").Width - left.Width) < 1 && desktop.BoxOf("bottom-pane").X < desktop.BoxOf("source").X, "The panel did not come back where it was.");
+            var back = desktop.BoxOf("bottom-pane");
+            desktop.Check(Math.Abs(back.Width - left.Width) < 1 && back.X < desktop.BoxOf("source").X, $"The panel was {left.Width} wide at {left.X} and is {back.Width} wide at {back.X}, with the code at {desktop.BoxOf("source").X}.");
         }),
     ];
 }

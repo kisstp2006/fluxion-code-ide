@@ -26,6 +26,8 @@ public sealed partial class Workbench
     private WorkspaceWatcher? _watcher;
     private ExcludedFolders _excluded = new([]);
     private string _excludedText = string.Empty;
+    private FileNesting _nesting = FileNesting.Parse(string.Empty);
+    private string _nestingText = string.Empty;
     private CancellationTokenSource _workspaceStop = new();
     private (uint Id, DialogPurpose Purpose)? _fileDialog;
     private Action<string>? _dialogPicked;
@@ -360,11 +362,11 @@ public sealed partial class Workbench
 
     private void ApplyWorkspaceSettings()
     {
-        var excluded = _settings.Text("files.excluded");
-        if (_excludedText != excluded)
+        var (excluded, nesting) = (_settings.Text("files.excluded"), _settings.Text("files.nesting"));
+        if (_excludedText != excluded || _nestingText != nesting)
         {
-            _excludedText = excluded;
-            _excluded = ExcludedFolders.Parse(excluded);
+            (_excludedText, _nestingText) = (excluded, nesting);
+            (_excluded, _nesting) = (ExcludedFolders.Parse(excluded), FileNesting.Parse(nesting));
             RefreshWorkspace();
             BuildSolutionTree();
         }
@@ -402,8 +404,8 @@ public sealed partial class Workbench
     {
         if (_tree is not { } tree) return;
         node.IsLoading = true;
-        var (excluded, stop) = (_excluded, _workspaceStop.Token);
-        InBackground(() => WorkspaceTree.ReadChildren(node, excluded, stop), children => tree.SetChildren(node, children), error =>
+        var (excluded, nesting, stop) = (_excluded, _nesting, _workspaceStop.Token);
+        InBackground(() => WorkspaceTree.ReadChildren(node, excluded, nesting, stop), children => tree.SetChildren(node, children), error =>
         {
             if (stop.IsCancellationRequested) return;
             tree.SetChildren(node, [], error.Message);
@@ -414,8 +416,8 @@ public sealed partial class Workbench
     private void ToggleFolder(WorkspaceNode node)
     {
         node.IsExpanded = !node.IsExpanded;
-        if (node.IsExpanded && node is { IsLoaded: false, IsLoading: false }) LoadFolder(node);
-        _tree!.RebuildVisibleNodes();
+        if (node.IsExpanded && node is { IsDirectory: true, IsLoaded: false, IsLoading: false }) LoadFolder(node);
+        ShownFiles!.RebuildVisibleNodes();
     }
 
     private static bool IsWithin(string path, string folder)

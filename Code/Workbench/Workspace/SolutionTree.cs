@@ -10,9 +10,8 @@ public enum SolutionNodeKind { Solution, Folder, Project, Group, Package, Refere
 /// <summary>The words of the tree. Those with a place in them take the name, and that of the solution its number of projects.</summary>
 public sealed record SolutionWords(string Solution, string Dependencies, string Packages, string Projects, string Frameworks, string NotLoaded, string Foreign);
 
-/// <param name="Nesting">The ends of names that go under the same name with another end. A star stands for any one part of a name.</param>
 /// <param name="Folders">Folders to show though no project has a file in them.</param>
-public sealed record SolutionTreeRules(ExcludedFolders Excluded, IReadOnlyDictionary<string, string> Nesting, SolutionWords Words, IReadOnlyCollection<string> Folders);
+public sealed record SolutionTreeRules(ExcludedFolders Excluded, FileNesting Nesting, SolutionWords Words, IReadOnlyCollection<string> Folders);
 
 /// <param name="path">Where it is on the disk, if it is anything there.</param>
 /// <param name="project">The project it belongs to, or is.</param>
@@ -42,6 +41,13 @@ public sealed class SolutionNode(string id, string name, SolutionNodeKind kind, 
         Children.Add(child);
         return child;
     }
+
+    internal SolutionNode CopyWith(IEnumerable<SolutionNode> children, bool isExpanded = true)
+    {
+        var copy = new SolutionNode(Id, Name, Kind, Path, Project) { IsLinked = IsLinked, IsBroken = IsBroken, IsExpanded = isExpanded };
+        copy.Children.AddRange(children);
+        return copy;
+    }
 }
 
 public readonly record struct VisibleSolutionNode(SolutionNode Node, uint Depth);
@@ -49,9 +55,7 @@ public readonly record struct VisibleSolutionNode(SolutionNode Node, uint Depth)
 /// <summary>A solution as it is thought of: its folders and projects, and of each what it depends on and its files.</summary>
 public sealed class SolutionTree
 {
-    private const string CSharpProject = ".csproj", AnyPart = ".*";
-    /// <summary>How many files can be under each other. Two that say so of one another end there.</summary>
-    private const int MostNested = 8;
+    private const string CSharpProject = ".csproj";
     private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
     private readonly List<VisibleSolutionNode> _visible = [];
 
@@ -158,7 +162,7 @@ public sealed class SolutionTree
         SolutionNode NodeOf(string shown, int depth)
         {
             if (nodes.TryGetValue(shown, out var made)) return made;
-            var owner = depth < MostNested ? owners.GetValueOrDefault(shown) ?? OwnerByName(shown) : null;
+            var owner = depth < FileNesting.MostDeep ? owners.GetValueOrDefault(shown) ?? rules.Nesting.OwnerOf(shown, files.ContainsKey) : null;
             var parent = owner is not null && files.ContainsKey(owner) && !Paths.Equals(owner, shown) ? NodeOf(owner, depth + 1) : FolderOf(Path.GetDirectoryName(shown)!);
             if (nodes.TryGetValue(shown, out made)) return made;
             made = nodes[shown] = parent.Add(Path.GetFileName(shown), SolutionNodeKind.File, files[shown]);
@@ -170,27 +174,6 @@ public sealed class SolutionTree
         {
             if (folders.TryGetValue(shown, out var folder)) return folder;
             return folders[shown] = FolderOf(Path.GetDirectoryName(shown)!).Add(Path.GetFileName(shown), SolutionNodeKind.Directory, Path.Combine(home, shown));
-        }
-
-        string? OwnerByName(string shown)
-        {
-            foreach (var (end, over) in rules.Nesting)
-            {
-                var hasAnyPart = end.StartsWith(AnyPart, StringComparison.Ordinal);
-                var rest = hasAnyPart ? end[AnyPart.Length..] : end;
-                if (!shown.EndsWith(rest, StringComparison.OrdinalIgnoreCase)) continue;
-                var stem = shown[..^rest.Length];
-                if (hasAnyPart)
-                {
-                    var dot = stem.LastIndexOf('.');
-                    if (dot <= stem.LastIndexOf(Path.DirectorySeparatorChar)) continue;
-                    stem = stem[..dot];
-                }
-
-                if (files.ContainsKey(stem + over)) return stem + over;
-            }
-
-            return null;
         }
     }
 
@@ -208,6 +191,25 @@ public sealed class SolutionTree
             SolutionNodeKind.Directory => 3,
             _ => 4,
         };
+    }
+
+    /// <summary>What fits of the tree, with all that it is in. What fits and holds nothing that does comes closed, with all it has.</summary>
+    public FilteredTree<SolutionTree> Filter(string query, CancellationToken stop)
+    {
+        var (filter, count, first) = (new NameFilter(query), 0, (string?)null);
+        var tree = new SolutionTree(Copy(Root) ?? Root.CopyWith([]));
+        tree.RebuildVisibleNodes();
+        return new FilteredTree<SolutionTree>(tree, count, first);
+
+        SolutionNode? Copy(SolutionNode node)
+        {
+            stop.ThrowIfCancellationRequested();
+            var fits = node != Root && node.Kind is not (SolutionNodeKind.Group or SolutionNodeKind.Note) && filter.Fits(node.Name);
+            if (fits) count++;
+            if (fits && node.Kind == SolutionNodeKind.File) first ??= node.Path;
+            var children = node.Children.Select(Copy).OfType<SolutionNode>().ToList();
+            return children.Count > 0 ? node.CopyWith(children) : fits ? node.CopyWith(node.Children, isExpanded: false) : null;
+        }
     }
 
     // ---- What is open

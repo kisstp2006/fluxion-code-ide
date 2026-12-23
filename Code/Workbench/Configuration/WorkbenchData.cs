@@ -114,8 +114,6 @@ public sealed record WorkbenchLayout
     public required Dictionary<string, string[]> ProjectFilters { get; init; }
     /// <summary>The icon of each kind of entry in the tree of a solution.</summary>
     public required Dictionary<SolutionNodeKind, string> TreeIcons { get; init; }
-    /// <summary>The ends of names that go under the same name with another end. A star stands for any one part of a name.</summary>
-    public required Dictionary<string, string> Nesting { get; init; }
 }
 
 /// <summary>A file that can be added to a project.</summary>

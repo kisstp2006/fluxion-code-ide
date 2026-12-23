@@ -7,7 +7,7 @@ internal static class SolutionTrees
 {
     private const string Root = @"C:\Shop";
     private static readonly SolutionTreeRules Rules = new(ExcludedFolders.Parse("bin, obj"),
-        new Dictionary<string, string> { [".xaml.cs"] = ".xaml", [".*.json"] = ".json" },
+        FileNesting.Parse(".xaml.cs = .xaml, .*.json = .json"),
         new SolutionWords("{0} ({1} projects)", "Dependencies", "Packages", "Projects", "Frameworks", "{0} (not loaded)", "{0} (not C#)"), []);
 
     private static readonly string[] Said = [$@"{Root}\Shop.slnx : warning of everything", $@"{Root}\Library\Library.csproj : error : It has no framework."];
@@ -89,6 +89,21 @@ internal static class SolutionTrees
         Equal("App (1 projects)|-App", Text(alone));
         alone = SolutionTree.Build(new SolutionInfo($@"{Root}\App\App.csproj", [], [new SolutionProject("App", $@"{Root}\App\App.csproj", "")], [], []), [App("net10.0", "Program.cs")], Said, Rules);
         Equal(true, Text(alone).Contains("--Program.cs", StringComparison.Ordinal));
+    }
+
+    public static void Filtered()
+    {
+        var tree = SolutionTree.Build(Shop, [App("net10.0", "Program.cs", @"Pages\Home.cs", "Model.cs", "Model.Parts.cs")], Said, Rules);
+        var found = tree.Filter("home", CancellationToken.None);
+        Equal("Shop (3 projects)|-App|--Pages|---Home.cs", Text(found.Tree));
+        Equal((1, $@"{Root}\App\Pages\Home.cs"), (found.Count, found.First));
+        // A file under another one comes with it, and a folder that fits with all it holds.
+        Equal("Shop (3 projects)|-App|--Model.cs|---Model.Parts.cs", Text(tree.Filter("parts", CancellationToken.None).Tree));
+        var pages = tree.Filter("pages", CancellationToken.None).Tree;
+        Equal("Shop (3 projects)|-App|--Pages", Text(pages));
+        pages.Toggle(pages.VisibleNodes[^1].Node);
+        Equal("Shop (3 projects)|-App|--Pages|---Home.cs", Text(pages));
+        Equal("Shop (3 projects)", Text(tree.Filter("zzz", CancellationToken.None).Tree));
     }
 
     private static void Open(SolutionTree tree, params string[] names)

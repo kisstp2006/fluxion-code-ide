@@ -23,6 +23,7 @@ public sealed partial class Workbench
         : _menu is not null || _contextMenu is not null ? [MenuKeys]
         : _quick is not null ? [ListKeys, FieldKeys, GlobalKeys]
         : _editor.SourceFocused ? _completions.Length > 0 ? [_offersAsTyped ? WordListKeys : ListKeys, TextKeys, GlobalKeys] : [TextKeys, GlobalKeys]
+        : _editor.Interface.IsFocused(_text[FilterField]) ? [FilterKeys, FieldKeys, GlobalKeys]
         : _editor.Interface.IsFocused(_text[MessageField]) ? [MessageKeys, FieldKeys, GlobalKeys]
         : IsTerminalFocused ? [TerminalKeys]
         : _editor.Interface.IsFocused(_text[FindField]) || _editor.Interface.IsFocused(_text[ReplaceField]) ? [FindKeys, FieldKeys, GlobalKeys]
@@ -207,7 +208,7 @@ public sealed partial class Workbench
                 return;
             }
 
-            foreach (var (node, _) in _tree.VisibleNodes)
+            foreach (var (node, _) in ShownFiles!.VisibleNodes)
                 if (_editor.Interface.IsPointerWithin(node.IdBytes))
                 {
                     OpenContextMenu(!node.IsDirectory && ProjectTarget.IsSupported(node.Path) ? "solutionFile" : "tree", node.Path);
@@ -401,6 +402,13 @@ public sealed partial class Workbench
         if (Changed(SearchField, _search.Text, out var search)) SetSearch(_search with { Text = search });
         if (Changed(SearchReplaceField, _searchReplacement, out var searchReplacement)) _searchReplacement = searchReplacement;
         if (Changed(MessageField, _commitMessage, out var message)) _commitMessage = message;
+        if (_filterShown && Changed(FilterField, _filterText, out var filter))
+        {
+            _filterText = filter;
+            Filter();
+            _redrawRequested = true;
+        }
+
         if (_dialog?.Check is not null && Changed(NameField, _dialogName, out var name))
         {
             _dialogName = name;

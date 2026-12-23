@@ -118,6 +118,7 @@ public sealed partial class Workbench
         _sdkText.Forget();
         _versionLabel.Forget();
         _searchSummary.Forget();
+        _foundLabel.Forget();
         _findCount.Forget();
         _callCount.Forget();
         foreach (var page in Pages) RenewFields(page);

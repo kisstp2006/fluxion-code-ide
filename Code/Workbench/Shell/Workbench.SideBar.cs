@@ -149,21 +149,24 @@ public sealed partial class Workbench
         if (_tree is not null)
         {
             if (_workspaceProject is not null) CommandButton(ui, "explorer", "explorer.solution", showsState: true);
+            CommandButton(ui, "explorer", "explorer.filter");
             CommandButton(ui, "explorer", "explorer.newFile");
             CommandButton(ui, "explorer", "explorer.refresh");
             CommandButton(ui, "explorer", "explorer.collapse");
         }
 
         EndViewHeader(ui, ExplorerView);
+        DrawFilter(ui);
         if (_tree is null) DrawEmpty(ui, "folder", "explorer.closed", "welcome.hint");
+        else if (IsFiltered && (ShowsSolution ? _foundNodes?.Count : _foundFiles?.Count) == 0) DrawEmpty(ui, "search", "search.none", "explorer.filterNone");
         else if (ShowsSolution)
         {
-            if (_solutionTree is not null) DrawSolution(ui, _solutionTree);
+            if (ShownNodes is { } nodes) DrawSolution(ui, nodes);
             else DrawEmpty(ui, "solution", "explorer.loading", "explorer.loadingHint");
         }
         else if (_tree.Root.Error is { } error) ui.Message(_text[error], Tones.Warning);
         else if (_tree.VisibleNodes.Count == 0 && _tree.Root.IsLoaded) DrawEmpty(ui, "folder", "explorer.empty", "explorer.emptyHint");
-        else DrawTree(ui, _tree);
+        else DrawTree(ui, ShownFiles!);
     }
 
     private void DrawTree(Ui ui, WorkspaceTree tree)
@@ -181,10 +184,11 @@ public sealed partial class Workbench
                 Selected = string.Equals(active, node.Path, StringComparison.OrdinalIgnoreCase),
             });
             if (happened == 0) continue;
-            if (node.IsDirectory) LaterToggle(node);
+            // A file that others are under opens by its name, and them by its arrow.
+            if (node.IsDirectory || (happened & NodeFlags.Clicked) == 0) LaterToggle(node);
             // One click reads it, two open it as what it is.
             else if ((happened & NodeFlags.Double) != 0 && ProjectTarget.IsSupported(node.Path)) LaterOpenWorkspace(node.Path);
-            else if ((happened & NodeFlags.Clicked) != 0) LaterOpenClicked(node.Path, happened);
+            else LaterOpenClicked(node.Path, happened);
         }
 
         ui.VirtualListEnd();

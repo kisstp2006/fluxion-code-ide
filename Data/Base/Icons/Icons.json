@@ -15,7 +15,7 @@
     "selectAll": "marquee", "fold": "chevron_close", "unfold": "chevron_open", "format": "paragraph_left", "fix": "lightbulb", "definition": "target", "inspect": "question_circle", "record": "record",
     "arrowUp": "arrow_up", "arrowDown": "arrow_down", "back": "arrow_left", "forward": "arrow_right", "line": "hash",
     "branch": "git_branch", "changes": "git_branch", "compare": "reverse", "history": "clock",
-    "outline": "list", "output": "document_words", "problems": "warning_circle", "terminal": "terminal", "split": "split", "splitDown": "split_down", "splitEven": "split_even", "splitJoin": "split_join", "enlarge": "enlarge", "pin": "pin", "windows": "windows", "secondSideBar": "panel_right", "preview": "eye",
+    "outline": "list", "output": "document_words", "problems": "warning_circle", "terminal": "terminal", "split": "split", "splitDown": "split_down", "splitEven": "split_even", "splitJoin": "split_join", "enlarge": "enlarge", "pin": "pin", "windows": "windows", "filter": "filter", "secondSideBar": "panel_right", "preview": "eye",
     "profile": "person", "scratch": "note", "template": "layout", "sideBar": "panel_left", "panel": "panel_bottom",
     "clear": "no_sign", "palette": "lightning", "theme": "sun", "language": "translate", "keyboard": "keyboard", "settings": "settings", "values": "sliders",
     "zen": "fullscreen", "wrap": "wrap_forward", "whitespace": "whitespace", "map": "document_justified", "headers": "table_header",

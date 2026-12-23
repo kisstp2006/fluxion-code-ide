@@ -51,7 +51,7 @@
   "build.noRunnable": "There is no runnable C# project here", "build.saving": "Wait for the save to finish", "build.anyFramework": "Every framework",
 
   "explorer.open": "Open", "explorer.newFile": "New file…", "explorer.newFolder": "New folder…", "explorer.rename": "Rename…", "explorer.delete": "Delete",
-  "explorer.copyPath": "Copy path", "explorer.reveal": "Show in File Explorer", "explorer.refresh": "Refresh", "explorer.collapse": "Collapse all",
+  "explorer.copyPath": "Copy path", "explorer.reveal": "Show in File Explorer", "explorer.refresh": "Refresh", "explorer.collapse": "Collapse all", "explorer.filter": "Find in explorer", "explorer.filterHint": "Part of a name", "explorer.filterEnd": "Show all files", "explorer.filterNone": "No name in the explorer has this in it.", "explorer.found": "{0} found", "explorer.foundMore": "over {0} found",
   "explorer.terminal": "Open in terminal", "explorer.solution": "Show the solution", "explorer.openSolution": "Open as solution", "explorer.loading": "Reading the solution…", "explorer.loadingHint": "Its projects show up here.",
   "solution.name": "{0} ({1} projects)", "solution.nameOfOne": "{0} (1 project)", "solution.dependencies": "Dependencies", "solution.packages": "Packages", "solution.projects": "Projects", "solution.frameworks": "Frameworks", "solution.notLoaded": "{0} (not loaded)", "solution.foreign": "{0} (not C#)",
   "file.newSolution": "New solution…", "file.newProject": "New project…",
@@ -210,6 +210,7 @@
   "settings.files.previewTab": "One tab for looking", "settings.files.previewTab.about": "What is clicked in the explorer shows in the same tab, until it is changed or opened with two clicks.",
   "settings.files.restoreSession": "Reopen the last session", "settings.files.restoreSession.about": "Starts with the folder and files you had open.",
   "settings.files.watch": "Follow changes on disk", "settings.files.watch.about": "Reloads files that another program changed.",
+  "settings.files.nesting": "Files under files", "settings.files.nesting.about": "What ends with the first goes under the same name with the second. A star stands for any parts of a name; nothing here puts all files beside each other.",
   "settings.files.excluded": "Hidden folders", "settings.files.excluded.about": "Folder names left out of the explorer and of searches, with commas between them.",
   "settings.build.configuration": "Configuration", "settings.build.configuration.about": "What to build and run.",
   "settings.packages.lookForUpdates": "Look for newer packages", "settings.packages.lookForUpdates.about": "Asks the package sources once when a solution is opened.",
