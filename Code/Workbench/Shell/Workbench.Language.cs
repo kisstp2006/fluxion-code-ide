@@ -40,8 +40,6 @@ public sealed partial class Workbench
     private CancellationTokenSource? _refreshStop;
     /// <summary>Whether the last refresh was given up. The service may have ended it all the same, and would find nothing new in the next.</summary>
     private bool _hasMissedRefresh;
-    /// <summary>Whether the projects are read again because of what the person just did, and not only to be sure.</summary>
-    private bool _awaitsProjects;
     private (string Path, string Framework)? _startup;
     private (string Path, int Stamp)? _analyzed;
     private CodeProblem[] _liveProblems = [];
@@ -166,7 +164,7 @@ public sealed partial class Workbench
         var stop = session.Token;
         var isRefresh = operation == LanguageOperation.Refresh;
         var givesWay = isRefresh ? Renew(ref _refreshStop, stop) : stop;
-        var request = new LanguageRequest(ToolingProtocol.Version, 0, operation, _workspaceProject!, Configuration, _framework, null, 0, []) { HasMissed = _hasMissedRefresh, IsAwaited = _awaitsProjects };
+        var request = new LanguageRequest(ToolingProtocol.Version, 0, operation, _workspaceProject!, Configuration, _framework, null, 0, []) { HasMissed = _hasMissedRefresh };
         _ = Task.Run(async () =>
         {
             try
@@ -182,8 +180,6 @@ public sealed partial class Workbench
                 {
                     EndActivity(activity);
                     if (stop.IsCancellationRequested) return;
-                    // One that was begun meanwhile is still waited for.
-                    if (!_refreshAgain) _awaitsProjects = false;
                     _hasMissedRefresh = false;
                     var isNews = _projectsAreCurrent == reply.IsRemembered;
                     (_projectsAreCurrent, _projectMessages) = (!reply.IsRemembered, reply.Messages);

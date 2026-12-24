@@ -51,6 +51,19 @@ internal static class Builds
         Console.WriteLine("PASS run output and structured build errors");
     }
 
+    /// <summary>A helper that starts too slowly is replaced by its build. It may not stay then, and hold the folder.</summary>
+    public static async Task CheckHelpersAsync(DirectoryInfo folder, CancellationToken stop)
+    {
+        var sdk = await DotnetToolchain.ResolveAsync(folder.FullName, stop);
+        var start = DotnetToolchain.CreateProcess(sdk.Executable, folder.FullName, [Path.Combine(sdk.SdkDirectory, "MSBuild.dll"), "/noautoresponse", "/nologo", "/nodemode:1", "/nodeReuse:false"]);
+        using var helper = System.Diagnostics.Process.Start(start)!;
+        try { await helper.WaitForExitAsync(stop).WaitAsync(TimeSpan.FromSeconds(90), stop); }
+        catch (TimeoutException) { throw new InvalidOperationException("A helper that no build speaks to does not end."); }
+        finally { DotnetToolchain.Stop(helper); }
+
+        Console.WriteLine("PASS a build's helper that nobody speaks to ends");
+    }
+
     public static async Task CheckTestsAsync(string logger, DirectoryInfo folder, CancellationToken stop)
     {
         var sdk = await DotnetToolchain.ResolveAsync(folder.FullName, stop);

@@ -139,7 +139,6 @@ public sealed partial class Workbench
     {
         if (_startedHost is not { } host) return;
         LoadSolution(host);
-        _awaitsProjects = true;
         if (!restores)
         {
             RefreshProjects();

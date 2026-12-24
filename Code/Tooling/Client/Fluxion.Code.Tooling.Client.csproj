@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="Fluxion.Code.Tooling.Tests" />
     <ProjectReference Include="../Contracts/Fluxion.Code.Tooling.Contracts.csproj" />
   </ItemGroup>
 </Project>

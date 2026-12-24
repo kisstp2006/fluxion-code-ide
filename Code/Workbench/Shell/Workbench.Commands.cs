@@ -72,7 +72,6 @@ public sealed partial class Workbench
         _commands.Add("explorer.refresh", () =>
         {
             RefreshWorkspace();
-            _awaitsProjects = true;
             RefreshProjects();
         }, hasWorkspace);
         _commands.Add("explorer.collapse", () =>

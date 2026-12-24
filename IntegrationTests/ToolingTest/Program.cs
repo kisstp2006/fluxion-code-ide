@@ -23,6 +23,7 @@ var stop = limit.Token;
         ("solution platforms", folder => Solutions.CheckPlatformsAsync(service, logger, folder, stop)),
         ("packages", folder => Packages.CheckAsync(service, logger, folder, stop)),
         ("build operations", folder => Builds.CheckOperationsAsync(logger, folder, stop)),
+        ("build helpers", folder => Builds.CheckHelpersAsync(folder, stop)),
         ("build tests", folder => Builds.CheckTestsAsync(logger, folder, stop)),
         ("build frameworks", folder => Builds.CheckFrameworksAsync(service, logger, folder, stop)),
     ];
@@ -38,6 +39,18 @@ await Task.WhenAll(checks.Where(check => check.Name.Contains(only, StringCompari
         failed.Enqueue(check.Name);
         Console.Error.WriteLine($"FAIL {check.Name}: {error}");
     }
-    finally { folder.Delete(recursive: true); }
+    finally { await RemoveAsync(folder); }
 }));
 return failed.IsEmpty ? 0 : 1;
+
+// A program that was just stopped holds the folder it ran in a little longer.
+static async Task RemoveAsync(DirectoryInfo folder)
+{
+    for (var tries = 100; ; await Task.Delay(200))
+        try
+        {
+            folder.Delete(recursive: true);
+            return;
+        }
+        catch (IOException) when (--tries > 0) { }
+}

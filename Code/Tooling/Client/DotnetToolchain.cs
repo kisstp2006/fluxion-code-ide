@@ -5,6 +5,9 @@ namespace Fluxion.Code.Tooling.Client;
 
 public sealed record DotnetToolchain(string Executable, string Version, string SdkDirectory, string WorkspaceDirectory)
 {
+    /// <summary>The milliseconds that a build's helper waits for its build. The build itself takes another one after that long, and MSBuild would have the first one hold the folder for a quarter of an hour.</summary>
+    private const string HelperPatience = "30000";
+
     /// <summary>The program that runs .NET's own.</summary>
     public static string HostExecutable => Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } path ? path : "dotnet";
 
@@ -49,6 +52,7 @@ public sealed record DotnetToolchain(string Executable, string Version, string S
             RedirectStandardError = true,
         };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        start.Environment["MSBUILDNODECONNECTIONTIMEOUT"] = HelperPatience;
         return start;
     }
 
@@ -57,13 +61,6 @@ public sealed record DotnetToolchain(string Executable, string Version, string S
     {
         while (from.ReadLine() is { } line && take(line)) { }
     }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-
-    /// <summary>Has a process and all it starts take only the time nobody else wants.</summary>
-    internal static void RunBehind(Process process)
-    {
-        try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
-        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-    }
 
     internal static void Stop(Process process)
     {

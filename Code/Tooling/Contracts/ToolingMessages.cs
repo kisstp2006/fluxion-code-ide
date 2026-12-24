@@ -178,8 +178,6 @@ public sealed record LanguageRequest(int Version, long Id, LanguageOperation Ope
     public PackageQuestion? Packages { get; init; }
     /// <summary>Whether the answer to the last refresh was given up, so that the projects are to be told though they are as they were.</summary>
     public bool HasMissed { get; init; }
-    /// <summary>Whether somebody waits for the refresh, so that it need not give way to whatever else runs.</summary>
-    public bool IsAwaited { get; init; }
 }
 
 public sealed record LanguageReply(int Version, long Id)

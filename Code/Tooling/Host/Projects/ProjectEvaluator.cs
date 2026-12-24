@@ -18,13 +18,13 @@ internal static class ProjectEvaluator
     /// <summary>No evaluation takes so long that its folder is still in use then.</summary>
     private static readonly TimeSpan LongestUse = TimeSpan.FromDays(1);
 
-    public static async Task<Evaluation> EvaluateAsync(string target, string configuration, bool isAwaited, CancellationToken stop)
+    public static async Task<Evaluation> EvaluateAsync(string target, string configuration, CancellationToken stop)
     {
         DeleteLeftBehind();
         var answers = Directory.CreateTempSubdirectory(AnswersPrefix);
         try
         {
-            var messages = await RunAsync(target, configuration, answers.FullName, isAwaited, stop).ConfigureAwait(false);
+            var messages = await RunAsync(target, configuration, answers.FullName, stop).ConfigureAwait(false);
             var projects = answers.EnumerateFiles().Select(file => Read(File.ReadAllLines(file.FullName)))
                 // A project that others refer to may have answered more than once.
                 .DistinctBy(project => project.Key)
@@ -53,7 +53,7 @@ internal static class ProjectEvaluator
         }
     }
 
-    private static async Task<string[]> RunAsync(string target, string configuration, string answers, bool isAwaited, CancellationToken stop)
+    private static async Task<string[]> RunAsync(string target, string configuration, string answers, CancellationToken stop)
     {
         var own = Path.Combine(AppContext.BaseDirectory, "Projects");
         var start = new ProcessStartInfo(Environment.ProcessPath!)
@@ -77,10 +77,6 @@ internal static class ProjectEvaluator
         if (SolutionConfiguration.PlatformOf(configuration, isProject) is { } platform) start.ArgumentList.Add($"-property:Platform={platform}");
 
         using var process = Process.Start(start) ?? throw new IOException("Could not start MSBuild.");
-        // Its many processes take what is left over where somebody works with the projects as they were.
-        try { if (!isAwaited) process.PriorityClass = ProcessPriorityClass.BelowNormal; }
-        catch (InvalidOperationException) { }
-
         process.StandardInput.Close();
         using var cancellation = stop.Register(() =>
         {

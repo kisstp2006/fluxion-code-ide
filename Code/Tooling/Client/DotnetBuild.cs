@@ -34,8 +34,6 @@ public static class DotnetBuild
         start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         using var process = Process.Start(start)
             ?? throw new IOException("Could not start dotnet.");
-        // The program that is run is no background work; a build is, and leaves the processors to whoever types.
-        if (request.Operation != BuildOperation.Run) DotnetToolchain.RunBehind(process);
         using var cancellation = token.Register(() => DotnetToolchain.Stop(process));
         var stdout = DotnetToolchain.ReadLines(process.StandardOutput, line => Take(line, false));
         var stderr = DotnetToolchain.ReadLines(process.StandardError, line => Take(line, true));
