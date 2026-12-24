@@ -15,8 +15,15 @@ internal static class ProjectEvaluator
     private const int MostFiles = 5_000;
     private const char Between = '|';
     private const string AnswersPrefix = "fluxion-code-projects-";
+    /// <summary>
+    /// One process with a thread for each processor. Without it MSBuild starts a process for each, and all of them compile
+    /// the same code before they begin, which takes most of the time.
+    /// </summary>
+    private const string InOneProcess = "-multithreaded";
     /// <summary>No evaluation takes so long that its folder is still in use then.</summary>
     private static readonly TimeSpan LongestUse = TimeSpan.FromDays(1);
+    /// <summary>Whether the SDK can do it in one process. An older one cannot, and says so by answering nothing.</summary>
+    private static volatile bool _runsInOneProcess = true;
 
     public static async Task<Evaluation> EvaluateAsync(string target, string configuration, CancellationToken stop)
     {
@@ -24,7 +31,13 @@ internal static class ProjectEvaluator
         var answers = Directory.CreateTempSubdirectory(AnswersPrefix);
         try
         {
-            var messages = await RunAsync(target, configuration, answers.FullName, stop).ConfigureAwait(false);
+            var messages = await RunAsync(target, configuration, answers.FullName, _runsInOneProcess, stop).ConfigureAwait(false);
+            if (_runsInOneProcess && !answers.EnumerateFiles().Any())
+            {
+                messages = await RunAsync(target, configuration, answers.FullName, false, stop).ConfigureAwait(false);
+                _runsInOneProcess = !answers.EnumerateFiles().Any();
+            }
+
             var projects = answers.EnumerateFiles().Select(file => Read(File.ReadAllLines(file.FullName)))
                 // A project that others refer to may have answered more than once.
                 .DistinctBy(project => project.Key)
@@ -53,7 +66,7 @@ internal static class ProjectEvaluator
         }
     }
 
-    private static async Task<string[]> RunAsync(string target, string configuration, string answers, CancellationToken stop)
+    private static async Task<string[]> RunAsync(string target, string configuration, string answers, bool inOneProcess, CancellationToken stop)
     {
         var own = Path.Combine(AppContext.BaseDirectory, "Projects");
         var start = new ProcessStartInfo(Environment.ProcessPath!)
@@ -73,6 +86,7 @@ internal static class ProjectEvaluator
             // The compile step is skipped where its output is new enough; no output is.
             "-property:NonExistentFile=__None__/__None__",
         ]) start.ArgumentList.Add(argument);
+        if (inOneProcess) start.ArgumentList.Add(InOneProcess);
         var isProject = Path.GetExtension(target).Equals(".csproj", StringComparison.OrdinalIgnoreCase);
         if (SolutionConfiguration.PlatformOf(configuration, isProject) is { } platform) start.ArgumentList.Add($"-property:Platform={platform}");
 
