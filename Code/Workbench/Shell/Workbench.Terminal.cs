@@ -14,6 +14,8 @@ public sealed partial class Workbench
     private const string TerminalPanel = "terminal", TerminalMenu = "terminal";
     private static readonly string[] UsualShells = ["pwsh.exe", "powershell.exe", "cmd.exe"];
     private readonly List<OpenTerminal> _terminals = [];
+    /// <summary>Every shell that runs, from the moment it does, behind <see cref="_wakeGate"/>: they are started on other threads.</summary>
+    private readonly HashSet<TerminalSession> _sessions = [];
     private OpenTerminal? _terminal;
     /// <summary>The one on the screen. Output of others needs no new frame.</summary>
     private volatile TerminalSession? _shownTerminal;
@@ -80,6 +82,13 @@ public sealed partial class Workbench
             TerminalSession? session = null;
             session = new TerminalSession(File.Exists(shell) ? $"\"{shell}\"" : shell, folder, columns, rows, history, () => TerminalChanged(session),
                 code => Post(() => TerminalEnded(session, code)));
+            lock (_wakeGate)
+            {
+                _sessions.Add(session);
+                // The window closed while it started, and nobody else will end it.
+                if (_disposed) EndTerminals();
+            }
+
             return (Session: session, Shell: Path.GetFileNameWithoutExtension(File.Exists(shell) ? shell : shell.Split(' ')[0]));
         }, made =>
         {
@@ -95,6 +104,13 @@ public sealed partial class Workbench
         .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Select(folder => Path.Combine(folder, name)).FirstOrDefault(File.Exists);
 
+    /// <summary>To be called within the gate.</summary>
+    private void EndTerminals()
+    {
+        foreach (var session in _sessions) session.Dispose();
+        _sessions.Clear();
+    }
+
     private void Show(OpenTerminal terminal)
     {
         _terminal = terminal;
@@ -109,6 +125,7 @@ public sealed partial class Workbench
         var index = _terminals.IndexOf(terminal);
         if (index < 0) return;
         _terminals.RemoveAt(index);
+        lock (_wakeGate) _sessions.Remove(terminal.Session);
         terminal.Session.Dispose();
         if (terminal != _terminal) return;
         if (_terminals.Count > 0)

@@ -8,10 +8,13 @@ namespace Fluxion.Code.Terminal;
 public sealed class TerminalSession : IDisposable
 {
     private const int ReadBytes = 16 * 1024;
+    /// <summary>How long a program may take to end once its console closes: a little more than Windows itself gives it.</summary>
+    private static readonly TimeSpan LongestFarewell = TimeSpan.FromSeconds(6);
     private readonly PseudoConsole _console;
     private readonly Channel<Action<FileStream>> _inputs = Channel.CreateUnbounded<Action<FileStream>>(new UnboundedChannelOptions { SingleReader = true });
     private readonly Action _changed;
     private readonly Action<int> _ended;
+    private readonly ManualResetEvent _isOver = new(false);
     private volatile bool _isClosed;
     private volatile int _exitCode;
     private volatile bool _hasEnded;
@@ -85,6 +88,7 @@ public sealed class TerminalSession : IDisposable
     {
         using var process = new ManualResetEvent(false) { SafeWaitHandle = _console.Process };
         process.WaitOne();
+        _isOver.Set();
         // The output ends with the console, so the code is there before anybody asks for it.
         _exitCode = _console.ExitCode;
         _inputs.Writer.TryComplete();
@@ -95,7 +99,14 @@ public sealed class TerminalSession : IDisposable
     {
         _isClosed = true;
         _inputs.Writer.TryComplete();
-        // Closing asks every program in it to end, and the slowest is waited for: not here.
-        new Thread(_console.Close) { IsBackground = true, Name = "Terminal close" }.Start();
+        // Closing asks every program in it to end, and the slowest is waited for: not here. It is no background thread, so nothing stays when the window was the last one.
+        new Thread(End) { Name = "Terminal close" }.Start();
+    }
+
+    private void End()
+    {
+        _console.Close();
+        // A shell that was only starting is not told that its console closes, and would stay for ever.
+        if (!_isOver.WaitOne(LongestFarewell)) _console.Stop();
     }
 }

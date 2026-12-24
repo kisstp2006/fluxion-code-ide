@@ -314,11 +314,15 @@ public sealed partial class Workbench : IDisposable
     public void Dispose()
     {
         _stop.Cancel();
-        lock (_wakeGate) _disposed = true;
+        lock (_wakeGate)
+        {
+            _disposed = true;
+            EndTerminals();
+        }
+
         _watcher?.Dispose();
         _gitWatcher?.Dispose();
         DisposeTooling();
-        foreach (var terminal in _terminals) terminal.Session.Dispose();
         _stop.Dispose();
         foreach (var window in _windows.Where(window => window != _main).ToArray()) End(window);
     }

@@ -16,6 +16,7 @@ var checks = new (string Name, Action Run)[]
     ("output cut at any byte makes the same screen", AnyCut),
     ("a shell runs in it, takes what is typed and ends", Shell),
     ("closing one that never ends does not wait for it", NeverEnding),
+    ("a shell that is closed as it starts ends too", ClosedAtOnce),
 };
 foreach (var (name, run) in checks)
 {
@@ -155,6 +156,24 @@ static void NeverEnding()
     session.Resize(100, 30);
     session.Dispose();
     True(clock.ElapsedMilliseconds < 200);
+}
+
+static void ClosedAtOnce()
+{
+    const int Shells = 60;
+    var folder = Directory.CreateTempSubdirectory("fluxion-code-terminal-test-");
+    for (var shell = 0; shell < Shells; shell++)
+    {
+        var session = new TerminalSession("cmd.exe /q /k prompt $g", folder.FullName, 80, 20, 100, static () => { }, static _ => { });
+        // From before it speaks to its console to after.
+        Thread.Sleep(shell % 30);
+        session.Dispose();
+    }
+
+    // A shell that stays holds the folder it runs in.
+    for (var clock = Stopwatch.StartNew(); folder.Exists; Thread.Sleep(20), folder.Refresh())
+        try { folder.Delete(); }
+        catch (IOException) when (clock.Elapsed < TimeSpan.FromSeconds(20)) { }
 }
 
 static void WaitFor(TerminalSession session, string text)

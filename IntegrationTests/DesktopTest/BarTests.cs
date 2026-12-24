@@ -37,6 +37,8 @@ internal static class BarTests
             desktop.Settle();
             desktop.Check(desktop.HasBox("search-text") && desktop.BoxOf(desktop.SecondPath).X > desktop.BoxOf("source").X, "The side bars did not come back as they were.");
         }),
+        // The window closes with the check. A shell that stayed would hold the folder, which is removed then.
+        ("a terminal that is still starting goes with its window", desktop => desktop.Run("view.terminal")),
         ("the panel stands below, left or right of the code", desktop =>
         {
             var below = desktop.BoxOf("bottom-pane");

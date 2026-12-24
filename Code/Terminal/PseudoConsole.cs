@@ -89,6 +89,16 @@ internal sealed unsafe partial class PseudoConsole
         if (console != 0) ClosePseudoConsole(console);
     }
 
+    /// <summary>Ends the program that was started in it, without asking.</summary>
+    public void Stop()
+    {
+        try { _ = TerminateProcess(Process, 1); }
+        catch (ObjectDisposedException)
+        {
+            // It ended in this moment.
+        }
+    }
+
     private static uint SizeOf(int columns, int rows) => (uint)(ushort)Math.Min(columns, short.MaxValue) | (uint)Math.Min(rows, short.MaxValue) << 16;
 
     private static void Check(int succeeded)
@@ -125,6 +135,8 @@ internal sealed unsafe partial class PseudoConsole
     private static partial int ResizePseudoConsole(nint console, uint size);
     [LibraryImport(Kernel)]
     private static partial void ClosePseudoConsole(nint console);
+    [LibraryImport(Kernel)]
+    private static partial int TerminateProcess(SafeWaitHandle process, uint code);
     [LibraryImport(Kernel, SetLastError = true)]
     private static partial int InitializeProcThreadAttributeList(byte* list, int count, int flags, ref nuint size);
     [LibraryImport(Kernel, SetLastError = true)]
