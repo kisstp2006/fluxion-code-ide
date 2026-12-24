@@ -180,7 +180,7 @@ public sealed partial class Workbench
             var (icon, color) = node.IsDirectory ? (expanded ? "folderOpen" : "folder", ui.Ink(Inks.DimText)) : FileIcon(ui, node.Name);
             var happened = ui.TreeNode(node.IdBytes, node.NameBytes, ref expanded, new TreeOptions
             {
-                Depth = depth, HasChildren = node.HasChildren, Guides = true, Icon = _icons[icon], IconColor = color,
+                Depth = depth, HasChildren = node.HasChildren, Guides = true, Icon = IconOf(icon), IconColor = color,
                 Selected = string.Equals(active, node.Path, StringComparison.OrdinalIgnoreCase),
             });
             if (happened == 0) continue;

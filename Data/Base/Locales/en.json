@@ -160,7 +160,7 @@
 
   "note.opened": "Opened {0}", "note.closed": "Closed {0}", "note.saved": "Saved {0}", "note.workspace": "Workspace: {0}", "note.openFailed": "Could not open {0}: {1}",
   "note.saveFailed": "Could not save {0}: {1}", "note.reloaded": "Reloaded {0}", "note.failed": "That did not work: {0}",
-  "note.evaluated": "{0} C# projects", "note.noProjects": "No C# projects were found", "note.languageFailed": "The C# workspace could not load: {0}",
+  "note.evaluated": "{0} C# projects", "note.noProjects": "No C# projects were found", "note.noIcon": "There is no picture named {0}", "note.languageFailed": "The C# workspace could not load: {0}",
   "note.timeout": "it took too long", "note.noLanguage": "Open a C# project or solution to use this", "note.noResult": "Nothing was found at the caret", "note.noShortcut": "{0} does nothing", "note.macroEmpty": "Nothing was recorded", "note.macroRecorded": "The macro is recorded. {0} plays it.", "note.macroSaved": "{0} is saved, and in the command palette",
   "note.macroUnknown": "A macro cannot have the command {0}",
   "note.noFixes": "There is nothing to fix or change here", "note.startup": "Startup project: {0}", "note.settingsBroken": "{0} could not be read and was left alone: {1}", "note.copied": "Path copied",

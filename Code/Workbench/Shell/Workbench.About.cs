@@ -65,8 +65,8 @@ public sealed partial class Workbench
         SayFitting(ui, _versionLabel.Of(ProgramVersion.Current, _locale, static (locale, version) => version.Commit is { } commit ? locale.Format("about.commit", version.Number, commit) : locale.Format("about.version", version.Number)), ui.Ink(Inks.Text));
         foreach (var line in SystemLines) SayFitting(ui, line, ui.Ink(Inks.DimText));
         ui.Close();
-        if (ui.Button("about-copy"u8, _text[Word("about.copy")], new ButtonOptions { Icon = _icons["copy"] })) Later(CopyVersion);
-        if (ui.Button("about-source"u8, _text[Word("about.source")], new ButtonOptions { Icon = _icons["reveal"] })) LaterBrowseTo(_data.Credits.Program.Link);
+        if (ui.Button("about-copy"u8, _text[Word("about.copy")], new ButtonOptions { Icon = IconOf("copy") })) Later(CopyVersion);
+        if (ui.Button("about-source"u8, _text[Word("about.source")], new ButtonOptions { Icon = IconOf("reveal") })) LaterBrowseTo(_data.Credits.Program.Link);
         ui.Close();
     }
 

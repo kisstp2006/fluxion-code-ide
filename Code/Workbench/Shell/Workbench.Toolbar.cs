@@ -171,7 +171,7 @@ public sealed partial class Workbench
             DrawEntries(ui, id, _layout.ContextMenus["workspace"]);
             if (_session.RecentWorkspaces.Length > 0) ui.Separator();
             foreach (var path in _session.RecentWorkspaces)
-                if (ui.Entry(_text.Id("recent", path), _text[WorkspaceTree.NameOf(path)], new EntryOptions { Icon = _icons[IconOfWorkspace(path)], Keys = _text.Of(ShortFolderOf(path)) }))
+                if (ui.Entry(_text.Id("recent", path), _text[WorkspaceTree.NameOf(path)], new EntryOptions { Icon = IconOf(IconOfWorkspace(path)), Keys = _text.Of(ShortFolderOf(path)) }))
                     LaterOpenWorkspace(path);
         }
         else DrawEntries(ui, id, _menuPart.Items);
@@ -190,7 +190,7 @@ public sealed partial class Workbench
             }
 
             var command = _commands.Find(item)!;
-            var icon = _layout.Icons.TryGetValue(item, out var name) ? _icons[name] : (ushort)0;
+            var icon = _layout.Icons.TryGetValue(item, out var name) ? IconOf(name) : (ushort)0;
             if (!ui.Entry(_text.Id("entry", item), _text[Word(item)], new EntryOptions
                 {
                     Keys = _text.Of(KeysOf(item)), Icon = icon, IconRoom = true, Disabled = !command.IsEnabled, Danger = _layout.Tints.GetValueOrDefault(item) == "bad",

@@ -1107,6 +1107,7 @@ if (args.Length == 2)
             desktop.Check(!desktop.HasBox($"document:{desktop.SecondPath}:close"), "A file of the folder before stayed open.");
             desktop.WaitFor(() => desktop.HasBox("solution:/Extra"), "The solution folder is missing.");
             desktop.Click($"project:{desktop.LibraryProject}");
+            desktop.Check(desktop.HasBox($"project:{desktop.LibraryProject}/Lent.cs"), "The project did not show the file it has from elsewhere.");
             var library = $"project:{desktop.LibraryProject}/Greeting.cs";
             desktop.WaitFor(() => desktop.HasBox(library), "The project did not show its file.", DesktopFixture.BuildLimit);
             desktop.Click(library);
@@ -1636,6 +1637,7 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
             desktop.Draw();
             desktop.Draw();
             // The folder is read beside the window. With the C# service its project stands there instead of the files.
+            desktop.Check(!workbench.MissingIcons.Any(), $"There is no picture for: {string.Join(", ", workbench.MissingIcons)}.");
             if (tooling is null) desktop.WaitFor(() => desktop.HasBox(secondPath), "The explorer does not show the files.");
             test(desktop);
         }
@@ -1673,7 +1675,13 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
     /// <summary>A solution of a program and a library, which is in a solution folder.</summary>
     public string WriteSolution()
     {
-        Write("Library/Library.csproj", """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>""");
+        Write("Library/Library.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+              <ItemGroup><Compile Include="../Shared/Lent.cs" Link="Lent.cs" /></ItemGroup>
+            </Project>
+            """);
+        Write("Shared/Lent.cs", "static class Lent { }");
         Write("Library/Greeting.cs", """public static class Greeting { public static string Text => "hello from the library"; }""");
         Write("App/App.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">

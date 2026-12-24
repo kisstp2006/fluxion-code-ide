@@ -33,8 +33,18 @@ public sealed partial class Workbench
         ui.Close();
     }
 
-    private void DrawIcon(Ui ui, string name, float size, Color color) => ui.Icon(_icons[name], size, color);
-    private void DrawIcon(Ui ui, string name, int ink = Inks.DimText) => ui.Icon(_icons[name], _metrics.ToolIcon, ui.Ink((byte)ink));
+    /// <summary>The picture of a name, or none. One that is missing is told once: it is no reason to end the program.</summary>
+    private ushort IconOf(string name)
+    {
+        if (_icons.TryGetValue(name, out var slot)) return slot;
+        _missingIcons.Add(name);
+        _icons[name] = 0;
+        Log("note.noIcon", name);
+        return 0;
+    }
+
+    private void DrawIcon(Ui ui, string name, float size, Color color) => ui.Icon(IconOf(name), size, color);
+    private void DrawIcon(Ui ui, string name, int ink = Inks.DimText) => ui.Icon(IconOf(name), _metrics.ToolIcon, ui.Ink((byte)ink));
 
     private readonly Dictionary<int, string> _numberTexts = [];
 
@@ -147,7 +157,7 @@ public sealed partial class Workbench
         SayFitting(ui, title, ui.Ink(Inks.Text), strong: true);
     }
 
-    private void DrawEmpty(Ui ui, string icon, string title, string hint) => ui.EmptyState(_icons[icon], _text[Word(title)], _text[Word(hint)]);
+    private void DrawEmpty(Ui ui, string icon, string title, string hint) => ui.EmptyState(IconOf(icon), _text[Word(title)], _text[Word(hint)]);
 
     /// <summary>The gap between two panes, which sizes them. A size grows with <paramref name="grows"/>: 1 along the axis, -1 against it.</summary>
     private void DrawSplitter(Ui ui, string id, ref float size, float least, float most, bool vertical, int grows)

@@ -20,7 +20,7 @@ public sealed partial class Workbench
 
     private void DrawKeys(Ui ui)
     {
-        if (ui.Button("edit-keymap"u8, _text[Word("app.keymapFile")], new ButtonOptions { Icon = _icons["keyboard"] })) LaterRun("app.keymapFile");
+        if (ui.Button("edit-keymap"u8, _text[Word("app.keymapFile")], new ButtonOptions { Icon = IconOf("keyboard") })) LaterRun("app.keymapFile");
         foreach (var menu in _layout.MenuBar)
         {
             ui.Empty(new Declaration { Height = Sizing.Fixed(ui.Sizes.Normal) });

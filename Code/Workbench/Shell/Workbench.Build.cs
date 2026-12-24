@@ -168,6 +168,7 @@ public sealed partial class Workbench
     internal bool CanRun(string command) => _commands.Find(command) is { IsEnabled: true };
 
     internal Settings Settings => _settings;
+    internal IEnumerable<string> MissingIcons => _missingIcons;
     internal bool HasOffers => _completions.Length > 0;
     /// <summary>Whether something came from the background that the next frame takes in.</summary>
     internal bool HasPosts => !_posted.IsEmpty;

@@ -9,7 +9,7 @@
   "own": {
     "file": "document", "files": "files_multi", "folder": "folder_closed", "folderOpen": "folder_open", "newFile": "file_add", "newFolder": "folder_add",
     "open": "enter", "save": "floppy", "exit": "exit_right", "closeFolder": "folder_minus", "reveal": "external",
-    "solution": "versions", "project": "browser", "newProject": "component_add", "package": "box", "framework": "cube", "references": "hierarchy", "csharp": "csharp", "code": "code",
+    "solution": "versions", "project": "browser", "newProject": "component_add", "package": "box", "framework": "cube", "references": "hierarchy", "link": "link", "csharp": "csharp", "code": "code",
     "run": "play", "stop": "stop", "build": "hammer", "clean": "trash_alt", "test": "flask", "refresh": "refresh", "start": "rocket",
     "undo": "undo", "redo": "redo", "cut": "scissors", "copy": "replicate", "paste": "clipboard", "delete": "trash", "rename": "write", "replace": "retweet",
     "selectAll": "marquee", "fold": "chevron_close", "unfold": "chevron_open", "format": "paragraph_left", "fix": "lightbulb", "definition": "target", "inspect": "question_circle", "record": "record",

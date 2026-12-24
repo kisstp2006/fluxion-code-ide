@@ -56,6 +56,7 @@ public sealed partial class Workbench : IDisposable
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly TextCache _text = new();
     private readonly Dictionary<string, ushort> _icons = [];
+    private readonly List<string> _missingIcons = [];
     private Keymap _keymap;
     private Locale _locale;
     private Theme _theme;

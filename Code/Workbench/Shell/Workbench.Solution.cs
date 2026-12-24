@@ -311,7 +311,7 @@ public sealed partial class Workbench
             var happened = ui.TreeNode(node.IdBytes, node.NameBytes, ref expanded, new TreeOptions
             {
                 // What a project holds may still be on its way.
-                Depth = depth, HasChildren = node.Children.Count > 0 || (node.Kind == SolutionNodeKind.Project && !node.IsBroken && !_projectsAreCurrent), Guides = true, Icon = _icons[icon], IconColor = color,
+                Depth = depth, HasChildren = node.Children.Count > 0 || (node.Kind == SolutionNodeKind.Project && !node.IsBroken && !_projectsAreCurrent), Guides = true, Icon = IconOf(icon), IconColor = color,
                 Selected = node.Kind == SolutionNodeKind.File && string.Equals(active, node.Path, StringComparison.OrdinalIgnoreCase),
             });
             if (happened != 0) LaterTouch(tree, node, happened);

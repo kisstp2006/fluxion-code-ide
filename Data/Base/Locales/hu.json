@@ -160,7 +160,7 @@
 
   "note.opened": "Megnyitva: {0}", "note.closed": "Bezárva: {0}", "note.saved": "Mentve: {0}", "note.workspace": "Munkaterület: {0}", "note.openFailed": "Nem nyitható meg: {0}: {1}",
   "note.saveFailed": "Nem menthető: {0}: {1}", "note.reloaded": "Újratöltve: {0}", "note.failed": "Nem sikerült: {0}",
-  "note.evaluated": "{0} C#-projekt", "note.noProjects": "Nem található C#-projekt", "note.languageFailed": "A C#-munkaterület nem tölthető be: {0}",
+  "note.evaluated": "{0} C#-projekt", "note.noProjects": "Nem található C#-projekt", "note.noIcon": "Nincs {0} nevű kép", "note.languageFailed": "A C#-munkaterület nem tölthető be: {0}",
   "note.timeout": "túl sokáig tartott", "note.noLanguage": "Ehhez nyiss meg egy C#-projektet vagy solutiont", "note.noResult": "A kurzornál nincs találat", "note.noShortcut": "{0}: nincs hozzá parancs", "note.macroEmpty": "Nem került semmi a felvételre", "note.macroRecorded": "A makró felvéve. Lejátszás: {0}.", "note.macroSaved": "{0} elmentve, a parancspalettán is ott van",
   "note.macroUnknown": "Makróban nem lehet ez a parancs: {0}",
   "note.noFixes": "Itt nincs mit javítani vagy átalakítani", "note.startup": "Indítandó projekt: {0}", "note.settingsBroken": "A(z) {0} nem olvasható, ezért érintetlen maradt: {1}", "note.copied": "Útvonal a vágólapon",
