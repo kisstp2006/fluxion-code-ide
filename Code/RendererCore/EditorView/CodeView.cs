@@ -103,6 +103,24 @@ public sealed partial class CodeView : TextSurface
     /// <summary>The first line in view, from nought.</summary>
     public int FirstLine => Rows.NearestLineAt((int)_view.Top);
 
+    /// <summary>The line at the top, from nought. What is after the point is how much of it is above.</summary>
+    public double TopLine
+    {
+        get
+        {
+            var line = FirstLine;
+            return line + Math.Clamp((_view.Top - Rows.RowOf(line)) / (double)Rows.RowsOf(line), 0, 1);
+        }
+    }
+
+    /// <summary>Has a line at the top, or as near to it as it can be.</summary>
+    public void ScrollToLine(double line)
+    {
+        var whole = Math.Clamp((int)line, 0, _document.LineCount - 1);
+        _view.Top = Rows.RowOf(whole) + (float)(Math.Clamp(line - whole, 0, 1) * Rows.RowsOf(whole));
+        ClampScroll();
+    }
+
     private float TextLeft => Area.X + _gutter;
     private float TextWidth => Math.Max(1, Area.Width - _gutter - _mapWidth - Scaled(Options.ScrollbarWidth));
     private float TextHeight => Math.Max(1, Area.Height - (MostLeft > 0 ? Scaled(Options.ScrollbarWidth) : 0));

@@ -54,6 +54,10 @@ var checks = new List<(string Name, Action Run)>
     ("a macro keeps what was done, and not what was undone", RecordedMacro),
     ("macros are kept in a file, and their keys go over the others", KeptMacros),
     ("a session comes back as it was saved", SavedSession),
+    ("a Markdown page is cut into words and rows", MarkdownPages.AreCut),
+    ("a Markdown page knows where the lines of its text are", MarkdownPages.HaveLines),
+    ("a Markdown page keeps the heights of what stayed", MarkdownPages.KeepHeights),
+    ("a Markdown page finds its headings by their links", MarkdownPages.HavePlaces),
     ("a profile is kept, and another put in its place", Profiles.AreSwitched),
     ("a profile goes elsewhere in a file", Profiles.AreTakenElsewhere),
     ("a file with more than a profile in it is refused", Profiles.AreRefused),
@@ -410,6 +414,13 @@ static void OwnSettings() => WithWorkspace(root =>
     again.Reload();
     Equal(1, read);
     Equal(("never", "always", given), (again.Text("editor.wordWrap"), again.Text("editor.whitespace"), again.Number("editor.tabSize")));
+    // They are asked for in every frame, which must not make another text each time.
+    True(ReferenceEquals(again.Text("editor.wordWrap"), again.Text("editor.wordWrap")));
+    True(ReferenceEquals(again.Text("editor.whitespace"), again.Text("editor.whitespace")));
+    again.Set("editor.whitespace", "never");
+    Equal("never", again.Text("editor.whitespace"));
+    again.Reset("editor.whitespace");
+    Equal(data.Settings.First(setting => setting.Id == "editor.whitespace").Default.GetString(), again.Text("editor.whitespace"));
     File.WriteAllText(path, "{ broken");
     again.Reload();
     True(again.Problem is not null);

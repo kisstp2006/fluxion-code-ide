@@ -72,6 +72,8 @@ public sealed partial class Workbench
         public bool IsPreview { get; set; }
         /// <summary>What the file is shown beside, if it is.</summary>
         public Comparison? Compared { get; set; }
+        /// <summary>The file as it is read, where that is shown beside its text.</summary>
+        public MarkdownView? Rendered { get; set; }
         /// <summary>The changes that are shown, and are stepped through and reverted.</summary>
         public LineComparison? ShownLines => Compared?.Lines ?? File?.Committed;
 
@@ -218,6 +220,7 @@ public sealed partial class Workbench
         var index = side.Tabs.IndexOf(tab);
         if (index < 0) return;
         side.Tabs.RemoveAt(index);
+        CloseMarkdown(side.Window, tab);
         _redrawRequested = true;
         if (tab.Page is { } page)
         {

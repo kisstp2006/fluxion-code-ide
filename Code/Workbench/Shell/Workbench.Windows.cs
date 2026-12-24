@@ -224,7 +224,7 @@ public sealed partial class Workbench
 
         var ui = _editor.Interface;
         window.IsAnimating = ui.Animating();
-        if (window.IsAnimating || _editor.NeedsFrame) window.NeedsFrame = true;
+        if (window.IsAnimating || _editor.NeedsFrame || IsAheadOfMarkdown(window)) window.NeedsFrame = true;
         var pointer = ui.PointerState();
         if (pointer.State is PointerState.PressedThisFrame or PointerState.ReleasedThisFrame)
             ui.SetPointer(pointer.Position.X, pointer.Position.Y, _leftButtonDown);

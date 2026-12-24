@@ -214,7 +214,8 @@ public sealed partial class Workbench
         _editor.Code.SetChanges(file.Document, []);
         foreach (var (side, tab) in PlacesOf(file).ToArray())
         {
-            var again = new SideTab(side, renamed) { Compared = tab.Compared };
+            var again = new SideTab(side, renamed) { Compared = tab.Compared, Rendered = tab.Rendered };
+            if (renamed.Language is not { HasPreview: true }) CloseMarkdown(side.Window, again);
             side.Tabs[side.Tabs.IndexOf(tab)] = again;
             if (side.FileTab == tab) side.FileTab = again;
             if (side.Front == tab) SetFront(side, again);
@@ -233,7 +234,6 @@ public sealed partial class Workbench
             return;
         }
 
-        var waiting = tabs.Where(tab => tab.Document.IsModified && !tab.Document.IsReadOnly && _savingPaths.Add(tab.Document.Path)).ToArray();
         // One that is being written may have been changed since, which what comes then would lose.
         if (then is not null && tabs.Any(tab => tab.Document.IsModified && _savingPaths.Contains(tab.Document.Path)))
         {
@@ -241,6 +241,7 @@ public sealed partial class Workbench
             return;
         }
 
+        var waiting = tabs.Where(tab => tab.Document.IsModified && !tab.Document.IsReadOnly && _savingPaths.Add(tab.Document.Path)).ToArray();
         var left = waiting.Length;
         var allSaved = true;
         if (left == 0)
@@ -284,7 +285,6 @@ public sealed partial class Workbench
         }
     }
 
-    // What the settings say of when files save themselves.
     /// <summary>Lets a file be written again, and has what waited for it go on after what is being done now.</summary>
     private void EndSaving(string path)
     {
@@ -292,6 +292,7 @@ public sealed partial class Workbench
         while (_afterSaving.TryDequeue(out var action)) Post(action);
     }
 
+    // What the settings say of when files save themselves.
     private const string SavesAfterRest = "rest", SavesWhenLeft = "leave", NeverSaves = "never";
     private Timer? _saveTimer;
 

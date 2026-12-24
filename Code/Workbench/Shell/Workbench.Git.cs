@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.EditorCore.Text;
@@ -192,10 +193,12 @@ public sealed partial class Workbench
         }, static _ => { });
     }
 
-    /// <summary>Compares the text with the commit a little after it changed, one comparison at a time.</summary>
-    private void QueueComparison(DocumentTab tab, LineComparison? lines, Action<DocumentTab, LineComparison> found)
+    /// <summary>Whether a text changed since it was compared, and is not being compared now.</summary>
+    private static bool IsOld(DocumentTab tab, [NotNullWhen(true)] LineComparison? lines) => lines is { IsRunning: false } && lines.Revision != tab.Document.Revision;
+
+    /// <summary>Compares the text with another one a little after it changed.</summary>
+    private void QueueComparison(DocumentTab tab, LineComparison lines, Action<DocumentTab, LineComparison> found)
     {
-        if (lines is null || lines.IsRunning || lines.Revision == tab.Document.Revision) return;
         lines.IsRunning = true;
         _ = Task.Delay(lines.Revision < 0 ? TimeSpan.Zero : ComparePause).ContinueWith(_ => Post(() =>
         {

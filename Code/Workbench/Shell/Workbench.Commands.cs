@@ -172,6 +172,7 @@ public sealed partial class Workbench
         AddSideBarCommands();
         AddFilterCommands();
         AddTemplateCommands();
+        AddMarkdownCommands();
         AddProfileCommands();
         AddPanelCommands();
         _commands.Add("view.theme", PickTheme);

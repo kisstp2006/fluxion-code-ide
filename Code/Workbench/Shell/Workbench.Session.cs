@@ -85,7 +85,7 @@ public sealed partial class Workbench
             foreach (var file in held.Files)
             {
                 if (TabOf(file.Path) is not { } known || side.Tabs.Exists(tab => tab.File == known)) continue;
-                side.Add(new SideTab(side, known) { IsPinned = file.IsPinned, IsPreview = file.IsPreview }, side.Tabs.Count);
+                side.Add(new SideTab(side, known) { IsPinned = file.IsPinned, IsPreview = file.IsPreview, Rendered = file.IsRendered && known.Language is { HasPreview: true } ? new MarkdownView() : null }, side.Tabs.Count);
                 side.Code.Place(known.Document, known.Document.OffsetAt(file.Line, file.Column));
             }
 
@@ -128,7 +128,7 @@ public sealed partial class Workbench
             {
                 var document = tab.File!.Document;
                 var (line, column) = document.PositionAt(side.Code.CaretIn(document));
-                return new OpenFile(document.Path, line, column) { IsPinned = tab.IsPinned, IsPreview = tab.IsPreview };
+                return new OpenFile(document.Path, line, column) { IsPinned = tab.IsPinned, IsPreview = tab.IsPreview, IsRendered = tab.Rendered is not null };
             })],
         };
     }

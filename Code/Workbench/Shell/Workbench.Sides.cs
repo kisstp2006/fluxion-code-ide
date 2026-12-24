@@ -27,6 +27,10 @@ public sealed partial class Workbench
         /// <summary>The tab of the file that was last in front, and still is behind a page.</summary>
         public SideTab? FileTab { get; set; }
         public string ComparePlace { get; } = NameOf("compare", number);
+        public string CrumbPlace { get; } = NameOf("crumbs", number);
+        public string MarkdownRows { get; } = NameOf("markdown-row", number);
+        public string MarkdownLinks { get; } = NameOf("markdown-link", number);
+        public string MarkdownPictures { get; } = NameOf("markdown-picture", number);
 
         /// <summary>What something in this side is called in the interface. In the first one it has its plain name.</summary>
         public string NameOf(string name) => NameOf(name, Number);
@@ -150,7 +154,7 @@ public sealed partial class Workbench
         var moved = to.Tabs.Find(other => other.Page == tab.Page && other.File == tab.File);
         if (moved is null)
         {
-            moved = tab.File is { } file ? new SideTab(to, file) { Compared = tab.Compared, IsPinned = tab.IsPinned } : new SideTab(to, tab.Page!) { IsPinned = tab.IsPinned };
+            moved = tab.File is { } file ? new SideTab(to, file) { Compared = tab.Compared, Rendered = tab.Rendered is null ? null : new MarkdownView(), IsPinned = tab.IsPinned } : new SideTab(to, tab.Page!) { IsPinned = tab.IsPinned };
             to.Add(moved, place ?? to.Tabs.Count);
             if (tab.File is not null) to.Code.TakeView(from.Code, tab.File.Document);
         }
@@ -297,12 +301,15 @@ public sealed partial class Workbench
         if (tab.Compared is { } compared) DrawComparison(ui, side, tab, compared);
         else
         {
-            if (_settings.IsOn("appearance.breadcrumbs") && !IsZen) DrawBreadcrumbs(ui, tab.File!, isActive: side == _typed.Side);
-            DrawCode(ui, IdOf(side, "code-area"), side.Code);
+            if (_settings.IsOn("appearance.breadcrumbs") && !IsZen) DrawBreadcrumbs(ui, side, tab.File!);
+            if (tab.Rendered is { } view) DrawWithMarkdown(ui, side, tab, view);
+            else DrawCode(ui, IdOf(side, "code-area"), side.Code);
         }
     }
 
     private static void DrawSideLine(Ui ui) => ui.Empty(new Declaration { Width = Sizing.Fixed(1), Height = Sizing.Grow(), BackgroundColor = ui.Ink(Inks.Border) });
+
+    private static void DrawRowLine(Ui ui) => ui.Empty(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(1), BackgroundColor = ui.Ink(Inks.Border) });
 
     private void DrawCode(Ui ui, byte[] area, CodeView view)
     {

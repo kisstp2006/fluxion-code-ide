@@ -270,8 +270,8 @@ public sealed partial class Workbench
             {
                 if (side.FileTab is not { File: { } file } tab) continue;
                 if (file.Document.IsModified) tab.IsPreview = false;
-                QueueComparison(file, file.Committed, CommitCompared);
-                QueueComparison(file, tab.Compared?.Lines, TextCompared);
+                if (IsOld(file, file.Committed)) QueueComparison(file, file.Committed, CommitCompared);
+                if (IsOld(file, tab.Compared?.Lines)) QueueComparison(file, tab.Compared.Lines, TextCompared);
                 if (!file.HasCompilerColors && file.LexedRevision != file.Document.Revision && file.Language is { } language) QueueLexer(file, language);
             }
 

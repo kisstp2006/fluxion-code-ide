@@ -115,6 +115,9 @@ public sealed unsafe class EditorView : IDisposable
     /// <returns>The number an <see cref="Fluxion.RendererCore.UI.Image"/> names it by.</returns>
     public uint AddPicture(ReadOnlySpan<byte> pixels, int width, int height) => _pictures.Add(pixels, width, height);
 
+    /// <summary>Lets go of a picture. Its number may be another one's afterwards.</summary>
+    public void RemovePicture(uint number) => _pictures.Free(number);
+
     /// <summary>Leaves room for a surface, which is drawn into it once the frame is laid out.</summary>
     public void Draw(TextSurface surface)
     {

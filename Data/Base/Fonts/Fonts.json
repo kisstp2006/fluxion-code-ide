@@ -2,5 +2,6 @@
   // The first of each that the system has is taken.
   "text": ["segoeui.ttf"],
   "strong": ["seguisb.ttf", "segoeuib.ttf", "segoeui.ttf"],
-  "code": ["CascadiaMono.ttf", "consola.ttf", "cour.ttf"]
+  "code": ["CascadiaMono.ttf", "consola.ttf", "cour.ttf"],
+  "slanted": ["segoeuii.ttf", "segoeui.ttf"]
 }

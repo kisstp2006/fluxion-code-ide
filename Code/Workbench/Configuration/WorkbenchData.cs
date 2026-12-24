@@ -61,6 +61,13 @@ public sealed record LayoutMetrics
     public float ZenWidth { get; init; }
     /// <summary>How far apart the lines are of what is only read, in heights of a letter.</summary>
     public float ReaderSpacing { get; init; }
+    /// <summary>How far in a list is in Markdown, for each it is in, and how wide the line before what is quoted is.</summary>
+    public float MarkdownIndent { get; init; }
+    public float MarkdownQuote { get; init; }
+    /// <summary>How large the headings are, from the first to the sixth, in heights of a letter.</summary>
+    public float[] MarkdownHeadings { get; init; } = [];
+    /// <summary>How many of them have a line below.</summary>
+    public int MarkdownLinedHeadings { get; init; }
     public float PickerSize { get; init; }
     public float CreditListWidth { get; init; }
     /// <summary>The room for what a fact is called, beside the fact.</summary>
@@ -156,7 +163,7 @@ public sealed record IconFont
 }
 
 /// <summary>Files of the system's fonts, the best first.</summary>
-public sealed record FontChoices(string[] Text, string[] Strong, string[] Code);
+public sealed record FontChoices(string[] Text, string[] Strong, string[] Code, string[] Slanted);
 
 public sealed class DataException(string file, Exception inner) : Exception($"{file}: {inner.Message}", inner);
 

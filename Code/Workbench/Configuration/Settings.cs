@@ -40,6 +40,8 @@ public sealed class Settings : IFieldValues
     public const string FileName = "settings.json";
     private readonly Dictionary<string, SettingDefinition> _definitions;
     private readonly Dictionary<string, JsonElement> _own = [];
+    /// <summary>The texts that were asked for. A value would make another one each time, and some are asked for in every frame.</summary>
+    private readonly Dictionary<string, string> _texts = [];
     private readonly string? _path;
 
     public Settings(IEnumerable<SettingDefinition> definitions, string? path)
@@ -59,7 +61,7 @@ public sealed class Settings : IFieldValues
 
     public bool IsOn(string id) => Value(id).GetBoolean();
     public int Number(string id) => (int)Math.Round(Value(id).GetDouble());
-    public string Text(string id) => Value(id).GetString()!;
+    public string Text(string id) => _texts.TryGetValue(id, out var known) ? known : _texts[id] = Value(id).GetString()!;
     public bool IsDefault(string id) => !_own.ContainsKey(id);
 
     public void Set(string id, bool value) => Set(id, JsonSerializer.SerializeToElement(value, DataJson.Default.Boolean));
@@ -68,7 +70,9 @@ public sealed class Settings : IFieldValues
 
     public void Reset(string id)
     {
-        if (!IsHeld && _own.Remove(id)) Store();
+        if (IsHeld || !_own.Remove(id)) return;
+        _texts.Remove(id);
+        Store();
     }
 
     /// <summary>Reads the file again after it was edited by hand.</summary>
@@ -76,6 +80,7 @@ public sealed class Settings : IFieldValues
     {
         var before = _definitions.Keys.ToDictionary(id => id, id => Value(id).GetRawText());
         _own.Clear();
+        _texts.Clear();
         Problem = Load();
         if (before.Any(pair => Value(pair.Key).GetRawText() != pair.Value)) Changed?.Invoke();
     }
@@ -88,6 +93,7 @@ public sealed class Settings : IFieldValues
         if (IsHeld || Valid(definition, value) is not { } valid || valid.GetRawText() == Value(id).GetRawText()) return;
         if (valid.GetRawText() == definition.Default.GetRawText()) _own.Remove(id);
         else _own[id] = valid;
+        _texts.Remove(id);
         Store();
     }
 

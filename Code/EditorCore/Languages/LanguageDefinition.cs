@@ -9,6 +9,8 @@ public readonly record struct SourceClassification(int Start, int Length, string
 public sealed record LanguageDefinition
 {
     public required string Name { get; init; }
+    /// <summary>What it is called elsewhere, as by the code in a Markdown text.</summary>
+    public string[] OtherNames { get; set; } = [];
     public string[] Extensions { get; set; } = [];
     public string[] FileNames { get; set; } = [];
     public string Icon { get; set; } = "file";
@@ -37,4 +39,6 @@ public sealed record LanguageDefinition
     public bool QuotedNames { get; set; }
     /// <summary>Tags in angle brackets, as in XML.</summary>
     public bool Tags { get; set; }
+    /// <summary>Whether it can be shown as it is read, beside its text.</summary>
+    public bool HasPreview { get; set; }
 }

@@ -54,6 +54,11 @@ var checks = new List<(string Name, Action Run)>
     ("tabs indent where a file has them", TabsAndSpaces),
     ("a file's indentation comes from .editorconfig or its text", FileIndentations),
     ("several edits made together are one step, with the carets there were", Together),
+    ("Markdown is read into headings, texts and code", MarkdownTests.Blocks),
+    ("Markdown lists and quotes stand in each other", MarkdownTests.Lists),
+    ("Markdown tables have rows of cells", MarkdownTests.Tables),
+    ("Markdown words are strong, slanted, code or links", MarkdownTests.Runs),
+    ("no Markdown takes long to read", MarkdownTests.Hostile),
 };
 checks.AddRange(ViewTests.All);
 

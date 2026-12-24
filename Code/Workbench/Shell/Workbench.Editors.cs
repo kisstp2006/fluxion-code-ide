@@ -14,19 +14,19 @@ public sealed partial class Workbench
         else if (_lacksPackages && _build is null && (IsCSharp(file.Document) || HoldsPackages(file.Document.Path))) DrawBanner(ui, side, Word("banner.notRestored"), null, "build.restore");
     }
 
-    private void DrawBreadcrumbs(Ui ui, DocumentTab tab, bool isActive)
+    private void DrawBreadcrumbs(Ui ui, EditorSide side, DocumentTab tab)
     {
-        ui.Open(new Declaration
-        {
-            Width = Sizing.Grow(), Height = Sizing.Fixed(_metrics.BreadcrumbHeight), Padding = Padding.Xy(ui.Sizes.Wide, 0), Gap = ui.Sizes.Tight,
-            AlignY = AlignY.CenterY, Clip = new Clip { Horizontal = true, NoDragScroll = true },
-        });
+        var isActive = side == _typed.Side;
+        ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(_metrics.BreadcrumbHeight), Padding = Padding.Xy(ui.Sizes.Wide, 0), Gap = ui.Sizes.Tight, AlignY = AlignY.CenterY });
+        ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Gap = ui.Sizes.Tight, AlignY = AlignY.CenterY, Clip = new Clip { Horizontal = true, NoDragScroll = true } });
         for (var index = 0; index < tab.Crumbs.Length; index++)
         {
             if (index > 0) DrawIcon(ui, "chevronRight", ui.Sizes.SmallestSize - 2, ui.Ink(Inks.DisabledText));
             Say(ui, tab.Crumbs[index], isActive && index == tab.Crumbs.Length - 1 ? Inks.Text : Inks.DimText, size: ui.Sizes.SmallerSize);
         }
 
+        ui.Close();
+        if (tab.Language is { HasPreview: true }) CommandButton(ui, side.CrumbPlace, "markdown.preview", _metrics.BreadcrumbHeight, ui.Sizes.FontSize, showsState: true);
         ui.Close();
     }
 

@@ -169,6 +169,8 @@ public sealed partial class Workbench
 
     internal Settings Settings => _settings;
     internal bool HasOffers => _completions.Length > 0;
+    /// <summary>Whether something came from the background that the next frame takes in.</summary>
+    internal bool HasPosts => !_posted.IsEmpty;
     internal bool IsBuilding => _build is not null || _restoreNext is not null;
     internal bool IsReadingProjects => _refreshes;
     internal bool HasLanguage => _host is not null;
@@ -246,6 +248,7 @@ public sealed partial class Workbench
         _build?.Cancel();
         _hoverTimer?.Dispose();
         _lexTimer?.Dispose();
+        _markdownTimer?.Dispose();
         _saveTimer?.Dispose();
         if (_host is { } session) _ = session.Host.DisposeAsync();
     }

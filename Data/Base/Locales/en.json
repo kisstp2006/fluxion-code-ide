@@ -38,7 +38,7 @@
   "view.palette": "Command palette", "view.explorer": "Explorer", "view.search": "Search", "view.outline": "Outline", "view.problems": "Problems",
   "view.output": "Output", "view.changes": "Changes", "view.terminal": "Terminal", "view.references": "References", "view.sideBar": "Show or hide side bar", "view.secondSideBar": "Show or hide second side bar", "view.moveView": "Move to the other side bar", "side.hide": "Hide side bar", "view.panel": "Show or hide panel", "view.panelBelow": "Panel below the code", "view.panelLeft": "Panel left of the code", "view.panelRight": "Panel right of the code", "view.theme": "Color theme…",
   "view.language": "Display language…", "view.zoomIn": "Increase editor font size", "view.zoomOut": "Decrease editor font size",
-  "color.square": "Square", "color.wheel": "Wheel", "view.wordWrap": "Word wrap", "view.whitespace": "Show spaces and tabs", "view.codeMap": "Code map", "view.headers": "Pinned headers", "view.zen": "Zen mode",
+  "color.square": "Square", "color.wheel": "Wheel", "view.wordWrap": "Word wrap", "view.whitespace": "Show spaces and tabs", "view.codeMap": "Code map", "view.headers": "Pinned headers", "view.zen": "Zen mode", "markdown.preview": "Markdown preview", "note.noLinkedFile": "The link leads to no file: {0}",
   "view.split": "Split to the right", "view.splitDown": "Split downward", "view.otherSide": "Go to next side",
   "view.joinSides": "Join all sides", "view.evenSides": "Make sides even", "view.enlarge": "Enlarge side", "view.moveToWindow": "Move to a window of its own",
   "view.nextTab": "Next tab", "view.previousTab": "Previous tab",

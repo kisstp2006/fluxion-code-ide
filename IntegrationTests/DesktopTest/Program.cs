@@ -968,7 +968,7 @@ var memoryTests = new (string Name, Action<DesktopFixture> Run)[]
 };
 
 var testCount = 0;
-RunAll([.. tests, .. ViewTests.All, .. SideTests.All, .. TabTests.All, .. WindowTests.All, .. BarTests.All, .. TreeTests.All, .. TemplateTests.All, .. ProfileTests.All], null);
+RunAll([.. tests, .. ViewTests.All, .. SideTests.All, .. TabTests.All, .. WindowTests.All, .. BarTests.All, .. TreeTests.All, .. TemplateTests.All, .. ProfileTests.All, .. MarkdownTests.All], null);
 RunAll(memoryTests, new ToolingPaths("none.dll", "none.dll"));
 
 void RunAll((string Name, Action<DesktopFixture> Run)[] all, ToolingPaths? tooling)
@@ -1628,7 +1628,7 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
             // The shell that starts at once, and reads no profile.
             File.WriteAllText(System.IO.Path.Combine(user, "settings.json"), """{ "terminal.shell": "cmd.exe /q /k prompt $g" }""");
             var data = WorkbenchData.Load(userDirectory: user);
-            using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Code, data.IconFontFile);
+            using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Code, data.Fonts.Slanted, data.IconFontFile);
             using var editor = new EditorView(graphics, fonts, EditorDocument.Open(firstPath));
             var clipboard = new KeptClipboard();
             using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions { WorkspaceRoot = workspace.FullName, Tooling = tooling is null ? null : tooling with { Memory = MemoryOf(user) }, Scale = Scale, Clipboard = clipboard, IsUnseen = true });

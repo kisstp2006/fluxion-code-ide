@@ -32,6 +32,12 @@ if (args is ["words"])
     return;
 }
 
+if (args is ["reading"])
+{
+    Reading.Measure();
+    return;
+}
+
 if (args is [var host, var solution, var file, ..])
 {
     Loading.Measure(Path.GetFullPath(host), Path.GetFullPath(solution), Path.GetFullPath(file), args.ElementAtOrDefault(3));
@@ -67,7 +73,7 @@ static void Measure(Extras extras, int lines, Samples typing, Samples redrawing)
         var (width, height) = window.FramebufferSize;
         using var graphics = GraphicsDevice.ForWindow((nint)window.NativeHandle, width, height, capture: true);
         var data = WorkbenchData.Load();
-        using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Code, data.IconFontFile);
+        using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Code, data.Fonts.Slanted, data.IconFontFile);
         using var editor = new EditorView(graphics, fonts, EditorDocument.Open(path));
         using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions { WorkspaceRoot = folder.FullName });
         extras.Set(workbench.Settings);

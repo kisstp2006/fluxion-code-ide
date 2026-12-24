@@ -20,7 +20,7 @@ internal static class Program
         var fontLoading = Task.Run(async () =>
         {
             var data = await loading.ConfigureAwait(false);
-            return InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Code, data.IconFontFile);
+            return InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Code, data.Fonts.Slanted, data.IconFontFile);
         });
         using var context = Context.Create();
         var driver = new DriverLoading(context, fontLoading);

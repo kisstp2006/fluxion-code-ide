@@ -7,6 +7,8 @@ public sealed record OpenFile(string Path, int Line, int Column)
 {
     public bool IsPinned { get; set; }
     public bool IsPreview { get; set; }
+    /// <summary>Whether it is shown as it is read, beside its text.</summary>
+    public bool IsRendered { get; set; }
 }
 
 /// <summary>A place for editors, with the files that have tabs in it.</summary>
