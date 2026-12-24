@@ -337,7 +337,8 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.WaitFor(() => desktop.TerminalText.EndsWith('>'), "No shell started.");
         foreach (var letter in "for /L %i in (1,1,90) do @echo row %i") desktop.Type(letter);
         desktop.Key(Key.Enter);
-        desktop.WaitFor(() => desktop.TerminalText.Contains("row 90\n", StringComparison.Ordinal) && desktop.TerminalText.EndsWith('>'), "The rows were not written.");
+        // The shell and its console take turns for each row, and wait for each turn on a busy computer.
+        desktop.WaitFor(() => desktop.TerminalText.Contains("row 90\n", StringComparison.Ordinal) && desktop.TerminalText.EndsWith('>'), "The rows were not written.", DesktopFixture.BuildLimit);
         var first = desktop.FirstTerminalRow;
         // A touchpad sends a notch in small parts.
         for (var part = 0; part < 10; part++) desktop.TurnWheel("terminal", down: -0.1f);
@@ -889,9 +890,19 @@ var memoryTests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.Run("file.newSolution");
         desktop.WaitFor(() => desktop.HasBox("newSolution:name"), "The page for a new solution did not open again.");
         desktop.Fill("newSolution:folder", desktop.FolderPath);
-        desktop.Fill("newSolution:name", "Shop.slnx");
-        desktop.Turn(TimeSpan.FromMilliseconds(300));
-        desktop.Check(!desktop.CanRun("page.accept"), "A solution may be made where another one is.");
+        var taken = Path.Combine(desktop.FolderPath, "Shop.slnx", "Shop.slnx.slnx");
+        File.AppendAllText(taken, "<!-- kept -->");
+        var kept = File.ReadAllText(taken);
+        // Whether the place is free is looked up in the background. The button may be pressed sooner, which must harm nothing.
+        using (new HeldThreads(leftFree: 0))
+        {
+            desktop.Fill("newSolution:name", "Shop.slnx");
+            desktop.Check(desktop.CanRun("page.accept"), "The page waits for the look at the place.");
+            desktop.Click("newSolution-accept");
+        }
+
+        desktop.WaitFor(() => !desktop.CanRun("page.accept") && desktop.Output.Any(static line => line.Contains("is there already", StringComparison.Ordinal)), "A solution may be made where another one is.");
+        desktop.Check(File.ReadAllText(taken) == kept && desktop.HasBox("newSolution:name"), "The solution that was there is not as it was.");
     }),
     ("a solution shows from memory, and leaves nothing behind for the folder that is opened next", desktop =>
     {
@@ -1191,9 +1202,20 @@ if (args.Length == 2)
                 desktop.WaitFor(() => desktop.HasBox("newProject-search") && desktop.HasBox("newProject:name"), "The page for a new project did not open.", DesktopFixture.BuildLimit);
                 desktop.Fill("newProject-search", template);
                 desktop.WaitFor(() => desktop.HasBox($"template:{template}"), $"The template {template} is not listed.", DesktopFixture.BuildLimit);
-                desktop.Click($"template:{template}");
-                desktop.Draw();
-                desktop.Fill("newProject:name", name);
+                // The usual name is found while another one is typed, and may not take its place.
+                using (new HeldThreads(leftFree: 0))
+                {
+                    desktop.Click($"template:{template}");
+                    desktop.Draw();
+                    desktop.Click("newProject:name");
+                    desktop.Draw();
+                    desktop.Key(Key.A, Mods.Control);
+                    foreach (var letter in name) desktop.Type(letter);
+                }
+
+                Thread.Sleep(100);
+                desktop.Settle();
+                desktop.Check(desktop.HasNewProjectName(name), $"The typed name '{name}' was replaced.");
                 desktop.WaitFor(() => desktop.CanRun("page.accept"), $"{name} cannot be made.");
                 desktop.Key(Key.Enter);
                 var path = Path.Combine(home, name, $"{name}.csproj");
@@ -1437,6 +1459,20 @@ if (args.Length == 2)
             desktop.WaitFor(() => desktop.HasBox($"package-user:{tool}"), "The package does not show the projects.");
             desktop.Click($"package-user:{tool}");
             desktop.WaitFor(() => desktop.CanRun("page.accept"), "The package cannot be installed.");
+            // What will be written is worked out again whenever more is known. While it is the same, the button can be pressed.
+            for (var turn = 0; turn < 2; turn++)
+            {
+                desktop.Click("packages-previews");
+                for (var shown = Stopwatch.StartNew(); shown.Elapsed < TimeSpan.FromSeconds(1); Thread.Sleep(2))
+                {
+                    desktop.Draw();
+                    desktop.Check(desktop.CanRun("page.accept"), "The button cannot be pressed for a moment, though nothing else will be written.");
+                }
+            }
+
+            // More about the package comes in later, and may not push the button away from the pointer.
+            var details = desktop.BoxOf("package-details");
+            desktop.Check(desktop.BoxOf("packages-accept").Y >= details.Y + details.Height, "The button scrolls with what is told of the package.");
             desktop.Click("packages-accept");
             desktop.WaitFor(() => desktop.Output.Any(static line => line.Contains("taken back", StringComparison.Ordinal) && line.Contains("Missing", StringComparison.Ordinal)), "It was not told why the package cannot be had.", DesktopFixture.BuildLimit);
             desktop.WaitFor(() => File.ReadAllText(tool) == before && !desktop.IsBuilding && !desktop.IsReadingProjects, "The change was not taken back.", DesktopFixture.BuildLimit);
@@ -1735,6 +1771,8 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
         foreach (var letter in text) Type(letter);
         Draw();
     }
+
+    public bool HasNewProjectName(string name) => workbench.NewProjectName == name;
 
     /// <summary>Lets the program go on for a while.</summary>
     public void Turn(TimeSpan time)
@@ -2068,7 +2106,7 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
             Thread.Sleep(PollInterval);
         } while (timer.Elapsed < (limit ?? WaitLimit));
 
-        throw new InvalidOperationException($"{error} The program said: {string.Join(" | ", workbench.OutputTail)}");
+        throw new InvalidOperationException($"{error} The program said: {string.Join(" | ", workbench.OutputTail)}{(TerminalText.Length > 0 ? $" The terminal showed: {TerminalText.ReplaceLineEndings(" | ")}" : null)}");
     }
 
     public void Check(bool condition, string error)
@@ -2077,19 +2115,18 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
     }
 }
 
-/// <summary>Leaves two of the threads that all background work shares, as a busy computer does: nothing may wait for more.</summary>
+/// <summary>Leaves few of the threads that all background work shares, as a busy computer does: nothing may wait for more.</summary>
 sealed class HeldThreads : IDisposable
 {
-    private const int LeftFree = 2;
     private readonly ManualResetEventSlim _released = new();
     private readonly Task[] _held;
     private readonly (int Workers, int Ports) _most;
 
-    public HeldThreads()
+    public HeldThreads(int leftFree = 2)
     {
         ThreadPool.GetMaxThreads(out _most.Workers, out _most.Ports);
         ThreadPool.SetMaxThreads(Environment.ProcessorCount, _most.Ports);
-        using var started = new CountdownEvent(Math.Max(0, Environment.ProcessorCount - LeftFree));
+        using var started = new CountdownEvent(Math.Max(0, Environment.ProcessorCount - leftFree));
         _held = [.. Enumerable.Range(0, started.InitialCount).Select(_ => Task.Run(() =>
         {
             started.Signal();

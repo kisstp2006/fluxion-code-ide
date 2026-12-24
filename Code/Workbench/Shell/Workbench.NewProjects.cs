@@ -191,6 +191,8 @@ public sealed partial class Workbench
         CheckNewProject();
     }
 
+    internal string? NewProjectName => PageOf(NewProjectPage) is { Values: Form form } ? form.Text(NameRow) : null;
+
     /// <summary>A project's usual name gets the first number that is free.</summary>
     private void SuggestName(Page page, Form form, ProjectTemplate template)
     {
@@ -198,9 +200,7 @@ public sealed partial class Workbench
         var (folder, stem) = (form.Text(FolderRow).Trim(), template.DefaultName.TrimEnd([.. "0123456789"]));
         InBackground(() => Enumerable.Range(1, int.MaxValue).Select(number => $"{stem}{number}").First(name => !Path.Exists(Path.Combine(folder, name))), free =>
         {
-            if (_template != template) return;
-            SuggestValues(page, form, [(NameRow, free)]);
-            CheckNewProject();
+            if (_template == template) SuggestValues(page, form, [(NameRow, free)], CheckNewProject);
         });
     }
 

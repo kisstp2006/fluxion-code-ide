@@ -82,6 +82,8 @@ public sealed partial class Workbench
         public string[] SdkUsers { get; set; } = [];
         public HashSet<string> Ticked { get; } = new(StringComparer.OrdinalIgnoreCase);
         public PackagePlan? Plan { get; set; }
+        /// <summary>What the plan was made for.</summary>
+        public PackageStep[] Planned { get; set; } = [];
         /// <summary>What the button says for it.</summary>
         public string Doing { get; set; } = "packages.apply";
         public int Turn { get; set; }
@@ -495,10 +497,11 @@ public sealed partial class Workbench
     {
         if (_packages is not { } view) return;
         var (turn, steps, projects, open) = (++view.Turn, StepsOf(view), _projects, OpenTexts);
-        view.Page.IsReady = false;
+        // More that is known of versions does not mean other steps: then the button stays as it is, and a click on it counts.
+        if (steps.Length == 0 || !steps.SequenceEqual(view.Planned)) view.Page.IsReady = false;
         if (steps.Length == 0)
         {
-            view.Plan = null;
+            (view.Plan, view.Planned) = (null, []);
             return;
         }
 
@@ -506,7 +509,7 @@ public sealed partial class Workbench
         InBackground(() => PackagePlans.Make(steps, projects, open), plan =>
         {
             if (view.Turn != turn) return;
-            view.Plan = plan;
+            (view.Plan, view.Planned) = (plan, steps);
             view.Page.IsReady = plan.Changes.Length > 0;
             _redrawRequested = true;
         }, error => Log("note.failed", error.Message));

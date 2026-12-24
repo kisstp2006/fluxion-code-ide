@@ -30,6 +30,7 @@ public sealed partial class Workbench
             else if (view.Plan is { } plan) DrawPlan(ui, view, plan);
             else SayWrapped(ui, Word("packages.pick"));
             ui.Close();
+            if (view.Plan is not null) DrawPackageAnswer(ui, view);
             ui.Close();
             ui.Close();
         }
@@ -246,7 +247,7 @@ public sealed partial class Workbench
         PlanPackages();
     });
 
-    /// <summary>What will be written, and the button that does it.</summary>
+    /// <summary>What will be written.</summary>
     private void DrawPlan(Ui ui, PackageView view, PackagePlan plan)
     {
         SayHeading(ui, "packages.plan");
@@ -257,7 +258,13 @@ public sealed partial class Workbench
             });
         if (plan.Others.Length > 0) SayWrapped(ui, PlanText("packages.others", plan.Others));
         if (plan.Elsewhere.Length > 0) DrawWarning(ui, PlanText("packages.elsewhere", plan.Elsewhere));
-        ui.Open(new Declaration { Width = Sizing.Grow(), Gap = ui.Sizes.Normal, AlignY = AlignY.CenterY });
+    }
+
+    /// <summary>The strip below what is told of a package. More of that comes in later, and may not move the button.</summary>
+    private void DrawPackageAnswer(Ui ui, PackageView view)
+    {
+        ui.Separator();
+        ui.Open(new Declaration { Width = Sizing.Grow(), Padding = new Padding { Left = ui.Sizes.Loose, Right = ui.Sizes.Loose, Top = ui.Sizes.Normal }, AlignX = AlignX.Right });
         if (ui.Button(_text[view.Page.Accept], _text[Word(view.Doing)], new ButtonOptions { Primary = true, Disabled = !view.Page.CanAccept })) Later(AcceptPage);
         ui.Close();
     }

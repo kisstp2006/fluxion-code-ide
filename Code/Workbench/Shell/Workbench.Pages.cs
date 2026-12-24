@@ -104,14 +104,15 @@ public sealed partial class Workbench
         if (page.Group.Length == 0 && page.Fields.Length > 0) page.Group = page.Fields[0].Definition.Group;
     }
 
-    /// <summary>Has the fields show what was found out for them meanwhile. What was typed since the last look goes before it.</summary>
-    private void SuggestValues(Page page, Form form, IEnumerable<(string Id, string Value)> found)
+    /// <summary>Has the fields show what was found out for them meanwhile. What was typed goes before it, and is only in its field after the next frame.</summary>
+    private void SuggestValues(Page page, Form form, IEnumerable<(string Id, string Value)> found, Action? then = null) => Later(() =>
     {
         if (IsInFront(page)) ReadPage(page);
         foreach (var (id, value) in found) form.Suggest(id, value);
         foreach (var field in page.Fields)
             if (field.IsWritten && form.IsDefault(field.Definition.Id)) FillField(field.Key, form.Text(field.Definition.Id));
-    }
+        then?.Invoke();
+    });
 
     private void FillFields(Page page)
     {
