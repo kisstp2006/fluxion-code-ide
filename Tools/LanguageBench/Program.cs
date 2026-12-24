@@ -27,8 +27,11 @@ await using var host = new LanguageHost(Path.GetFullPath(args[0]), folder, Conso
 var revision = 0L;
 
 var opened = Stopwatch.GetTimestamp();
+var known = await SolutionReader.ReadAsync(solution, limit.Token);
+Console.WriteLine($"solution of {known.Projects.Length} read in {Stopwatch.GetElapsedTime(opened).TotalMilliseconds:0} ms");
+opened = Stopwatch.GetTimestamp();
 var model = await Ask(LanguageOperation.Open);
-Console.WriteLine($"{model.Projects.Length} projects open in {Stopwatch.GetElapsedTime(opened).TotalMilliseconds:0} ms");
+Console.WriteLine($"service started and {model.Projects.Length} projects open in {Stopwatch.GetElapsedTime(opened).TotalMilliseconds:0} ms");
 // Projects that were remembered may be older than the file.
 if (!model.Projects.Any(project => project.Documents.Contains(path, StringComparer.OrdinalIgnoreCase))) await Ask(LanguageOperation.Refresh);
 Console.WriteLine($"first completion      {await Time(LanguageOperation.Complete):0} ms");

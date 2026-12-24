@@ -23,7 +23,7 @@ var checks = new List<(string Name, Action Run)>
     ("a tree of a solution shows only what is looked for", SolutionTrees.Filtered),
     ("a solution shows its folders, projects, what they depend on and their files", SolutionTrees.Shown),
     ("what is open in a solution stays open when it is read again", SolutionTrees.KeptOpen),
-    ("a solution that is read twice at once is remembered without a word", RememberedAtOnce),
+    ("what is kept twice at once is remembered without a word", RememberedAtOnce),
     ("a project's properties change, and nothing else in it", ProjectTexts.Properties),
     ("what a project lists is added, changed and taken out in place", ProjectTexts.Items),
     ("the templates of the SDK are told once each, with the options of each framework", TemplateLists.Read),
@@ -471,13 +471,14 @@ static void ShortcutsOfTwo() => WithWorkspace(root =>
 
 static void RememberedAtOnce() => WithWorkspace(root =>
 {
-    var (memory, solution, said, errors) = (new ToolingMemory(root), new SolutionInfo("Shop.slnx", [], [], ["Debug"], []), new StringWriter(), Console.Error);
+    const string Target = "Shop.slnx", What = "Debug";
+    var (memory, kept, said, errors) = (new ToolingMemory(root), new LanguageReply(ToolingProtocol.Version, 0) { Detail = "Debug" }, new StringWriter(), Console.Error);
     Console.SetError(said);
     try
     {
         Thread[] readers = [.. Enumerable.Range(0, 4).Select(_ => new Thread(() =>
         {
-            for (var count = 0; count < 50; count++) memory.KeepSolution(solution.Path, solution);
+            for (var count = 0; count < 50; count++) memory.Keep(Target, What, kept, ToolingJson.Default.LanguageReply);
         }))];
         foreach (var reader in readers) reader.Start();
         foreach (var reader in readers) reader.Join();
@@ -485,7 +486,7 @@ static void RememberedAtOnce() => WithWorkspace(root =>
     finally { Console.SetError(errors); }
 
     Equal(string.Empty, said.ToString());
-    Equal("Debug", memory.RecallSolution(solution.Path)!.Configurations.Single());
+    Equal("Debug", memory.Recall(Target, What, ToolingJson.Default.LanguageReply)!.Detail);
 });
 
 static void SavedSession() => WithWorkspace(root =>

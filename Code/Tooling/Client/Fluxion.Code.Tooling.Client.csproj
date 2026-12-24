@@ -2,5 +2,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Fluxion.Code.Tooling.Tests" />
     <ProjectReference Include="../Contracts/Fluxion.Code.Tooling.Contracts.csproj" />
+    <!-- What the SDK itself reads solutions with. -->
+    <Reference Include="$(MSBuildToolsPath)/Microsoft.VisualStudio.SolutionPersistence.dll" />
   </ItemGroup>
 </Project>

@@ -180,47 +180,22 @@ public sealed partial class Workbench
 
     // ---- The solution's own file, and its tree
 
-    private void LoadSolution(HostSession session)
+    /// <summary>Read here and not by the language service, which takes seconds to start.</summary>
+    private void LoadSolution(CancellationToken stop)
     {
-        var (stop, target) = (session.Token, _workspaceProject!);
-        if (_solution is null)
+        var target = _workspaceProject!;
+        if (_solution is null) _solutionIsRead = true;
+        Await(token => SolutionReader.ReadAsync(target, token), solution =>
         {
-            _solutionIsRead = true;
-            RecallSolution(target);
-        }
-
-        var request = new LanguageRequest(ToolingProtocol.Version, 0, LanguageOperation.Solution, target, Configuration, null, null, 0, []);
-        _ = Task.Run(async () =>
+            TakeSolution(solution);
+            // The usual one may be none of the solution's.
+            if (solution.Configurations.Length > 0 && !solution.Configurations.Contains(SolutionConfiguration.NameOf(Configuration), StringComparer.OrdinalIgnoreCase))
+                PickConfiguration(ConfigurationsOf(solution)[0]);
+        }, failed =>
         {
-            LanguageReply reply;
-            try { reply = await session.Host.RequestAsync(request, stop).ConfigureAwait(false); }
-            catch (Exception failed) { reply = new LanguageReply(ToolingProtocol.Version, 0) { Error = failed.Message }; }
-            Post(() =>
-            {
-                if (stop.IsCancellationRequested) return;
-                if (reply.Solution is not { } solution)
-                {
-                    _solutionIsRead = false;
-                    Notify(Tones.Bad, "note.openFailed", Path.GetFileName(target), reply.Error);
-                    return;
-                }
-
-                TakeSolution(solution);
-                // The usual one may be none of the solution's.
-                if (solution.Configurations.Length > 0 && !solution.Configurations.Contains(SolutionConfiguration.NameOf(Configuration), StringComparer.OrdinalIgnoreCase))
-                    PickConfiguration(ConfigurationsOf(solution)[0]);
-            });
-        });
-    }
-
-    /// <summary>Shows what the solution was the last time, until the language service has started and read it.</summary>
-    private void RecallSolution(string target)
-    {
-        var (memory, turn) = (new ToolingMemory(_options.Tooling?.Memory), _workspaceTurn);
-        InBackground(() => memory.RecallSolution(target), remembered =>
-        {
-            if (remembered is not null && turn == _workspaceTurn && _solution is null) TakeSolution(remembered);
-        });
+            _solutionIsRead = false;
+            Notify(Tones.Bad, "note.openFailed", Path.GetFileName(target), failed.Message);
+        }, stop);
     }
 
     private void TakeSolution(SolutionInfo solution)

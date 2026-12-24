@@ -69,15 +69,12 @@ internal static class Solutions
             """);
         var part = Write("Part.slnf", """{ "solution": { "path": "Shop.slnx", "projects": [ "App\\App.csproj" ] } }""");
 
-        var memory = Path.Combine(root, "memory");
-        await using var service = new LanguageHost(host, root, Console.Error.WriteLine, memory);
+        await using var service = new LanguageHost(host, root, Console.Error.WriteLine);
         var shop = await Read(newer);
         Check(shop.Configurations.SequenceEqual(["Debug", "Shipping"]) && shop.Platforms.SequenceEqual(["Any CPU", "x64"]), "The solution's own configurations were not read.");
         Check(shop.Folders.Select(item => item.Path).Order(StringComparer.Ordinal).SequenceEqual(["Code", "Code/Inner", "Notes"]), $"The solution's folders are {string.Join(", ", shop.Folders.Select(item => item.Path))}.");
         Check(shop.Folders.Single(item => item.Path == "Notes").Files.SequenceEqual([Path.Combine(root, "Library", "Notes", "Read me.txt")]), "The file of a solution folder is missing.");
         Check(shop.Projects.Length == 3 && shop.Projects.Single(project => project.Name == "Library") is { Folder: "Code/Inner" } library && library.Path == Path.Combine(root, "Library", "Library.csproj"), "The solution's projects were not read.");
-        Check(new ToolingMemory(memory).RecallSolution(newer)?.Projects.SequenceEqual(shop.Projects) == true, "The solution is not remembered.");
-        Check(new ToolingMemory(memory).RecallSolution(older) is null, "A solution that was never read is remembered.");
         var old = await Read(older);
         Check(old.Projects.Length == 2 && old.Projects.Single(project => project.Name == "Library").Folder == "Code" && old.Configurations.SequenceEqual(["Debug", "Release"]), "The older format was not read.");
         var filtered = await Read(part);
@@ -100,11 +97,7 @@ internal static class Solutions
         Check(described.Files.All(file => file.Path != "View.cs"), "A compiled file is told twice.");
         Console.WriteLine("PASS packages, frameworks and files of projects, one of which is missing");
 
-        async Task<SolutionInfo> Read(string target)
-        {
-            var reply = await service.RequestAsync(Asked(LanguageOperation.Solution, target), stop);
-            return reply.Solution ?? throw new InvalidOperationException(reply.Error ?? $"{Path.GetFileName(target)} was not read.");
-        }
+        Task<SolutionInfo> Read(string target) => SolutionReader.ReadAsync(target, stop);
 
         string Write(string name, string text) => WriteIn(root, name, text);
     }
@@ -221,11 +214,7 @@ internal static class Solutions
             return reply.Changes;
         }
 
-        async Task<SolutionInfo> Read(string target)
-        {
-            var reply = await service.RequestAsync(Asked(LanguageOperation.Solution, target), stop);
-            return reply.Solution ?? throw new InvalidOperationException(reply.Error ?? $"{Path.GetFileName(target)} was not read.");
-        }
+        Task<SolutionInfo> Read(string target) => SolutionReader.ReadAsync(target, stop);
 
         string Project(string name) => WriteIn(root, $"{name}/{name}.csproj", """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>""");
     }

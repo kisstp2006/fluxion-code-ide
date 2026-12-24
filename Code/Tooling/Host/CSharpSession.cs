@@ -40,14 +40,6 @@ internal sealed class CSharpSession(ToolingMemory memory)
     /// <summary>Takes a request's texts at once, and gives the work that answers it.</summary>
     public Func<CancellationToken, Task<LanguageReply>> Take(LanguageRequest request)
     {
-        if (request.Operation == LanguageOperation.Solution)
-            return async stop =>
-            {
-                var solution = await SolutionReader.ReadAsync(request.Target, stop).ConfigureAwait(false);
-                memory.KeepSolution(request.Target, solution);
-                return new LanguageReply(ToolingProtocol.Version, request.Id) { Solution = solution };
-            };
-
         if (request.Operation == LanguageOperation.ChangeSolution)
             return async stop => new LanguageReply(ToolingProtocol.Version, request.Id) { Changes = await SolutionWriter.ChangeAsync(request.Target, request.Changes, stop).ConfigureAwait(false) };
 

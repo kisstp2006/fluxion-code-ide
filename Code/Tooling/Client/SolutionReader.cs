@@ -4,10 +4,10 @@ using Fluxion.Code.Tooling.Contracts;
 using Microsoft.VisualStudio.SolutionPersistence.Model;
 using Microsoft.VisualStudio.SolutionPersistence.Serializer;
 
-namespace Fluxion.Code.Tooling.Host.Projects;
+namespace Fluxion.Code.Tooling.Client;
 
 /// <summary>Reads solutions of both formats and filters of them. A project by itself is a solution of one.</summary>
-internal static class SolutionReader
+public static class SolutionReader
 {
     private const string FilterExtension = ".slnf";
     private static readonly JsonDocumentOptions Lenient = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };

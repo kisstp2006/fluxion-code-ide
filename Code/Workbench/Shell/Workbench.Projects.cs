@@ -138,7 +138,7 @@ public sealed partial class Workbench
     private void ReadSolutionAgain(bool restores, Action<bool>? restored = null)
     {
         if (_startedHost is not { } host) return;
-        LoadSolution(host);
+        LoadSolution(host.Token);
         if (!restores)
         {
             RefreshProjects();

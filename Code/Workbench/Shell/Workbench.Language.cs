@@ -159,7 +159,7 @@ public sealed partial class Workbench
     {
         var activity = Word(operation == LanguageOperation.Open ? "status.loading" : "status.refreshing");
         BeginActivity(activity);
-        LoadSolution(session);
+        LoadSolution(session.Token);
         _refreshes = true;
         var stop = session.Token;
         var isRefresh = operation == LanguageOperation.Refresh;

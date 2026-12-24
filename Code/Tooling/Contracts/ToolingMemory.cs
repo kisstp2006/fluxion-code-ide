@@ -6,7 +6,7 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Fluxion.Code.Tooling.Contracts;
 
-/// <summary>Keeps what solutions and projects looked like, so that opening one again does not wait for it to be read.</summary>
+/// <summary>Keeps what the projects of a target looked like, so that opening it again does not wait for them to be evaluated.</summary>
 /// <param name="folder">Where to keep it, or null to keep nothing.</param>
 public sealed class ToolingMemory(string? folder)
 {
@@ -15,10 +15,6 @@ public sealed class ToolingMemory(string? folder)
     private const int NameLength = 32;
     /// <summary>The same thing may be read twice at once, and is then kept one after the other.</summary>
     private readonly Lock _keeping = new();
-
-    public SolutionInfo? RecallSolution(string target) => Recall(target, nameof(SolutionInfo), ToolingJson.Default.SolutionInfo);
-
-    public void KeepSolution(string target, SolutionInfo solution) => Keep(target, nameof(SolutionInfo), solution, ToolingJson.Default.SolutionInfo);
 
     /// <param name="what">What is kept of the target: it may have several things kept of it.</param>
     public T? Recall<T>(string target, string what, JsonTypeInfo<T> type) where T : class

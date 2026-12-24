@@ -858,7 +858,7 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
 };
 
 // What is remembered shows before the language service has started. Here it never does.
-var memoryTests = new (string Name, Action<DesktopFixture> Run)[]
+var unservedTests = new (string Name, Action<DesktopFixture> Run)[]
 {
     ("a new solution of either format has the files it was asked for, and takes no one else's place", desktop =>
     {
@@ -904,12 +904,11 @@ var memoryTests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.WaitFor(() => !desktop.CanRun("page.accept") && desktop.Output.Any(static line => line.Contains("is there already", StringComparison.Ordinal)), "A solution may be made where another one is.");
         desktop.Check(File.ReadAllText(taken) == kept && desktop.HasBox("newSolution:name"), "The solution that was there is not as it was.");
     }),
-    ("a solution shows from memory, and leaves nothing behind for the folder that is opened next", desktop =>
+    ("a solution shows without the language service, and leaves nothing behind for the folder that is opened next", desktop =>
     {
         var solution = desktop.WriteSolution();
-        desktop.Remember(solution, "App", "Library");
         desktop.Choose(solution);
-        desktop.WaitFor(() => desktop.HasBox($"project:{desktop.AppProject}") && desktop.HasBox($"project:{desktop.LibraryProject}"), "The remembered solution did not show.");
+        desktop.WaitFor(() => desktop.HasBox($"project:{desktop.AppProject}") && desktop.HasBox($"project:{desktop.LibraryProject}"), "The solution waits for the language service.");
         desktop.Choose(desktop.FolderPath);
         desktop.WaitFor(() => desktop.HasBox(desktop.ChildPath), "The folder did not show its file.");
         desktop.Check(!desktop.HasBox($"project:{desktop.AppProject}") && !desktop.CanRun("explorer.solution"), "The solution before is still shown.");
@@ -917,7 +916,6 @@ var memoryTests = new (string Name, Action<DesktopFixture> Run)[]
     ("two clicks on a solution in the folder open it, and one shows its text", desktop =>
     {
         var solution = desktop.WriteSolution();
-        desktop.Remember(solution, "App");
         var folder = System.IO.Path.GetDirectoryName(solution)!;
         File.WriteAllText(System.IO.Path.Combine(folder, "Other.slnx"), "<Solution />");
         desktop.Choose(folder);
@@ -935,7 +933,6 @@ var memoryTests = new (string Name, Action<DesktopFixture> Run)[]
     ("a folder with several solutions asks which one, and takes it the next time", desktop =>
     {
         var solution = desktop.WriteSolution();
-        desktop.Remember(solution, "App");
         var folder = System.IO.Path.GetDirectoryName(solution)!;
         File.WriteAllText(System.IO.Path.Combine(folder, "Other.slnx"), "<Solution />");
         desktop.Choose(folder);
@@ -953,7 +950,8 @@ var memoryTests = new (string Name, Action<DesktopFixture> Run)[]
     ("a solution of several platforms is built for the one picked, which is kept", desktop =>
     {
         var solution = desktop.WriteSolution();
-        desktop.Remember(solution, "App");
+        File.WriteAllText(solution, File.ReadAllText(solution).Replace("<Solution>",
+            """<Solution><Configurations><BuildType Name="Debug" /><BuildType Name="Release" /><Platform Name="Any CPU" /><Platform Name="x64" /></Configurations>""", StringComparison.Ordinal));
         desktop.Choose(solution);
         desktop.WaitFor(() => desktop.HasBox($"project:{desktop.AppProject}"), "The solution did not open.");
         desktop.Run("build.configuration");
@@ -969,7 +967,7 @@ var memoryTests = new (string Name, Action<DesktopFixture> Run)[]
 
 var testCount = 0;
 RunAll([.. tests, .. ViewTests.All, .. SideTests.All, .. TabTests.All, .. WindowTests.All, .. BarTests.All, .. TreeTests.All, .. TemplateTests.All, .. ProfileTests.All, .. MarkdownTests.All], null);
-RunAll(memoryTests, new ToolingPaths("none.dll", "none.dll"));
+RunAll(unservedTests, new ToolingPaths("none.dll", "none.dll"));
 
 void RunAll((string Name, Action<DesktopFixture> Run)[] all, ToolingPaths? tooling)
 {
@@ -1107,9 +1105,9 @@ if (args.Length == 2)
             desktop.Check(!desktop.HasBox($"document:{desktop.SecondPath}:close"), "A file of the folder before stayed open.");
             desktop.WaitFor(() => desktop.HasBox("solution:/Extra"), "The solution folder is missing.");
             desktop.Click($"project:{desktop.LibraryProject}");
-            desktop.Check(desktop.HasBox($"project:{desktop.LibraryProject}/Lent.cs"), "The project did not show the file it has from elsewhere.");
             var library = $"project:{desktop.LibraryProject}/Greeting.cs";
             desktop.WaitFor(() => desktop.HasBox(library), "The project did not show its file.", DesktopFixture.BuildLimit);
+            desktop.Check(desktop.HasBox($"project:{desktop.LibraryProject}/Lent.cs"), "The project did not show the file it has from elsewhere.");
             desktop.Click(library);
             desktop.WaitFor(() => desktop.Path.EndsWith("Greeting.cs", StringComparison.Ordinal), "The file did not open from the tree.");
             desktop.Click($"project:{desktop.AppProject}");
@@ -1637,9 +1635,9 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
             desktop.Draw();
             desktop.Draw();
             // The folder is read beside the window. With the C# service its project stands there instead of the files.
-            desktop.Check(!workbench.MissingIcons.Any(), $"There is no picture for: {string.Join(", ", workbench.MissingIcons)}.");
             if (tooling is null) desktop.WaitFor(() => desktop.HasBox(secondPath), "The explorer does not show the files.");
             test(desktop);
+            desktop.Check(!workbench.MissingIcons.Any(), $"There is no picture for: {string.Join(", ", workbench.MissingIcons)}.");
         }
         finally
         {
@@ -1668,9 +1666,6 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
 
     private static string MemoryOf(string userFolder) => System.IO.Path.Combine(userFolder, "memory");
 
-    /// <summary>Has a solution remembered as one of these projects, and of two configurations for two platforms.</summary>
-    public void Remember(string solution, params string[] projects) => new ToolingMemory(MemoryOf(UserFolder)).KeepSolution(solution, new SolutionInfo(solution, [],
-        [.. projects.Select(name => new SolutionProject(name, System.IO.Path.Combine(System.IO.Path.GetDirectoryName(solution)!, name, $"{name}.csproj"), string.Empty))], ["Debug", "Release"], ["Any CPU", "x64"]));
 
     /// <summary>A solution of a program and a library, which is in a solution folder.</summary>
     public string WriteSolution()

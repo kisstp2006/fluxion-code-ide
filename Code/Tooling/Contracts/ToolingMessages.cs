@@ -11,7 +11,7 @@ namespace Fluxion.Code.Tooling.Contracts;
 /// </summary>
 public static class ToolingProtocol
 {
-    public const int Version = 7;
+    public const int Version = 8;
     public const int MaximumMessageCharacters = 8 * 1024 * 1024;
 }
 
@@ -21,8 +21,6 @@ public enum LanguageOperation
     Open,
     /// <summary>Evaluates the target again, and takes over what is another way now.</summary>
     Refresh,
-    /// <summary>What the target's own file says: its folders, projects and configurations. It waits for no evaluation.</summary>
-    Solution,
     /// <summary>The changes of files that change what is in a solution.</summary>
     ChangeSolution,
     /// <summary>A question about packages, which has its own kinds.</summary>
@@ -186,7 +184,6 @@ public sealed record LanguageReply(int Version, long Id)
     public bool IsCancelled { get; init; }
     public string[] Messages { get; init; } = [];
     public ProjectInfo[] Projects { get; init; } = [];
-    public SolutionInfo? Solution { get; init; }
     /// <summary>Whether the projects are the ones of the last time, and may be others by now.</summary>
     public bool IsRemembered { get; init; }
     /// <summary>Whether a refresh found everything as it was.</summary>
