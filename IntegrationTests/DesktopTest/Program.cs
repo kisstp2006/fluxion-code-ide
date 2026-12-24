@@ -1551,7 +1551,7 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
                 folder.Delete(recursive: true);
                 return;
             }
-            catch (IOException) when (waited.Elapsed < TimeSpan.FromSeconds(5)) { }
+            catch (IOException) when (waited.Elapsed < WaitLimit) { }
     }
 
     public static void Run(Action<DesktopFixture> test, ToolingPaths? tooling = null)
@@ -2062,7 +2062,9 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
         do
         {
             Draw();
-            if (ready()) return;
+            try { if (ready()) return; }
+            // The program is writing the file that is looked at.
+            catch (IOException) { }
             Thread.Sleep(PollInterval);
         } while (timer.Elapsed < (limit ?? WaitLimit));
 

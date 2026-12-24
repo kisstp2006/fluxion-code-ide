@@ -16,8 +16,7 @@ internal static class TemplateTests
             desktop.TypeText("Bee");
             desktop.Key(Key.Enter);
             var kept = desktop.UserFile("Templates/Bee.cs");
-            desktop.WaitFor(() => File.Exists(kept), "The template was not kept.");
-            desktop.Check(File.ReadAllText(kept) == "class $name$ { }", $"The template is '{File.ReadAllText(kept)}'.");
+            desktop.WaitFor(() => File.Exists(kept) && File.ReadAllText(kept) == "class $name$ { }", "The template was not kept.");
 
             desktop.RightClick(desktop.ChildPath is var child ? Path.GetDirectoryName(child)! : string.Empty);
             desktop.Settle();
@@ -60,11 +59,31 @@ internal static class TemplateTests
             desktop.WaitFor(() => File.ReadAllText(scratch) == "import os", "The scratch file does not save itself.");
             desktop.Run("file.close");
             desktop.WaitFor(() => !desktop.HasBox($"document:{scratch}"), "The scratch file did not close.");
-            desktop.Run("scratch.open");
-            desktop.WaitFor(() => desktop.HasBox("quick-open"), "The scratch files are not offered.");
-            desktop.Settle();
-            desktop.Key(Key.Enter);
-            desktop.WaitFor(() => desktop.Path.Equals(scratch, StringComparison.OrdinalIgnoreCase), "The scratch file did not open again.");
+            OpenScratch();
+
+            // It is closed before it has saved itself.
+            desktop.Type('x');
+            desktop.Run("file.close");
+            desktop.WaitFor(() => !desktop.HasBox($"document:{scratch}"), "The scratch file asks to be saved.");
+            desktop.Check(File.ReadAllText(scratch).Contains('x'), "What was typed last is lost.");
+
+            // It is closed while it is written, and there is more to write.
+            OpenScratch();
+            desktop.Type('y');
+            desktop.Run("file.save");
+            desktop.Type('z');
+            desktop.Run("file.close");
+            desktop.WaitFor(() => !desktop.HasBox($"document:{scratch}"), "The scratch file does not close while it is written.");
+            desktop.Check(File.ReadAllText(scratch).Contains("yz", StringComparison.Ordinal), $"What was typed while the file was written is lost: '{File.ReadAllText(scratch)}'.");
+
+            void OpenScratch()
+            {
+                desktop.Run("scratch.open");
+                desktop.WaitFor(() => desktop.HasBox("quick-open"), "The scratch files are not offered.");
+                desktop.Settle();
+                desktop.Key(Key.Enter);
+                desktop.WaitFor(() => desktop.Path.Equals(scratch, StringComparison.OrdinalIgnoreCase), "The scratch file did not open again.");
+            }
         }),
     ];
 }

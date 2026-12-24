@@ -83,6 +83,13 @@ public sealed partial class Workbench
             return;
         }
 
+        // What saves itself is not asked about: only its time has not come yet.
+        if (unsaved.Any(SavesUnasked))
+        {
+            Save([.. unsaved.Where(SavesUnasked)], () => AskToSave([.. unsaved.Where(static tab => tab.Document.IsModified)], then));
+            return;
+        }
+
         var about = unsaved.Length == 1 ? _locale.Format("dialog.unsavedOne", unsaved[0].Name) : _locale.Format("dialog.unsavedMany", unsaved.Length);
         Ask(new Question(Word("dialog.unsaved"), about,
         [

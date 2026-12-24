@@ -19,6 +19,8 @@ public sealed partial class Workbench
     /// <summary>The files that are being read, and whether each is only to be looked at.</summary>
     private readonly Dictionary<string, bool> _openingPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _savingPaths = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>What goes on once a file that is being written is written.</summary>
+    private readonly Queue<Action> _afterSaving = [];
     private readonly List<SourceLocation> _placesBack = [];
     private readonly List<SourceLocation> _placesForward = [];
     private (SourceLocation Location, int Length)? _navigation;
@@ -186,7 +188,7 @@ public sealed partial class Workbench
             _ = save.ContinueWith(task => Post(() =>
             {
                 EndActivity(activity);
-                _savingPaths.Remove(from);
+                EndSaving(from);
                 if (task.Exception?.GetBaseException() is { } error)
                 {
                     Notify(Tones.Bad, "note.saveFailed", tab.Name, error.Message);
@@ -232,6 +234,13 @@ public sealed partial class Workbench
         }
 
         var waiting = tabs.Where(tab => tab.Document.IsModified && !tab.Document.IsReadOnly && _savingPaths.Add(tab.Document.Path)).ToArray();
+        // One that is being written may have been changed since, which what comes then would lose.
+        if (then is not null && tabs.Any(tab => tab.Document.IsModified && _savingPaths.Contains(tab.Document.Path)))
+        {
+            _afterSaving.Enqueue(() => Save(tabs, then));
+            return;
+        }
+
         var left = waiting.Length;
         var allSaved = true;
         if (left == 0)
@@ -255,7 +264,7 @@ public sealed partial class Workbench
         void Saved(DocumentTab tab, Exception? error)
         {
             var path = tab.Document.Path;
-            _savingPaths.Remove(path);
+            EndSaving(path);
             if (error is null)
             {
                 tab.HasChangedOnDisk = false;
@@ -276,6 +285,13 @@ public sealed partial class Workbench
     }
 
     // What the settings say of when files save themselves.
+    /// <summary>Lets a file be written again, and has what waited for it go on after what is being done now.</summary>
+    private void EndSaving(string path)
+    {
+        _savingPaths.Remove(path);
+        while (_afterSaving.TryDequeue(out var action)) Post(action);
+    }
+
     private const string SavesAfterRest = "rest", SavesWhenLeft = "leave", NeverSaves = "never";
     private Timer? _saveTimer;
 
@@ -299,11 +315,10 @@ public sealed partial class Workbench
     /// <summary>Whether a file can be saved without a question: it has a name, and nobody else wrote it.</summary>
     private static bool SavesByItself(DocumentTab tab) => tab.Document is { IsModified: true, IsUntitled: false, IsReadOnly: false } && !tab.HasChangedOnDisk;
 
-    private void SaveUnasked()
-    {
-        var isWanted = _settings.Text("files.autoSave") != NeverSaves;
-        Save([.. _tabs.Where(tab => SavesByItself(tab) && (isWanted || IsScratch(tab.Document.Path)))]);
-    }
+    /// <summary>Whether a file is saved without a question when its time comes.</summary>
+    private bool SavesUnasked(DocumentTab tab) => SavesByItself(tab) && (_settings.Text("files.autoSave") != NeverSaves || IsScratch(tab.Document.Path));
+
+    private void SaveUnasked() => Save([.. _tabs.Where(SavesUnasked)]);
 
     private void Reload(DocumentTab tab)
     {
