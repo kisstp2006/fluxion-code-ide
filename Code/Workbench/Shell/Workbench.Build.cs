@@ -175,6 +175,9 @@ public sealed partial class Workbench
     internal bool IsBuilding => _build is not null || _restoreNext is not null;
     internal bool IsReadingProjects => _refreshes;
     internal bool HasLanguage => _host is not null;
+    internal bool HasSolutionTree => _solutionTree is not null;
+    internal bool HasFirstColors => ActiveTab is { HasCompilerColors: true };
+    internal bool HasCompilerColors => ActiveTab is { HasCompilerColors: true, HasDraftColors: false };
     /// <summary>What is asked and done, and the last that was said.</summary>
     internal IEnumerable<string> OutputTail =>
         [.. _dialog is { } question ? [$"{question.Title} \"{_dialogName}\""] : Array.Empty<string>(), .. _activities, .. _output.Snapshot.TakeLast(8).Select(static line => line.Text)];

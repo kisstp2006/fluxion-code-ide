@@ -87,13 +87,15 @@ internal sealed class CSharpSession(ToolingMemory memory)
         }
 
         if (DocumentOf(views.Real, request.Path, request.Framework) is not { } document) return reply;
-        // What is wanted while typing does not wait for the first compilation of everything.
-        if (request.Operation is LanguageOperation.Complete or LanguageOperation.Accept or LanguageOperation.Signature or LanguageOperation.Inspect && !IsWarm(document.Project))
-            document = views.Draft.GetDocument(document.Id) ?? document;
+        // What is wanted while typing does not wait for the first compilation of everything, and neither do the first colors.
+        var takesDraft = request.TakesDraft || request.Operation is LanguageOperation.Complete or LanguageOperation.Accept or LanguageOperation.Signature or LanguageOperation.Inspect;
+        var isDraft = takesDraft && !IsWarm(document.Project);
+        if (isDraft) document = views.Draft.GetDocument(document.Id) ?? document;
         var text = await document.GetTextAsync(stop).ConfigureAwait(false);
         var position = Math.Clamp(request.Position, 0, text.Length);
         switch (request.Operation)
         {
+            case LanguageOperation.Analyze when isDraft: return reply with { IsDraft = true, Colors = await Analysis.ColorsAsync(document, position, stop).ConfigureAwait(false) };
             case LanguageOperation.Analyze: return await Analysis.CompilerAsync(reply, document, position, stop).ConfigureAwait(false);
             case LanguageOperation.Lint: return reply with { Problems = await Analysis.AnalyzersAsync(document, stop).ConfigureAwait(false) };
             case LanguageOperation.Complete: return reply with { Completion = await _completer.ListAsync(document, position, request.Id, stop).ConfigureAwait(false) };

@@ -41,6 +41,8 @@ public sealed partial class Workbench
         /// <summary>Whether its colours are to be read once the keys rest.</summary>
         public bool AwaitsLexer { get; set; }
         public bool HasCompilerColors { get; set; }
+        /// <summary>Whether they were found before everything was compiled, so that some may still change.</summary>
+        public bool HasDraftColors { get; set; }
         /// <summary>The revision that is saved once the keys rest, or -1.</summary>
         public long AwaitedRevision { get; set; } = -1;
         /// <summary>The text of the last commit, or null where the file is not in one.</summary>

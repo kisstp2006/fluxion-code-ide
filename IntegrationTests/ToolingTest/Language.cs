@@ -112,6 +112,11 @@ internal static class Language
             Check(remembered is { IsRemembered: true, Projects.Length: 2 }, "The projects were not remembered.");
             definition = await second.RequestAsync(Asked(LanguageOperation.Definition, appFile, AppText.IndexOf("Read", StringComparison.Ordinal), []), stop);
             Check(definition.Definition?.Path == libraryFile, "Remembered projects do not see each other.");
+            var early = await second.RequestAsync(Asked(LanguageOperation.Analyze, appFile, 0, []) with { TakesDraft = true }, stop);
+            Check(early is { IsDraft: true, Colors.Length: > 0, Problems.Length: 0 }, "The first colors waited until everything was compiled.");
+            var whole = await second.RequestAsync(Asked(LanguageOperation.Analyze, appFile, 0, []), stop);
+            Check(!whole.IsDraft && whole.Colors.SequenceEqual(early.Colors), "The colors of the draft are others than the real ones.");
+            while ((await second.RequestAsync(Asked(LanguageOperation.Analyze, appFile, 0, []) with { TakesDraft = true }, stop)).IsDraft) await Task.Delay(50, stop);
             Check((await second.RequestAsync(Asked(LanguageOperation.Refresh, null, 0, []), stop)).IsUnchanged, "The projects are remembered as others than they are.");
         }
 

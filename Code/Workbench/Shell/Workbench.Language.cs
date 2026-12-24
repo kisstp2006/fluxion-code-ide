@@ -328,11 +328,24 @@ public sealed partial class Workbench
             {
                 await Task.Delay(AnalysisDelay, stop).ConfigureAwait(false);
                 var (request, text) = await Capture(LanguageOperation.Analyze).ConfigureAwait(false);
-                var reply = await Ask(request).ConfigureAwait(false);
+                var reply = await Ask(request with { TakesDraft = true }).ConfigureAwait(false);
+                if (reply.IsDraft)
+                {
+                    var early = ColorsOf(tab, text, reply);
+                    TakeIfNew(() =>
+                    {
+                        // The right ones of before the last change are better.
+                        if (tab is { HasCompilerColors: true, HasDraftColors: false }) return;
+                        tab.HasCompilerColors = tab.HasDraftColors = true;
+                        _editor.Code.SetClassifications(tab.Document, early);
+                    });
+                    reply = await Ask(request).ConfigureAwait(false);
+                }
+
                 var colors = ColorsOf(tab, text, reply);
                 TakeIfNew(() =>
                 {
-                    tab.HasCompilerColors = true;
+                    (tab.HasCompilerColors, tab.HasDraftColors) = (true, false);
                     _editor.Code.SetClassifications(tab.Document, colors);
                     _liveProblems = reply.Problems;
                     _problemsAreOld = true;

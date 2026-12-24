@@ -174,6 +174,8 @@ public sealed record LanguageRequest(int Version, long Id, LanguageOperation Ope
     public string[] Files { get; init; } = [];
     public SolutionChange[] Changes { get; init; } = [];
     public PackageQuestion? Packages { get; init; }
+    /// <summary>Whether colors that may not all be right yet are welcome, where the right ones take longer.</summary>
+    public bool TakesDraft { get; init; }
     /// <summary>Whether the answer to the last refresh was given up, so that the projects are to be told though they are as they were.</summary>
     public bool HasMissed { get; init; }
 }
@@ -188,6 +190,8 @@ public sealed record LanguageReply(int Version, long Id)
     public bool IsRemembered { get; init; }
     /// <summary>Whether a refresh found everything as it was.</summary>
     public bool IsUnchanged { get; init; }
+    /// <summary>Whether it was found before everything was compiled: the colors may not all be right, and the problems are not told.</summary>
+    public bool IsDraft { get; init; }
     public CodeProblem[] Problems { get; init; } = [];
     public CodeCompletionList? Completion { get; init; }
     public CodeEdit[] Edits { get; init; } = [];

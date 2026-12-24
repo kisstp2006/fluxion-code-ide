@@ -38,6 +38,12 @@ if (args is ["reading"])
     return;
 }
 
+if (args is ["opening", var openingHost, var opened, var shown])
+{
+    Opening.Measure(Path.GetFullPath(openingHost), Path.GetFullPath(opened), Path.GetFullPath(shown));
+    return;
+}
+
 if (args is [var host, var solution, var file, ..])
 {
     Loading.Measure(Path.GetFullPath(host), Path.GetFullPath(solution), Path.GetFullPath(file), args.ElementAtOrDefault(3));

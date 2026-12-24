@@ -23,18 +23,21 @@ internal static class Analysis
     /// <summary>The compiler's own problems and the colours, each found on its own thread.</summary>
     public static async Task<LanguageReply> CompilerAsync(LanguageReply reply, Document document, int position, CancellationToken stop)
     {
+        if (await document.GetSemanticModelAsync(stop).ConfigureAwait(false) is not { } model) return reply;
+        var problems = Task.Run(() => model.GetDiagnostics(cancellationToken: stop), stop);
+        var colors = ColorsAsync(document, position, stop);
+        await Task.WhenAll(problems, colors).ConfigureAwait(false);
+        return reply with { Problems = ProblemsOf(await problems.ConfigureAwait(false), document), Colors = await colors.ConfigureAwait(false) };
+    }
+
+    /// <summary>The colors of a file, or of a long one around a position.</summary>
+    public static async Task<CodeColor[]> ColorsAsync(Document document, int position, CancellationToken stop)
+    {
         var text = await document.GetTextAsync(stop).ConfigureAwait(false);
         var start = Math.Max(0, position - MostColoredCharacters / 2);
         var span = new TextSpan(start, Math.Min(MostColoredCharacters, text.Length - start));
-        if (await document.GetSemanticModelAsync(stop).ConfigureAwait(false) is not { } model) return reply;
-        var problems = Task.Run(() => model.GetDiagnostics(cancellationToken: stop), stop);
-        var colors = Task.WhenAll(PartsOf(span).Select(part => Task.Run(() => ColorsAsync(document, part, stop), stop)));
-        await Task.WhenAll(problems, colors).ConfigureAwait(false);
-        return reply with
-        {
-            Problems = ProblemsOf(await problems.ConfigureAwait(false), document),
-            Colors = [.. (await colors.ConfigureAwait(false)).SelectMany(part => part)],
-        };
+        var parts = await Task.WhenAll(PartsOf(span).Select(part => Task.Run(() => ColorsAsync(document, part, stop), stop))).ConfigureAwait(false);
+        return [.. parts.SelectMany(part => part)];
     }
 
     private static IEnumerable<TextSpan> PartsOf(TextSpan span)

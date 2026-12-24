@@ -999,7 +999,7 @@ if (args.Length == 2)
         }),
         ("project loading, definition, build and diagnostic navigation through the workbench", desktop =>
         {
-            desktop.WaitFor(() => desktop.HasLanguage && desktop.HasBox($"project:{desktop.ProjectPath}"), "The evaluated C# project did not appear.");
+            desktop.WaitFor(() => desktop.HasLanguage && desktop.HasBox($"project:{desktop.ProjectPath}"), "The evaluated C# project did not appear.", DesktopFixture.BuildLimit);
             var original = desktop.Text;
             desktop.GoTo(1, original.Length);
             desktop.Insert("void Use() {  } ");
@@ -1045,7 +1045,7 @@ if (args.Length == 2)
         }),
         ("references, a rename over files with one undo, format and fixes", desktop =>
         {
-            desktop.WaitFor(() => desktop.HasLanguage, "The C# service did not start.");
+            desktop.WaitFor(() => desktop.HasLanguage, "The C# service did not start.", DesktopFixture.BuildLimit);
             var original = desktop.Text;
             var second = File.ReadAllText(desktop.SecondPath);
             desktop.GoTo(1, "class A { ".Length + 1);
