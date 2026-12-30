@@ -34,6 +34,8 @@ internal sealed class SymbolIndex(ToolingMemory memory)
 {
     private const string Kept = "symbols of ";
     private const int MostFound = 200;
+    /// <summary>Something that every solution has, in a type and in a member.</summary>
+    private const string FirstSearch = "e.e";
     private const int RulesLength = 8;
     /// <summary>Where builds put the source they make.</summary>
     private static readonly string BuildFolder = $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}";
@@ -62,9 +64,10 @@ internal sealed class SymbolIndex(ToolingMemory memory)
                 if (document.FilePath is { } path && !path.Contains(BuildFolder, StringComparison.OrdinalIgnoreCase)) sources.TryAdd(path, source);
         }
 
+        bool isOther;
         lock (_gate)
         {
-            var isOther = _identity != identity;
+            isOther = _identity != identity;
             (_identity, _sources) = (identity, sources);
             var before = _reading;
             _reading = Task.Run(async () =>
@@ -78,6 +81,9 @@ internal sealed class SymbolIndex(ToolingMemory memory)
                 return files;
             });
         }
+
+        // The first search compiles the code of all others, and nobody is to wait for that.
+        if (isOther) _ = FindAsync(FirstSearch, [], CancellationToken.None);
     }
 
     /// <summary>Reads files again that were written since.</summary>
