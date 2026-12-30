@@ -53,18 +53,23 @@ internal static class Language
         Check(completion.Completion is { } members && members.Start == CompletionText.Length && members.Items.Any(item => item is { Label: "Read", Text: "Read", Origin: null }),
             "Completion omitted the referenced symbol.");
 
-        // The word grows while the list is shown, and the entry is accepted for the longer one.
+        // The word grows while the list is shown, and the entry is accepted for the longer one: also when a list for that was made meanwhile, which nobody has seen yet.
         const string TypeText = "\nCoun";
-        completion = await Request(LanguageOperation.Complete, appFile, TypeText.Length, [new DocumentSnapshot(appFile, 4, TypeText)]);
-        var counter = completion.Completion?.Items.SingleOrDefault(item => item.Label == "Counter" && item.Origin == "Example");
-        Check(counter is not null, "A type of another namespace was not offered.");
-        var accepted = await host.RequestAsync(Asked(LanguageOperation.Accept, appFile, TypeText.Length + 2, [new DocumentSnapshot(appFile, 5, TypeText + "te")]) with
+        const string LongerText = TypeText + "te";
+        var revision = 4;
+        foreach (var (isListedAgain, after) in new[] { (false, string.Empty), (true, string.Empty), (true, "\n// What follows.") })
         {
-            Subject = completion.Id, Item = counter!.Item,
-        }, stop);
-        var made = accepted.Edits.OrderByDescending(edit => edit.Start).ThenByDescending(edit => edit.Length).Aggregate(TypeText + "te", (text, edit) => text.Remove(edit.Start, edit.Length).Insert(edit.Start, edit.Text));
-        Check(made.TrimStart().StartsWith("using Example;", StringComparison.Ordinal) && made.EndsWith("Counter", StringComparison.Ordinal) && !made.Contains("Counterte", StringComparison.Ordinal),
-            $"Accepting a type of another namespace made '{made}'.");
+            completion = await Request(LanguageOperation.Complete, appFile, TypeText.Length, [new DocumentSnapshot(appFile, revision++, TypeText + after)]);
+            var counter = completion.Completion?.Items.SingleOrDefault(item => item.Label == "Counter" && item.Origin == "Example");
+            Check(counter is not null, "A type of another namespace was not offered.");
+            var longer = new DocumentSnapshot(appFile, revision++, LongerText + after);
+            if (isListedAgain) await Request(LanguageOperation.Complete, appFile, LongerText.Length, [longer]);
+            var accepted = await host.RequestAsync(Asked(LanguageOperation.Accept, appFile, LongerText.Length, [longer]) with { Subject = completion.Id, Item = counter!.Item }, stop);
+            var made = accepted.Edits.OrderByDescending(edit => edit.Start).ThenByDescending(edit => edit.Length).Aggregate(longer.Text, (text, edit) => text.Remove(edit.Start, edit.Length).Insert(edit.Start, edit.Text));
+            Check(made.TrimStart().StartsWith("using Example;", StringComparison.Ordinal) && made.EndsWith("\nCounter" + after, StringComparison.Ordinal),
+                $"Accepting a type of another namespace{(isListedAgain ? " after a newer list" : null)} made '{made}'.");
+        }
+
         Console.WriteLine("PASS unsaved cross-project analysis, definition, outline, parameters, hover, completion and import");
 
         // Many at once, some given up: each answer is its own request's, and the process stays.

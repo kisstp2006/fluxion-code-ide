@@ -54,7 +54,7 @@ internal sealed class Completer
         var text = await document.GetTextAsync(stop).ConfigureAwait(false);
         var grown = text.Length - (await listed.Document.GetTextAsync(stop).ConfigureAwait(false)).Length;
 
-        var change = await CompletionService.GetService(listed.Document)!.GetChangeAsync(listed.Document, listed.Items[item], cancellationToken: stop).ConfigureAwait(false);
+        var change = await CompletionService.GetService(listed.Document)!.GetChangeAsync(listed.Document, OwnItem(listed, item), cancellationToken: stop).ConfigureAwait(false);
         var edits = change.TextChanges.Select(edit =>
         {
             var isWord = edit.Span.Start <= listed.Span.Start && edit.Span.End >= listed.Span.End;
@@ -62,6 +62,14 @@ internal sealed class Completer
             return new CodeEdit(start, Math.Max(0, edit.Span.Length + (isWord ? grown : 0)), (edit.NewText ?? string.Empty).ReplaceLineEndings("\n"));
         }).ToArray();
         return (edits, change.NewPosition);
+    }
+
+    /// <summary>An entry with the place of its own list. The same object is in the lists made since, and each of them gave it another place.</summary>
+    private static CompletionItem OwnItem(Listed listed, int item)
+    {
+        var copy = listed.Items[item].WithTags([.. listed.Items[item].Tags]);
+        // Making a list is what gives an entry its place.
+        return CompletionList.Create(listed.Span, [copy]).ItemsList[0];
     }
 
     private static bool Fits(string text, string word)
