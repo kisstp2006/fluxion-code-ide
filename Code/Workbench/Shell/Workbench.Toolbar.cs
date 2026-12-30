@@ -68,7 +68,7 @@ public sealed partial class Workbench
             case "branch" when isWide && _branch is not null: DrawBranch(ui); break;
             case "search": DrawSearchBox(ui); break;
             case "target" when isWide && _projects.Length > 0:
-                if (TextButton(ui, part, "project", StartupProject?.Name ?? Word("toolbar.noTarget"), Word("build.startup"), opens: true)) Later(PickStartupProject);
+                if (TextButton(ui, part, "project", StartName ?? Word("toolbar.noTarget"), Word("build.startup"), opens: true)) Later(PickStartupProject);
                 break;
             case "configuration" when _width >= _metrics.NarrowToolbar && _workspaceProject is not null:
                 if (TextButton(ui, part, null, _configurationText.Of(Configuration, _locale, static (_, configuration) => TextOf(configuration)), Word("build.configuration"), opens: true)) Later(PickConfiguration);

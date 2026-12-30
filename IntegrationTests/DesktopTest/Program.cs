@@ -1610,7 +1610,7 @@ if (args.Length == 2)
             desktop.Check(desktop.Text.Contains("Version=\"1.1.0", StringComparison.Ordinal), $"The newest version is not the first: {desktop.Text}");
         }),
     ];
-    RunAll(languageTests, new ToolingPaths(Path.GetFullPath(args[0]), Path.GetFullPath(args[1])));
+    RunAll([.. languageTests, .. StartTests.WithService], new ToolingPaths(Path.GetFullPath(args[0]), Path.GetFullPath(args[1])));
 }
 Console.WriteLine($"{testCount - failed}/{testCount} desktop integration checks passed.");
 return failed == 0 ? 0 : 1;

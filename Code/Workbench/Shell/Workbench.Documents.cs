@@ -406,6 +406,7 @@ public sealed partial class Workbench
         RefreshGit();
         if (changes.Everything) RefreshWorkspace();
         if (changes.Everything || changes.Files.Any(static path => Path.GetFileName(path.AsSpan()).Equals(EditorConfig.FileName, StringComparison.OrdinalIgnoreCase))) ReadStyles();
+        if (changes.Everything || changes.Files.Any(static path => Path.GetFileName(path.AsSpan()).Equals(LaunchProfiles.FileName, StringComparison.OrdinalIgnoreCase))) ReadLaunchProfiles();
         if (changes.Folders.Count > 0) _filesAreFresh = false;
         foreach (var folder in changes.Folders)
             if (tree.Find(folder) is { IsLoaded: true, IsLoading: false } node) LoadFolder(node);

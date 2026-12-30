@@ -53,6 +53,7 @@ public sealed partial class Workbench
         }
 
         var framework = _framework;
+        string? profile = null;
         if (operation == BuildOperation.Run)
         {
             if ((only is null ? StartupProject : RunnableOf(only)) is not { } startup)
@@ -61,7 +62,7 @@ public sealed partial class Workbench
                 return false;
             }
 
-            (target, framework) = (startup.Path, startup.Framework);
+            (target, framework, profile) = (startup.Path, startup.Framework, ProfileOf(startup));
         }
         else if (only is not null)
         {
@@ -78,7 +79,7 @@ public sealed partial class Workbench
             else target = project.Path;
         }
 
-        var request = new BuildRequest(operation, target, Configuration, framework);
+        var request = new BuildRequest(operation, target, Configuration, framework, profile);
         var build = _build = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         var root = _tree.Root.Path;
         // What is a part of something else has what it needs on the disk.

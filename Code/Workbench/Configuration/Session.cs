@@ -43,8 +43,8 @@ public sealed record SavedWindow
     public int ActiveSide { get; set; }
 }
 
-/// <summary>What was picked for a solution: what it starts, and how it is built.</summary>
-public sealed record SolutionState(string Path, string? Startup, string? Framework, string? Configuration);
+/// <summary>What was picked for a solution: what it starts, with which launch profile, and how it is built.</summary>
+public sealed record SolutionState(string Path, string? Startup, string? Framework, string? Configuration, string? Profile = null);
 
 /// <summary>Where the bars and the panel are, and what they show.</summary>
 /// <remarks>The JSON reader keeps a default only where it can set the property later, so these are not init-only.</remarks>

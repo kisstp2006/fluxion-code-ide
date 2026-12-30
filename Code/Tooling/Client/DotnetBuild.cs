@@ -5,7 +5,8 @@ using Fluxion.Code.Tooling.Contracts;
 
 namespace Fluxion.Code.Tooling.Client;
 
-public sealed record BuildRequest(BuildOperation Operation, string Target, string Configuration, string? Framework);
+/// <param name="Profile">The launch profile to run with, or null for the project's first one.</param>
+public sealed record BuildRequest(BuildOperation Operation, string Target, string Configuration, string? Framework, string? Profile = null);
 
 public static class DotnetBuild
 {
@@ -78,6 +79,7 @@ public static class DotnetBuild
         {
             List<string> run = ["run", "--project", request.Target, "--configuration", configuration, "--no-build", .. platform];
             if (request.Framework is { Length: > 0 } framework) run.AddRange(["--framework", framework]);
+            if (request.Profile is { } profile) run.AddRange(["--launch-profile", profile]);
             return run;
         }
         if (operation == BuildOperation.Test)

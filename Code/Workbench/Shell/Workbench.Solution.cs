@@ -31,6 +31,11 @@ public sealed partial class Workbench
     private string? _pickedConfiguration;
 
     private readonly Label<string> _configurationText = new();
+    private readonly Label<(string Project, string? Profile)> _startupText = new();
+    /// <summary>The launch profile that was picked with the startup project.</summary>
+    private string? _launchProfile;
+    /// <summary>The launch profiles of the projects that have any.</summary>
+    private Dictionary<string, string[]> _launchProfiles = [];
 
     private string Configuration => _pickedConfiguration ?? _usualConfiguration;
     private void SwitchTree()
@@ -61,16 +66,63 @@ public sealed partial class Workbench
 
     private bool IsRunnable(string path) => Array.Exists(_projects, project => project.Runnable && project.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
 
-    private void SetStartup(ProjectInfo project)
+    private void SetStartup(ProjectInfo project, string? profile = null)
     {
-        _startup = (project.Path, project.Framework);
+        (_startup, _launchProfile) = ((project.Path, project.Framework), profile);
         KeepSolutionState();
-        Log("note.startup", project.Name);
+        Log("note.startup", NameOfStart(_locale, (project.Name, ToldProfile(project, profile))));
+    }
+
+    /// <summary>The launch profile that a project is run with: the picked one while the project has it, else its first one.</summary>
+    private string? ProfileOf(ProjectInfo project) => _launchProfiles.GetValueOrDefault(project.Path) is not { Length: > 0 } names ? null
+        : _launchProfile is { } picked && _startup?.Path == project.Path && names.Contains(picked) ? picked : names[0];
+
+    /// <summary>What Run starts, as the toolbar says it.</summary>
+    internal string? StartName => StartupProject is { } startup ? _startupText.Of((startup.Name, ToldProfile(startup, ProfileOf(startup))), _locale, NameOfStart) : null;
+
+    /// <summary>A profile is only told where there are several.</summary>
+    private string? ToldProfile(ProjectInfo project, string? profile) => _launchProfiles.GetValueOrDefault(project.Path) is { Length: > 1 } ? profile : null;
+
+    private static string NameOfStart(Locale locale, (string Project, string? Profile) start) => start.Profile is null ? start.Project : locale.Format("startup.withProfile", start.Project, start.Profile);
+
+    /// <summary>Reads which launch profiles the projects have that can be run.</summary>
+    private void ReadLaunchProfiles()
+    {
+        string[] runnable = [.. _projects.Where(static project => project.Runnable).Select(static project => project.Path).Distinct(StringComparer.OrdinalIgnoreCase)];
+        var turn = _workspaceTurn;
+        InBackground(() => runnable.Select(static path => (Path: path, Names: LaunchProfiles.NamesOf(path))).Where(static project => project.Names.Length > 0)
+            .ToDictionary(static project => project.Path, static project => project.Names, StringComparer.OrdinalIgnoreCase), profiles =>
+        {
+            if (turn == _workspaceTurn) _launchProfiles = profiles;
+        });
     }
 
     // ---- One workspace in place of another
 
     private DocumentTab[] Unsaved => [.. _tabs.Where(static tab => tab.Document.IsModified)];
+
+    /// <summary>What is open, for the programs that are started later. It may be asked on any thread.</summary>
+    public OpenWorkspace? Opened => _tree is { } tree && !_stop.IsCancellationRequested ? new OpenWorkspace(tree.Root.Path, _workspaceProject) : null;
+
+    /// <summary>Comes to the front with a file, as a program that was started later was asked to. It may be told on any thread.</summary>
+    public void ShowFromOutside(SourceLocation? place) => Post(() =>
+    {
+        if (!_options.IsUnseen)
+        {
+            if (_typed.Window.IsIconified) _typed.Window.Restore();
+            _typed.Window.Focus();
+        }
+
+        if (place is not null) Show(place);
+    });
+
+    /// <summary>Opens a file at its place. Without a line it is opened where it was.</summary>
+    public void Show(SourceLocation place)
+    {
+        if (!File.Exists(place.Path)) Notify(Tones.Bad, "note.openFailed", place.Path, new FileNotFoundException().Message);
+        else if (place.Line > 0) NavigateTo(place);
+        else RequestDocumentOpen(place.Path);
+    }
 
     /// <summary>Opens what was chosen or dropped: a folder or a solution in place of the open one, any other file as text.</summary>
     internal void RequestOpen(string path)
@@ -102,29 +154,6 @@ public sealed partial class Workbench
 
     /// <summary>Leaves nothing of the open workspace: no files, no places to go back to, no results.</summary>
     private void CloseWorkspace()
-    /// <summary>What is open, for the programs that are started later. It may be asked on any thread.</summary>
-    public OpenWorkspace? Opened => _tree is { } tree && !_stop.IsCancellationRequested ? new OpenWorkspace(tree.Root.Path, _workspaceProject) : null;
-
-    /// <summary>Comes to the front with a file, as a program that was started later was asked to. It may be told on any thread.</summary>
-    public void ShowFromOutside(SourceLocation? place) => Post(() =>
-    {
-        if (!_options.IsUnseen)
-        {
-            if (_typed.Window.IsIconified) _typed.Window.Restore();
-            _typed.Window.Focus();
-        }
-
-        if (place is not null) Show(place);
-    });
-
-    /// <summary>Opens a file at its place. Without a line it is opened where it was.</summary>
-    public void Show(SourceLocation place)
-    {
-        if (!File.Exists(place.Path)) Notify(Tones.Bad, "note.openFailed", place.Path, new FileNotFoundException().Message);
-        else if (place.Line > 0) NavigateTo(place);
-        else RequestDocumentOpen(place.Path);
-    }
-
     {
         _workspaceTurn++;
         // The one in front goes last, so that no other is shown for a moment.
@@ -144,7 +173,8 @@ public sealed partial class Workbench
         (_watcher, _gitWatcher, _repository, _branch, _git, _changeRows) = (null, null, null, null, null, []);
         _files = WorkspaceFileList.Empty;
         (_searchResult, _searchRows, _searchStop) = (null, [], null);
-        (_tree, _workspaceProject, _workspaceName, _framework, _startup, _pickedConfiguration) = (null, null, string.Empty, null, null, null);
+        (_tree, _workspaceProject, _workspaceName, _framework, _startup, _launchProfile, _pickedConfiguration) = (null, null, string.Empty, null, null, null, null);
+        _launchProfiles = [];
         // A tree that is still being put together is not taken either.
         _treeTurn++;
         (_solution, _solutionTree, _solutionIsRead) = (null, null, false);
@@ -194,12 +224,12 @@ public sealed partial class Workbench
         _workspaceName = Path.GetFileNameWithoutExtension(path);
         var state = _session.StateOf(path);
         _startup = state?.Startup is { } startup ? (startup, state.Framework ?? string.Empty) : null;
-        _pickedConfiguration = state?.Configuration;
+        (_launchProfile, _pickedConfiguration) = (state?.Profile, state?.Configuration);
     }
 
     private void KeepSolutionState()
     {
-        if (_workspaceProject is { } path) _session = _session.WithState(new SolutionState(path, _startup?.Path, _startup?.Framework, _pickedConfiguration));
+        if (_workspaceProject is { } path) _session = _session.WithState(new SolutionState(path, _startup?.Path, _startup?.Framework, _pickedConfiguration, _launchProfile));
     }
 
     // ---- The solution's own file, and its tree

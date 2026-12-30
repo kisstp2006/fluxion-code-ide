@@ -186,6 +186,7 @@ public sealed partial class Workbench
                     if (!reply.IsUnchanged)
                     {
                         TakeProjects(session, reply, sources, files);
+                        ReadLaunchProfiles();
                         ListPackages(stop);
                     }
 

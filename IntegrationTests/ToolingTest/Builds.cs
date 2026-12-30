@@ -17,6 +17,28 @@ internal static class Builds
             logger, (line, _) => output.Enqueue(line), problems.Enqueue, stop);
         Check(status == 0 && output.Contains("hello"), "Run did not produce the application's output.");
 
+        File.WriteAllText(appFile, "System.Console.WriteLine($\"{System.Environment.GetEnvironmentVariable(\"GREETING\")} {string.Join(',', args)}\");");
+        var profiles = Path.Combine(Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(appProject)!, "Properties")).FullName, LaunchProfiles.FileName);
+        File.WriteAllText(profiles, """
+            {
+              // Only those that start the project are told.
+              "profiles": {
+                "Usual": { "commandName": "Project", "environmentVariables": { "GREETING": "usual" } },
+                "Of the web": { "commandName": "IISExpress" },
+                "With \"words\"": { "commandName": "Project", "commandLineArgs": "one two", "environmentVariables": { "GREETING": "other" } },
+              }
+            }
+            """);
+        var names = LaunchProfiles.NamesOf(appProject);
+        Check(names is ["Usual", "With \"words\""], $"The launch profiles are {string.Join(", ", names)}.");
+        status = await DotnetBuild.RunAsync(sdk, new BuildRequest(BuildOperation.Run, appProject, "Debug", null, names[1]),
+            logger, (line, _) => output.Enqueue(line), problems.Enqueue, stop);
+        Check(status == 0 && output.Contains("other one,two"), $"The program was not run with its profile. {string.Join(Environment.NewLine, output)}");
+        File.WriteAllText(profiles, "{ this is no JSON");
+        Check(LaunchProfiles.NamesOf(appProject).Length == 0, "A file that cannot be read has profiles.");
+        File.Delete(profiles);
+        Check(LaunchProfiles.NamesOf(appProject).Length == 0, "A project without a file has profiles.");
+
         foreach (var operation in new[] { BuildOperation.Clean, BuildOperation.Restore, BuildOperation.Rebuild })
         {
             status = await DotnetBuild.RunAsync(sdk, new BuildRequest(operation, solution, "Debug", null),
