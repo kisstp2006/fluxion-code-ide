@@ -1526,7 +1526,7 @@ if (args.Length == 2)
             var details = desktop.BoxOf("package-details");
             desktop.Check(desktop.BoxOf("packages-accept").Y >= details.Y + details.Height, "The button scrolls with what is told of the package.");
             desktop.Click("packages-accept");
-            desktop.WaitFor(() => desktop.Output.Any(static line => line.Contains("taken back", StringComparison.Ordinal) && line.Contains("Missing", StringComparison.Ordinal)), "It was not told why the package cannot be had.", DesktopFixture.BuildLimit);
+            desktop.WaitFor(() => desktop.Output.Any(static line => line.Contains("could not be restored", StringComparison.Ordinal) && line.Contains("Missing", StringComparison.Ordinal)), "It was not told why the package cannot be had.", DesktopFixture.BuildLimit);
             desktop.WaitFor(() => File.ReadAllText(tool) == before && !desktop.IsBuilding && !desktop.IsReadingProjects, "The change was not taken back.", DesktopFixture.BuildLimit);
 
             // Without the network the rest goes on: what is asked is asked beside it.
@@ -1546,11 +1546,11 @@ if (args.Length == 2)
             var own = PackageFeed.PersonsOwn;
             desktop.Run("app.settings");
             desktop.WaitFor(() => desktop.HasBox("settings-search"), "The settings did not open.");
-            desktop.Fill("settings-search", "newer packages");
+            desktop.Fill("settings-search", "package updates");
             desktop.WaitFor(() => desktop.HasBox("packages.lookForUpdates"), "Looking for newer packages cannot be switched on.");
             desktop.Click("packages.lookForUpdates");
             var tool = desktop.WritePackageSolution(out _, own: """<ItemGroup><PackageReference Include="Alpha" Version="1.0.0" /></ItemGroup>""", hasGone: true)[2];
-            desktop.WaitFor(() => desktop.Output.Any(static line => line.Contains("newer versions of 1", StringComparison.Ordinal)), "Newer packages are not told of.", DesktopFixture.BuildLimit);
+            desktop.WaitFor(() => desktop.Output.Any(static line => line.Contains("updates available: 1", StringComparison.Ordinal)), "Newer packages are not told of.", DesktopFixture.BuildLimit);
             desktop.Run("packages.manage");
             desktop.WaitFor(() => desktop.HasBox("packages:updates"), "The page of packages did not open.");
             desktop.Click("packages:updates");
