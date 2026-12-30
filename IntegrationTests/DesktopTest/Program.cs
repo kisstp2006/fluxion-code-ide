@@ -1007,7 +1007,7 @@ var unservedTests = new (string Name, Action<DesktopFixture> Run)[]
 };
 
 var testCount = 0;
-RunAll([.. tests, .. ViewTests.All, .. SideTests.All, .. TabTests.All, .. WindowTests.All, .. BarTests.All, .. TreeTests.All, .. TemplateTests.All, .. ProfileTests.All, .. MarkdownTests.All, .. StartTests.All], null);
+RunAll([.. tests, .. ViewTests.All, .. SideTests.All, .. TabTests.All, .. WindowTests.All, .. BarTests.All, .. TreeTests.All, .. TemplateTests.All, .. ProfileTests.All, .. MarkdownTests.All, .. StartTests.All, .. FluxionTests.All], null);
 RunAll(unservedTests, new ToolingPaths("none.dll", "none.dll"));
 
 void RunAll((string Name, Action<DesktopFixture> Run)[] all, ToolingPaths? tooling)
@@ -1610,7 +1610,7 @@ if (args.Length == 2)
             desktop.Check(desktop.Text.Contains("Version=\"1.1.0", StringComparison.Ordinal), $"The newest version is not the first: {desktop.Text}");
         }),
     ];
-    RunAll([.. languageTests, .. StartTests.WithService], new ToolingPaths(Path.GetFullPath(args[0]), Path.GetFullPath(args[1])));
+    RunAll([.. languageTests, .. StartTests.WithService, .. FluxionTests.WithService], new ToolingPaths(Path.GetFullPath(args[0]), Path.GetFullPath(args[1])));
 }
 Console.WriteLine($"{testCount - failed}/{testCount} desktop integration checks passed.");
 return failed == 0 ? 0 : 1;
@@ -1683,7 +1683,9 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
             using var fonts = data.LoadFonts();
             using var editor = new EditorView(graphics, fonts, EditorDocument.Open(firstPath));
             var clipboard = new KeptClipboard();
-            using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions { WorkspaceRoot = workspace.FullName, Tooling = tooling is null ? null : tooling with { Memory = MemoryOf(user) }, Scale = Scale, Clipboard = clipboard, IsUnseen = true });
+            // What is deleted here does not go to the bin of the person.
+            var trash = Directory.CreateDirectory(System.IO.Path.Combine(user, "Trash")).FullName;
+            using var workbench = new Workbench(context, window, graphics, editor, data, new WorkbenchOptions { WorkspaceRoot = workspace.FullName, Tooling = tooling is null ? null : tooling with { Memory = MemoryOf(user) }, Scale = Scale, Clipboard = clipboard, IsUnseen = true, Trash = path => File.Move(path, System.IO.Path.Combine(trash, System.IO.Path.GetFileName(path)), overwrite: true) });
             var desktop = new DesktopFixture(window, graphics, editor, workbench, workspace.FullName, firstPath, secondPath, folderPath, childPath) { Clipboard = clipboard };
             desktop.Draw();
             desktop.Draw();

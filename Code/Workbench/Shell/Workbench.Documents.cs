@@ -363,6 +363,7 @@ public sealed partial class Workbench
         _tree = new WorkspaceTree(_tree.Root.Path);
         LoadFolder(_tree.Root);
         FindRepository();
+        FindFluxionProject();
         Watch();
     }
 
@@ -405,12 +406,15 @@ public sealed partial class Workbench
         TellService(changes);
         RefreshGit();
         if (changes.Everything) RefreshWorkspace();
-        if (changes.Everything || changes.Files.Any(static path => Path.GetFileName(path.AsSpan()).Equals(EditorConfig.FileName, StringComparison.OrdinalIgnoreCase))) ReadStyles();
-        if (changes.Everything || changes.Files.Any(static path => Path.GetFileName(path.AsSpan()).Equals(LaunchProfiles.FileName, StringComparison.OrdinalIgnoreCase))) ReadLaunchProfiles();
+        if (Changed(EditorConfig.FileName)) ReadStyles();
+        if (Changed(LaunchProfiles.FileName)) ReadLaunchProfiles();
+        if (Changed(FluxionProject.FileName)) FindFluxionProject();
         if (changes.Folders.Count > 0) _filesAreFresh = false;
         foreach (var folder in changes.Folders)
             if (tree.Find(folder) is { IsLoaded: true, IsLoading: false } node) LoadFolder(node);
         CheckDisk(path => changes.Everything || changes.Files.Contains(path));
+
+        bool Changed(string name) => changes.Everything || changes.Files.Any(path => Path.GetFileName(path.AsSpan()).Equals(name, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Reads files again that somebody else wrote, but for those with changes of their own.</summary>
@@ -481,16 +485,21 @@ public sealed partial class Workbench
         var name = Path.GetFileName(from);
         AskForName(_locale.Format("dialog.renameTitle", name), Path.GetDirectoryName(from)!, name, "dialog.rename", to =>
         {
-            var inside = _tabs.Where(tab => IsWithin(tab.Document.Path, from)).ToArray();
+            var companions = _nesting.CompanionsOf(from, File.Exists).ToArray();
+            var inside = _tabs.Where(tab => IsWithin(tab.Document.Path, from) || companions.Any(ending => tab.Document.Path.Equals(from + ending, StringComparison.OrdinalIgnoreCase))).ToArray();
             AskToSave([.. inside.Where(tab => tab.Document.IsModified)], () => ChangeDisk(to, () =>
             {
+                // Nothing is moved unless all of it can be.
+                if (!from.Equals(to, StringComparison.OrdinalIgnoreCase) && Array.Find(companions, ending => Path.Exists(to + ending)) is { } taken)
+                    throw new IOException(_locale.Format("note.exists", Path.GetFileName(to + taken)));
                 if (Directory.Exists(from)) Directory.Move(from, to);
                 else File.Move(from, to);
+                foreach (var ending in companions) File.Move(from + ending, to + ending);
                 MoveInTree(from, to);
                 foreach (var tab in inside)
                 {
                     RemoveTab(tab);
-                    RequestDocumentOpen(tab.Document.Path.Equals(from, StringComparison.OrdinalIgnoreCase) ? to : Path.Combine(to, Path.GetRelativePath(from, tab.Document.Path)));
+                    RequestDocumentOpen(to + tab.Document.Path[from.Length..]);
                 }
             }));
         });
@@ -499,13 +508,15 @@ public sealed partial class Workbench
     private void DeleteTarget()
     {
         if (TargetPath is not { } path) return;
-        Ask(new Question(_locale.Format("dialog.deleteTitle", Path.GetFileName(path)), Word("dialog.deleteHint"),
+        string[] all = [path, .. _nesting.CompanionsOf(path, File.Exists).Select(ending => path + ending)];
+        var hint = all.Length == 1 ? Word("dialog.deleteHint") : _locale.Format("dialog.deleteAlso", string.Join(", ", all[1..].Select(Path.GetFileName)));
+        Ask(new Question(_locale.Format("dialog.deleteTitle", Path.GetFileName(path)), hint,
         [
             new Answer("dialog.delete", () => ChangeDisk(path, () =>
             {
-                Places.Trash(path);
+                foreach (var gone in all) _options.Trash(gone);
                 MoveInTree(path, null);
-                foreach (var tab in _tabs.Where(tab => IsWithin(tab.Document.Path, path)).ToArray()) RemoveTab(tab);
+                foreach (var tab in _tabs.Where(tab => Array.Exists(all, gone => IsWithin(tab.Document.Path, gone))).ToArray()) RemoveTab(tab);
             }), IsDanger: true),
         ]));
     }

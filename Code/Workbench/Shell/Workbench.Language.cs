@@ -35,6 +35,7 @@ public sealed partial class Workbench
     private ProjectInfo[] _projects = [];
     /// <summary>The files that are compiled, and all that the projects have.</summary>
     private HashSet<string> _sources = [], _projectFiles = [];
+    private static readonly EnumerationOptions EveryFile = new() { RecurseSubdirectories = true, IgnoreInaccessible = true };
     /// <summary>Whether the projects changed while they were being evaluated.</summary>
     private bool _refreshes, _refreshAgain;
     private CancellationTokenSource? _refreshStop;
@@ -244,19 +245,26 @@ public sealed partial class Workbench
             return;
         }
 
-        var (sources, files) = (_sources, _projectFiles);
+        var (sources, files, game) = (_sources, _projectFiles, _fluxionProject);
         string[] homes = [.. _projects.Select(static project => Path.GetDirectoryName(project.Path)!).Distinct(StringComparer.OrdinalIgnoreCase)];
         InBackground(() => changes.Everything || changes.Projects || changes.Entries.Any(HasOtherSources), hasOthers =>
         {
             if (hasOthers) RefreshProjects();
         });
-        string[] written = [.. changes.Files.Where(path => sources.Contains(path) && TabOf(path) is null)];
+        // The service has the text of open code, but not that of other files. It takes note of those that came or went before the projects are evaluated.
+        string[] written = [.. changes.Files.Union(changes.Entries.Where(files.Contains), StringComparer.OrdinalIgnoreCase).Where(path => sources.Contains(path) ? changes.Files.Contains(path) && TabOf(path) is null
+            : files.Contains(path) || IsOfGame(path) || Path.GetFileName(path.AsSpan()).Equals(EditorConfig.FileName, StringComparison.OrdinalIgnoreCase))];
         if (written.Length == 0) return;
         _ = AskHost(host, CaptureRequest(LanguageOperation.Reread, written[0]) with { Files = written }, _ => _analyzed = null, host.Token);
 
-        // A folder that is gone took its files with it.
-        bool HasOtherSources(string path) => Path.GetExtension(path).Equals(CSharpExtension, StringComparison.OrdinalIgnoreCase) ? File.Exists(path) != sources.Contains(path)
-            : File.Exists(path) ? !files.Contains(path) && Array.Exists(homes, home => IsWithin(path, home)) : !Directory.Exists(path) && files.Any(file => IsWithin(file, path));
+        // A folder that came or went is only told of by its own name.
+        bool HasOtherSources(string path) => File.Exists(path) ? IsNew(path)
+            : Directory.Exists(path) ? Directory.EnumerateFiles(path, "*", EveryFile).Any(IsNew)
+            : files.Any(file => IsWithin(file, path));
+
+        bool IsNew(string path) => !files.Contains(path) && (Path.GetExtension(path).Equals(CSharpExtension, StringComparison.OrdinalIgnoreCase) || IsOfGame(path) || Array.Exists(homes, home => IsWithin(path, home)));
+
+        bool IsOfGame(string path) => game is not null && _layout.FluxionSources.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase) && IsWithin(path, game);
     }
 
     private bool IsCSharp(EditorDocument document) => Path.GetExtension(document.Path.AsSpan()).Equals(CSharpExtension, StringComparison.OrdinalIgnoreCase);

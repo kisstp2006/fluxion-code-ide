@@ -139,7 +139,17 @@ public sealed record WorkbenchLayout
     public required string[] ProfileCommands { get; init; }
     /// <summary>The icon of each kind of entry in the tree of a solution.</summary>
     public required Dictionary<SolutionNodeKind, string> TreeIcons { get; init; }
+    /// <summary>The icons of files that do not have the one of their language.</summary>
+    public required FileIcons[] FileIcons { get; init; }
+    /// <summary>Where the editor of the Fluxion engine is looked for: paths with variables of the system, or names of programs.</summary>
+    public required string[] FluxionEditors { get; init; }
+    /// <summary>The extensions of what code is generated from in a project of the engine, wherever in it the files are.</summary>
+    public required string[] FluxionSources { get; init; }
 }
+
+/// <summary>What the files with some extensions look like in lists.</summary>
+/// <param name="Color">One of the theme's colors for code, or null for a quiet one.</param>
+public sealed record FileIcons(string Icon, string? Color, string[] Extensions);
 
 /// <summary>A file that can be added to a project.</summary>
 /// <param name="Name">What it is called unless it is told otherwise.</param>
@@ -302,6 +312,18 @@ public sealed class WorkbenchData
     {
         if (_languageByName.TryGetValue(name, out var known)) return known;
         return _languageByName[name] = FindLanguage(name);
+    }
+
+    private const string UsualFileIcon = "file";
+    private readonly Dictionary<string, (string Icon, string? Color)> _iconByName = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The icon of a file, by its name without folders, and the color for code that it has, if any.</summary>
+    public (string Icon, string? Color) IconOf(string name)
+    {
+        if (_iconByName.TryGetValue(name, out var known)) return known;
+        var extension = Path.GetExtension(name);
+        var own = Array.Find(Layout.FileIcons, icons => icons.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase));
+        return _iconByName[name] = own is not null ? (own.Icon, own.Color) : LanguageOf(name) is { } language ? (language.Icon, language.IconColor) : (UsualFileIcon, null);
     }
 
     private LanguageDefinition? FindLanguage(string name)

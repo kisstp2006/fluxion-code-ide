@@ -134,7 +134,7 @@ public sealed partial class Workbench
         [
             new Answer("git.discard", () => TellGit((repository, stop) =>
             {
-                if (isNew) Places.Trash(file.Path);
+                if (isNew) _options.Trash(file.Path);
                 else repository.Discard([file.Path], stop);
             }), IsDanger: true),
         ]));

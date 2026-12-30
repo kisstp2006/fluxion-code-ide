@@ -28,6 +28,7 @@ public sealed partial class Workbench
         AddGoCommands();
         AddBuildCommands();
         AddTerminalCommands();
+        AddFluxionCommands();
         AddGitCommands();
         AddSideCommands();
         AddListCommands();

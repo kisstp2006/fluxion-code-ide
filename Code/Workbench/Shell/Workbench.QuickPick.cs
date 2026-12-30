@@ -105,12 +105,12 @@ public sealed partial class Workbench
         var active = ActiveTab;
         IEnumerable<string> paths = query.Length == 0
             ? _tabs.Where(tab => tab != active && !tab.Document.IsReadOnly).Select(tab => tab.Document.Path)
-            : WorkspaceFiles.Rank(root, _files.Paths, query, MostQuickFiles);
+            : WorkspaceFiles.Rank(root, _files.Paths, query, MostQuickFiles, _nesting.IsCompanion);
         return paths.Select(path =>
         {
             var folder = Path.GetDirectoryName(path)!;
             var shown = root.Length > 0 && IsWithin(folder, root) ? Path.GetRelativePath(root, folder) : folder;
-            return new QuickItem($"quick-open-result:{path}", _data.LanguageOf(Path.GetFileName(path))?.Icon ?? "file", Path.GetFileName(path),
+            return new QuickItem($"quick-open-result:{path}", _data.IconOf(Path.GetFileName(path)).Icon, Path.GetFileName(path),
                 shown == "." ? string.Empty : shown, () => RequestDocumentOpen(path));
         }).ToList();
     }

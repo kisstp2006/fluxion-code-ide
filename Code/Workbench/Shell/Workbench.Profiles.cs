@@ -96,7 +96,7 @@ public sealed partial class Workbench
         else PickFrom("quick.deleteProfile", names, static name => (name, string.Empty), static _ => false, name =>
             Ask(new Question(_locale.Format("dialog.deleteTitle", name), Word("dialog.deleteHint"), [new Answer("dialog.delete", () => InBackground(() =>
             {
-                Places.Trash(_profiles!.FileOf(name));
+                _options.Trash(_profiles!.FileOf(name));
                 return name;
             }, static _ => { }), IsDanger: true)])));
     });

@@ -175,6 +175,7 @@ public sealed partial class Workbench
         (_searchResult, _searchRows, _searchStop) = (null, [], null);
         (_tree, _workspaceProject, _workspaceName, _framework, _startup, _launchProfile, _pickedConfiguration) = (null, null, string.Empty, null, null, null, null);
         _launchProfiles = [];
+        (_fluxionProject, _sceneOfTarget) = (null, default);
         // A tree that is still being put together is not taken either.
         _treeTurn++;
         (_solution, _solutionTree, _solutionIsRead) = (null, null, false);

@@ -64,7 +64,7 @@ public static class WorkspaceFiles
     }
 
     /// <summary>The files that fit a query, the closest first: name before path, short before long.</summary>
-    public static List<string> Rank(string root, IReadOnlyList<string> files, string query, int most)
+    public static List<string> Rank(string root, IReadOnlyList<string> files, string query, int most, Predicate<string>? isLeftOut = null)
     {
         var wanted = query.Trim().Replace('/', Path.DirectorySeparatorChar);
         if (wanted.Length == 0) return [];
@@ -72,7 +72,7 @@ public static class WorkspaceFiles
         foreach (var path in files)
         {
             var rank = RankOf(path.AsSpan(Math.Min(root.Length, path.Length)), wanted);
-            if (rank != NoMatch) found.Add((rank, path.Length, path));
+            if (rank != NoMatch && isLeftOut?.Invoke(path) != true) found.Add((rank, path.Length, path));
         }
 
         found.Sort(static (left, right) => left.Rank != right.Rank ? left.Rank.CompareTo(right.Rank)

@@ -209,9 +209,8 @@ public sealed partial class Workbench
 
     private (string Icon, Color Color) FileIcon(Ui ui, string name)
     {
-        var language = _data.LanguageOf(name);
-        var color = language?.IconColor is { } known ? _theme.CodeColors[known] : ui.Ink(Inks.DimText);
-        return (language?.Icon ?? "file", color);
+        var (icon, color) = _data.IconOf(name);
+        return (icon, color is null ? ui.Ink(Inks.DimText) : _theme.CodeColors[color]);
     }
 
     private void DrawOutline(Ui ui)

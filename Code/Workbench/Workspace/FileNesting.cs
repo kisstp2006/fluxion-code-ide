@@ -4,7 +4,7 @@ namespace Fluxion.Code.Workbench.Workspace;
 /// <summary>Which files go under which in the trees, by the ends of their names.</summary>
 public sealed class FileNesting
 {
-    private const string AnyPart = ".*";
+    private const string AnyPart = ".*", AnyFile = "*";
     /// <summary>How many files can be under each other. Two that say so of one another end there.</summary>
     public const int MostDeep = 8;
     private readonly (string End, string Over)[] _rules;
@@ -13,7 +13,8 @@ public sealed class FileNesting
 
     /// <summary>
     /// Reads rules such as ".xaml.cs = .xaml, .*.cs = .cs": what ends with the first goes under the same name with the second.
-    /// A star stands for any parts of a name. What is no rule is passed over.
+    /// A star stands for any parts of a name, and alone for any file: with ".uid = *" the file "hero.png.uid" goes under "hero.png".
+    /// What is no rule is passed over.
     /// </summary>
     public static FileNesting Parse(string text) => new([.. text.Split(',').Select(static rule => rule.Split('=', StringSplitOptions.TrimEntries))
         .Where(static rule => rule is [{ Length: > 0 }, { Length: > 0 }]).Select(static rule => (rule[0], rule[1]))]);
@@ -29,6 +30,12 @@ public sealed class FileNesting
             var rest = hasAnyPart ? end[AnyPart.Length..] : end;
             if (!path.EndsWith(rest, StringComparison.OrdinalIgnoreCase)) continue;
             var stem = path[..^rest.Length];
+            if (over == AnyFile)
+            {
+                if (stem.Length > 0 && exists(stem)) return stem;
+                continue;
+            }
+
             if (!hasAnyPart)
             {
                 if (stem + over is var owner && owner != path && exists(owner)) return owner;
@@ -46,6 +53,13 @@ public sealed class FileNesting
 
         return null;
     }
+
+    /// <summary>The endings of the files that belong to a file whatever it is, and go where it goes.</summary>
+    public IEnumerable<string> CompanionsOf(string path, Func<string, bool> exists) =>
+        _rules.Where(rule => rule.Over == AnyFile && exists(path + rule.End)).Select(static rule => rule.End);
+
+    /// <summary>Whether a file only belongs to another one, by its name.</summary>
+    public bool IsCompanion(string path) => Array.Exists(_rules, rule => rule.Over == AnyFile && path.EndsWith(rule.End, StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>What a person looks for by a part of its name. Of several words each has to be in it.</summary>

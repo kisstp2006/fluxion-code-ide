@@ -146,7 +146,7 @@ public sealed partial class Workbench
         {
             // A file that was made goes where it can be had back from.
             foreach (var file in closed.Where(file => undo && file.Before is null && File.Exists(file.Path)).ToArray())
-                ChangeDisk(file.Path, () => Places.Trash(file.Path));
+                ChangeDisk(file.Path, () => _options.Trash(file.Path));
             foreach (var path in skipped.Concat(left)) Notify(Tones.Warning, "changes.kept", Path.GetFileName(path));
             set.Stepped?.Invoke();
         }, error => Notify(Tones.Bad, "changes.failed", error.Message));

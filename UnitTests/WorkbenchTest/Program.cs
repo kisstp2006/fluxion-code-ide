@@ -45,6 +45,7 @@ var checks = new List<(string Name, Action Run)>
     ("a theme takes another accent and tint, and its words stay readable", ThemeLooks.TakeAnAccent),
     ("the dark theme has the colors of the Fluxion editor", ThemeLooks.MatchTheEditor),
     ("a theme follows how the Fluxion editor is set", () => WithWorkspace(ThemeLooks.FollowTheEditor)),
+    ("a project of the Fluxion engine is found around a folder, and the editor for it", () => WithWorkspace(FluxionProjects.Find)),
     ("a start knows its workspace and the place in a file", () => WithWorkspace(Starting.KnowWhatToOpen)),
     ("a start is handed to the window that has its workspace open", () => WithWorkspace(Starting.FindTheWindow)),
     ("every icon is a drawing of the program's own font", IconsAreDrawn),
@@ -371,6 +372,8 @@ static void DataIsWhole()
     foreach (var theme in data.Themes.Values)
         foreach (var color in data.Syntax.Values.Concat(data.Languages.Select(language => language.IconColor).OfType<string>()))
             if (!theme.CodeColors.ContainsKey(color)) throw new InvalidOperationException($"{theme.Id} has no colour {color}.");
+    foreach (var file in layout.FileIcons)
+        if (!data.Icons.Own.ContainsKey(file.Icon) || file.Color is { } own && !data.Themes.Values.All(theme => theme.CodeColors.ContainsKey(own))) throw new InvalidOperationException($"The files {file.Extensions[0]} have an unknown icon or color.");
     foreach (var command in layout.Tints.Keys)
         if (!layout.Icons.ContainsKey(command)) throw new InvalidOperationException($"The tint of {command} is on nothing.");
     Equal(0, new Keymap(data).Unknown.Count);

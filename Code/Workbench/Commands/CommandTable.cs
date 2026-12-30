@@ -2,10 +2,12 @@
 namespace Fluxion.Code.Workbench.Commands;
 
 /// <summary>One thing the program can do. Its words, icon, keys and places are data, found by its id.</summary>
-public sealed class Command(string id, Action run, Func<bool>? isEnabled, Func<bool>? isOn)
+public sealed class Command(string id, Action run, Func<bool>? isEnabled, Func<bool>? isOn, Func<bool>? isShown)
 {
     public string Id { get; } = id;
-    public bool IsEnabled => isEnabled?.Invoke() ?? true;
+    public bool IsEnabled => IsShown && (isEnabled?.Invoke() ?? true);
+    /// <summary>Whether there is a use for it in what is open. Without one it is in no menu.</summary>
+    public bool IsShown => isShown?.Invoke() ?? true;
     /// <summary>Whether it is a switch that is on now, such as a panel that is shown.</summary>
     public bool IsOn => isOn?.Invoke() ?? false;
     public bool IsSwitch => isOn is not null;
@@ -25,8 +27,8 @@ public sealed class CommandTable
 
     public IReadOnlyCollection<Command> All => _commands.Values;
 
-    public void Add(string id, Action run, Func<bool>? isEnabled = null, Func<bool>? isOn = null) =>
-        _commands.Add(id, new Command(id, run, isEnabled, isOn));
+    public void Add(string id, Action run, Func<bool>? isEnabled = null, Func<bool>? isOn = null, Func<bool>? isShown = null) =>
+        _commands.Add(id, new Command(id, run, isEnabled, isOn, isShown));
 
     public void Remove(string id) => _commands.Remove(id);
 

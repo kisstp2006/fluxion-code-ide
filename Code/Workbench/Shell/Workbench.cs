@@ -30,6 +30,8 @@ public sealed record WorkbenchOptions
     public IClipboard? Clipboard { get; init; }
     /// <summary>Whether further windows stay hidden and are drawn into pictures, for tests.</summary>
     public bool IsUnseen { get; init; }
+    /// <summary>What takes a file or folder that is deleted: the system's bin.</summary>
+    public Action<string> Trash { get; init; } = Places.Trash;
 }
 
 /// <summary>

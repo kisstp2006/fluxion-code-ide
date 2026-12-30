@@ -74,7 +74,7 @@ public sealed partial class Workbench
                 if (TextButton(ui, part, null, _configurationText.Of(Configuration, _locale, static (_, configuration) => TextOf(configuration)), Word("build.configuration"), opens: true)) Later(PickConfiguration);
                 break;
             default:
-                if (_commands.Find(part) is not null) CommandButton(ui, "tool", part, color: TintOf(ui, part));
+                if (_commands.Find(part) is { IsShown: true }) CommandButton(ui, "tool", part, color: TintOf(ui, part));
                 break;
         }
     }
@@ -171,15 +171,20 @@ public sealed partial class Workbench
 
     private void DrawEntries(Ui ui, byte[] place, string[] items)
     {
+        // A line only stands between entries, whichever of them there are.
+        var (hasEntry, needsLine) = (false, false);
         foreach (var item in items)
         {
             if (item == WorkbenchLayout.Separator)
             {
-                ui.Separator();
+                needsLine = hasEntry;
                 continue;
             }
 
             var command = _commands.Find(item)!;
+            if (!command.IsShown) continue;
+            if (needsLine) ui.Separator();
+            (hasEntry, needsLine) = (true, false);
             var icon = _layout.Icons.TryGetValue(item, out var name) ? IconOf(name) : (ushort)0;
             if (!ui.Entry(_text.Id("entry", item), _text[Word(item)], new EntryOptions
                 {

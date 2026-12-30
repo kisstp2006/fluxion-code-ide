@@ -18,6 +18,13 @@ internal static class FileTrees
         Check(null, ".editorconfig", "Shell.cs");
         Require(FileNesting.Parse(string.Empty).OwnerOf("Shell.Tabs.cs", static _ => true) is null, "Without rules something is nested.");
 
+        // A star stands for any file: what has the whole name of another one and then the ending goes with it.
+        var companions = FileNesting.Parse(".uid = *, .import = *, .*.json = .json");
+        string[] art = ["hero.png", "hero.png.uid", "hero.png.import", "hero.json", "lost.png.uid"];
+        Require(companions.OwnerOf("hero.png.uid", art.Contains) == "hero.png" && companions.OwnerOf("lost.png.uid", art.Contains) is null && companions.OwnerOf(".uid", static _ => true) is null, "A companion is not under its file.");
+        Require(string.Join('|', companions.CompanionsOf("hero.png", art.Contains)) == ".uid|.import" && !companions.CompanionsOf("hero.json", art.Contains).Any(), "The companions of a file are not found.");
+        Require(companions.IsCompanion("hero.png.uid") && !companions.IsCompanion("hero.png") && !companions.IsCompanion("hero.a.json"), "It is not known what goes with another file.");
+
         static void Check(string? expected, string name, params string[] files) =>
             Require(Nesting.OwnerOf(name, file => files.Contains(file)) == expected, $"{name} is not under {expected ?? "nothing"}.");
     }
