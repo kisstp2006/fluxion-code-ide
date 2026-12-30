@@ -37,6 +37,8 @@ if (!model.Projects.Any(project => project.Documents.Contains(path, StringCompar
 Console.WriteLine($"first completion      {await Time(LanguageOperation.Complete):0} ms");
 Console.WriteLine($"first analysis        {await Time(LanguageOperation.Analyze):0} ms");
 Console.WriteLine($"first analyzers       {await Time(LanguageOperation.Lint):0} ms");
+// As after each file that comes or goes.
+Console.WriteLine($"projects read again   {await Time(LanguageOperation.Refresh):0} ms, {await Time(LanguageOperation.Refresh):0} ms");
 await Measure("completion alone", () => Time(LanguageOperation.Complete));
 await Measure("analysis alone", () => Time(LanguageOperation.Analyze));
 await Measure("analyzers alone", () => Time(LanguageOperation.Lint));

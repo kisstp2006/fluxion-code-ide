@@ -271,15 +271,23 @@ internal sealed class CSharpSession(ToolingMemory memory)
     private void Reread(string[] paths)
     {
         var closed = paths.Where(path => !_texts.ContainsKey(path)).ToArray();
-        _model = _model with { Solution = FromDisk(_model.Solution, closed) };
-        _views = _views?.Changed(solution => FromDisk(solution, closed));
+        var (model, change) = _model.WithFiles(closed);
+        _model = model with { Solution = FromDisk(model.Solution, closed) };
+        _views = _views?.Changed(solution => FromDisk(change(solution), closed));
     }
 
     private static Solution FromDisk(Solution solution, params ReadOnlySpan<string> paths)
     {
         foreach (var path in paths)
+        {
+            var loader = new FileTextLoader(path, null);
             foreach (var id in solution.GetDocumentIdsWithFilePath(path))
-                if (solution.GetDocument(id) is not null) solution = solution.WithDocumentTextLoader(id, new FileTextLoader(path, null), PreservationMode.PreserveValue);
+                solution = solution.ContainsDocument(id) ? solution.WithDocumentTextLoader(id, loader, PreservationMode.PreserveValue)
+                    : solution.ContainsAdditionalDocument(id) ? solution.WithAdditionalDocumentTextLoader(id, loader, PreservationMode.PreserveValue)
+                    : solution.ContainsAnalyzerConfigDocument(id) ? solution.WithAnalyzerConfigDocumentTextLoader(id, loader, PreservationMode.PreserveValue)
+                    : solution;
+        }
+
         return solution;
     }
 

@@ -10,7 +10,8 @@ namespace Fluxion.Code.Tooling.Host.Projects;
 
 /// <summary>The compiler's view of described projects. Another set of descriptions changes only the projects that differ.</summary>
 /// <param name="Missing">The files that a project names and that were not there, for the projects that have any.</param>
-internal sealed record ProjectModel(Solution Solution, ImmutableDictionary<ProjectId, ProjectDescription> Projects, ImmutableDictionary<ProjectId, string[]> Missing)
+/// <param name="Assumed">The projects that were given a file, or lost one, before they were described anew.</param>
+internal sealed record ProjectModel(Solution Solution, ImmutableDictionary<ProjectId, ProjectDescription> Projects, ImmutableDictionary<ProjectId, string[]> Missing, ImmutableHashSet<ProjectId> Assumed)
 {
     private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
 
@@ -18,7 +19,7 @@ internal sealed record ProjectModel(Solution Solution, ImmutableDictionary<Proje
     [
         Assembly.Load("Microsoft.CodeAnalysis.Features"),
         Assembly.Load("Microsoft.CodeAnalysis.CSharp.Features"),
-    ]).Distinct())).CurrentSolution, ImmutableDictionary<ProjectId, ProjectDescription>.Empty, ImmutableDictionary<ProjectId, string[]>.Empty);
+    ]).Distinct())).CurrentSolution, ImmutableDictionary<ProjectId, ProjectDescription>.Empty, ImmutableDictionary<ProjectId, string[]>.Empty, []);
 
     public ProjectModel With(ProjectDescription[] descriptions)
     {
@@ -30,8 +31,9 @@ internal sealed record ProjectModel(Solution Solution, ImmutableDictionary<Proje
             foreach (var output in project.Outputs) makers.TryAdd(output, ids[project.Key]);
 
         var present = new ConcurrentDictionary<string, bool>(Paths);
-        // One that did without a file is made anew once that is there, as after the first build of a source generator.
-        var changed = descriptions.Where(project => !known.TryGetValue(project.Key, out var old) || !old.Description.IsCompiledAs(project) || Missing.GetValueOrDefault(old.Id, []).Any(File.Exists)).ToArray();
+        // One that did without a file is made anew once that is there, as after the first build of a source generator, and after each further build of it.
+        var changed = descriptions.Where(project => !known.TryGetValue(project.Key, out var old) || !old.Description.IsCompiledAs(project) || Missing.GetValueOrDefault(old.Id, []).Any(File.Exists) ||
+            Assumed.Contains(old.Id) || BuiltFiles.HaveChanged(Solution.GetProject(old.Id)!)).ToArray();
         var (solution, missing) = (Solution, Missing);
         foreach (var id in Projects.Keys.Except(ids.Values)) (solution, missing) = (solution.RemoveProject(id), missing.Remove(id));
         var made = new (ProjectInfo Info, string[] Missing)[changed.Length];
@@ -43,7 +45,35 @@ internal sealed record ProjectModel(Solution Solution, ImmutableDictionary<Proje
             missing = without.Length > 0 ? missing.SetItem(info.Id, without) : missing.Remove(info.Id);
         }
 
-        return new ProjectModel(solution, descriptions.ToImmutableDictionary(project => ids[project.Key]), missing);
+        return new ProjectModel(solution, descriptions.ToImmutableDictionary(project => ids[project.Key]), missing, []);
+    }
+
+    /// <summary>
+    /// The projects with files that came or went and that are not code, but what code is generated from. Until the projects are
+    /// described anew, a file is taken to belong to those that have others of its kind.
+    /// </summary>
+    /// <returns>The projects, and the same change for other views of them.</returns>
+    public (ProjectModel Model, Func<Solution, Solution> Change) WithFiles(string[] paths)
+    {
+        var (added, removed) = (new List<(DocumentId Id, string Path)>(), new List<DocumentId>());
+        foreach (var path in paths)
+        {
+            var known = Solution.GetDocumentIdsWithFilePath(path);
+            if (!File.Exists(path)) removed.AddRange(known.Where(Solution.ContainsAdditionalDocument));
+            else if (known.IsEmpty)
+                added.AddRange(Solution.Projects.Where(project => project.AdditionalDocuments.Any(other => Path.GetExtension(other.FilePath.AsSpan()).Equals(Path.GetExtension(path.AsSpan()), StringComparison.OrdinalIgnoreCase)))
+                    .Select(project => (DocumentId.CreateNewId(project.Id), path)));
+        }
+
+        return added.Count + removed.Count == 0 ? (this, static solution => solution)
+            : (this with { Solution = Change(Solution), Assumed = Assumed.Union(added.Select(static file => file.Id).Concat(removed).Select(static id => id.ProjectId)) }, Change);
+
+        Solution Change(Solution solution)
+        {
+            foreach (var id in removed) solution = solution.RemoveAdditionalDocument(id);
+            foreach (var (id, path) in added) solution = solution.AddAdditionalDocument(id, Path.GetFileName(path), string.Empty, filePath: path).WithAdditionalDocumentTextLoader(id, new FileTextLoader(path, null), PreservationMode.PreserveValue);
+            return solution;
+        }
     }
 
     /// <summary>
@@ -87,11 +117,11 @@ internal sealed record ProjectModel(Solution Solution, ImmutableDictionary<Proje
         {
             if (reference is PortableExecutableReference { FilePath: { } path } && makers.TryGetValue(path, out var maker) && maker != id)
                 projects[maker] = new ProjectReference(maker, reference.Properties.Aliases, reference.Properties.EmbedInteropTypes);
-            else files.Add(reference);
+            else files.Add(BuiltFiles.Of(reference));
         }
 
         var info = ProjectInfo.Create(id, VersionStamp.Create(), project.Name, read.AssemblyName, LanguageNames.CSharp, project.Path, project.Outputs.FirstOrDefault(),
-                read.CompilationOptions, read.ParseOptions, Own(read.Documents.Select(document => document.FilePath!)), projects.Values, files, read.AnalyzerReferences,
+                read.CompilationOptions, read.ParseOptions, Own(read.Documents.Select(document => document.FilePath!)), projects.Values, files, read.AnalyzerReferences.Select(BuiltFiles.Of),
                 Own(read.AdditionalDocuments.Select(document => document.FilePath!)))
             .WithAnalyzerConfigDocuments(Own(arguments.AnalyzerConfigPaths));
         // What another project makes is taken from its source, unless the compiler is to run it.

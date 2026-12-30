@@ -1,4 +1,10 @@
 <Project>
+  <!-- A project may note after the compile step what was compiled, unless a development environment says that nothing was. Said
+       only here: earlier it would change how the references are found. -->
+  <Target Name="FluxionCodeSaysNothingIsCompiled" BeforeTargets="CoreCompile">
+    <PropertyGroup><BuildingInsideVisualStudio>true</BuildingInsideVisualStudio></PropertyGroup>
+  </Target>
+
   <!-- Asked of every project of a target: writes how its compiler would be called, and compiles nothing. -->
   <Target Name="FluxionCodeDescribe" DependsOnTargets="Compile;CoreCompile"
           Condition="'$(MSBuildProjectExtension)' == '.csproj'">
