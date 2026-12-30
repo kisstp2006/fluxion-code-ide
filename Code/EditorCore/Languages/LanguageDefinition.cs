@@ -32,6 +32,10 @@ public sealed record LanguageDefinition
     public bool HasBrackets { get; set; } = true;
     /// <summary>The words that name what has declarations in it, as a class does.</summary>
     public string[] Containers { get; set; } = [];
+    /// <summary>Those of them that name a type also where it has no body.</summary>
+    public string[] BodylessTypes { get; set; } = [];
+    /// <summary>How the tests of a type are called, with "{0}" for its name.</summary>
+    public string[] TestNames { get; set; } = [];
     public ColorForm[] Colors { get; set; } = [];
     public string[] Keywords { get; set; } = [];
     public string[] Types { get; set; } = [];

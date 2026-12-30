@@ -32,7 +32,7 @@ public static class NameMatch
         var isContained = false;
         for (var at = 1; at <= name.Length - query.Length; at++)
         {
-            if (!name[at..].StartsWith(query, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!IsSame(name[at], query[0]) || !name[at..].StartsWith(query, StringComparison.OrdinalIgnoreCase)) continue;
             if (IsStart(name, at)) return NameRank.ContainsWord;
             isContained = true;
         }
@@ -46,10 +46,11 @@ public static class NameMatch
     /// <summary>Whether a text has the letters of another in their order, as "wbi" is in "Workbench.Input".</summary>
     public static bool HasInOrder(ReadOnlySpan<char> text, ReadOnlySpan<char> letters)
     {
+        if (letters.IsEmpty) return true;
         var next = 0;
         foreach (var character in text)
-            if (next < letters.Length && IsSame(character, letters[next])) next++;
-        return next == letters.Length;
+            if (IsSame(character, letters[next]) && ++next == letters.Length) return true;
+        return false;
     }
 
     /// <summary>Whether the letters are those that words start with, one or more of each, from a place on.</summary>

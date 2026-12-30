@@ -99,6 +99,18 @@ public sealed class EditorBuffer
         Changed?.Invoke(new TextChange(0, previousLength, text.Length));
     }
 
+    /// <summary>Has the text be another one, as an edit that can be undone. Only what differs is replaced, so that carets and marks stay with the rest.</summary>
+    public void Rewrite(string text)
+    {
+        var current = Text;
+        if (string.Equals(current, text, StringComparison.Ordinal)) return;
+        var prefix = CommonPrefixLength(current, text);
+        var suffix = CommonSuffixLength(current, text, prefix);
+        Replace(prefix, current.Length - prefix - suffix, text.Substring(prefix, text.Length - prefix - suffix), Moved(_anchor), Moved(_caret));
+
+        int Moved(int offset) => offset <= prefix ? offset : offset >= current.Length - suffix ? offset + text.Length - current.Length : Math.Min(offset, text.Length - suffix);
+    }
+
     /// <summary>Reconciles text supplied by an external view without duplicating its undo history.</summary>
     public bool SynchronizeText(string text)
     {

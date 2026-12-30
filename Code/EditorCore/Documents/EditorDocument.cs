@@ -82,7 +82,7 @@ public sealed class EditorDocument
     }
 
     /// <summary>A new text without a file, until it is saved as one.</summary>
-    public static EditorDocument CreateUntitled(string name) => new(name, string.Empty, new UTF8Encoding(false, true), false, []) { IsUntitled = true };
+    public static EditorDocument CreateUntitled(string name, string text = "") => new(name, text, new UTF8Encoding(false, true), false, []) { IsUntitled = true };
 
     public static EditorDocument OpenGenerated(string path, string text) =>
         new(path, text, Encoding.UTF8, false, [], readOnly: true);
@@ -133,9 +133,7 @@ public sealed class EditorDocument
     /// <summary>Takes the text of the same file, read again elsewhere, as an edit that can be undone.</summary>
     public void TakeOver(EditorDocument fresh)
     {
-        var text = fresh.Text;
-        if (!string.Equals(text, Text, StringComparison.Ordinal))
-            _buffer.Replace(0, _buffer.Length, text, Math.Min(_buffer.Anchor, text.Length), Math.Min(_buffer.Caret, text.Length));
+        _buffer.Rewrite(fresh.Text);
         _lineEnding = fresh._lineEnding;
         _oddLineEnds.Clear();
         _oddLineEnds.AddRange(fresh._oddLineEnds);
@@ -143,6 +141,9 @@ public sealed class EditorDocument
         lock (_saveGate) _diskHash = fresh._diskHash;
         Interlocked.Exchange(ref _savedState, _buffer.State);
     }
+
+    /// <summary>Has the text as it is now count as saved, where it is kept somewhere else than in its file.</summary>
+    public void MarkSaved() => Interlocked.Exchange(ref _savedState, _buffer.State);
 
     /// <summary>Lets the next save go over what another program wrote.</summary>
     public void KeepOverDisk()

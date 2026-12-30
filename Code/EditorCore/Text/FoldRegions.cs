@@ -60,7 +60,7 @@ public readonly struct FoldRegions(EditorBuffer buffer, int indentationWidth)
     }
 
     /// <summary>Whether a line names a container before its first bracket, and not what a method returns.</summary>
-    private bool IsContainer(int line, string[] containers)
+    public bool IsContainer(int line, string[] containers)
     {
         var text = buffer.TextIn(buffer.LineStart(line), buffer.LineEnd(line) - buffer.LineStart(line));
         var end = text.AsSpan().IndexOfAny("(<=:{\"");
@@ -96,7 +96,7 @@ public readonly struct FoldRegions(EditorBuffer buffer, int indentationWidth)
     }
 
     /// <summary>The column a line's text starts in, or null for a line without any.</summary>
-    private int? DepthOf(int line)
+    public int? DepthOf(int line)
     {
         var column = 0;
         var end = buffer.LineEnd(line);
