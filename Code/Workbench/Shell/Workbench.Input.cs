@@ -65,6 +65,7 @@ public sealed partial class Workbench
             case EventKind.Focus:
                 EndGliding();
                 RefreshGit();
+                if (happened.State.Value && _data.RenewEditorTheme()) ApplySettings();
                 if (!happened.State.Value && _settings.Text("files.autoSave") == SavesWhenLeft) SaveUnasked();
                 break;
             case EventKind.FramebufferResize:

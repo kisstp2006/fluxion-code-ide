@@ -301,6 +301,29 @@ internal static class ViewTests
             desktop.Draw();
             desktop.Check(desktop.PixelsOf(Ui.Hex(0x336699)) == 0, "The square stayed.");
         }),
+        ("the window has the accent of its theme, and another one at once", desktop =>
+        {
+            const string Red = "#FF0000";
+            var theme = WorkbenchData.Load().Themes["Dark"];
+            desktop.Settings.Set("appearance.theme", theme.Id);
+            Expect(theme);
+            desktop.Settings.Set("appearance.accent", Red);
+            Expect(theme.With(new ThemeChoices { Accent = Ui.Hex(0xFF0000) }));
+            desktop.Settings.Set("appearance.accent", string.Empty);
+            Expect(theme);
+
+            void Expect(Theme wanted)
+            {
+                desktop.Draw();
+                Same("The accent", wanted.Accent, desktop.Ink(Inks.Accent));
+                Same("The ground", wanted.Ground, desktop.Ink(Inks.Window));
+                var (red, green, blue) = desktop.ColorIn($"document:{desktop.FirstPath}", 0.5f, 0.02f);
+                Same("The line on the open tab", wanted.Accent, new Color(red / 255f, green / 255f, blue / 255f, 1));
+            }
+
+            void Same(string what, Color wanted, Color seen) => desktop.Check(
+                MathF.Abs(wanted.R - seen.R) < 0.01f && MathF.Abs(wanted.G - seen.G) < 0.01f && MathF.Abs(wanted.B - seen.B) < 0.01f, $"{what} is {Theme.HexOf(seen)}, not {Theme.HexOf(wanted)}.");
+        }),
     ];
 }
 

@@ -1,7 +1,7 @@
 {
-  // The first of each that the system has is taken.
-  "text": ["segoeui.ttf"],
-  "strong": ["seguisb.ttf", "segoeuib.ttf", "segoeui.ttf"],
-  "code": ["CascadiaMono.ttf", "consola.ttf", "cour.ttf"],
+  // The first of each that is there is taken: beside this file, installed for everyone, or installed for the person.
+  "text": ["Inter-Regular.ttf", "segoeui.ttf"],
+  "strong": ["Inter-SemiBold.ttf", "seguisb.ttf", "segoeuib.ttf", "segoeui.ttf"],
+  "code": ["JetBrainsMono-Regular.ttf", "CascadiaMono.ttf", "CascadiaCode.ttf", "consola.ttf", "cour.ttf"],
   "slanted": ["segoeuii.ttf", "segoeui.ttf"]
 }

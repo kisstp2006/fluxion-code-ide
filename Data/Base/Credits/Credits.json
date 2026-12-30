@@ -29,6 +29,10 @@
     },
     { "id": "humanizer", "name": "Humanizer", "author": "Mehdi Khalili, Claire Novotny and others", "license": "MIT", "link": "https://github.com/Humanizr/Humanizer", "text": "Humanizer.txt", "files": ["Humanizer.dll"] },
     {
+      "id": "inter", "name": "Inter", "author": "Rasmus Andersson and the Inter project authors", "license": "OFL-1.1", "link": "https://github.com/rsms/inter", "text": "Inter.txt",
+      "files": ["Inter-*.ttf"]
+    },
+    {
       "id": "newtonsoftJson", "name": "Json.NET", "author": "James Newton-King", "license": "MIT", "link": "https://github.com/JamesNK/Newtonsoft.Json", "text": "NewtonsoftJson.txt",
       "files": ["Newtonsoft.Json.dll"]
     },

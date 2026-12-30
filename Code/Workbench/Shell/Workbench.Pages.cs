@@ -247,6 +247,9 @@ public sealed partial class Workbench
             case SettingKind.Choice:
                 DrawChoice(ui, page, field);
                 break;
+            case SettingKind.Color:
+                DrawColors(ui, page, field);
+                break;
         }
 
         ui.Close();
@@ -275,6 +278,32 @@ public sealed partial class Workbench
         if (at < 0) words[^1] = _text.Of(value.Length > 0 ? value : Word("page.unset"));
         var chosen = (uint)(at < 0 ? field.Names.Length : at);
         if (ui.Combo(_text[field.Key], ref chosen, words, new ComboOptions { Width = Sizing.Grow() }) && chosen < field.Values.Length) LaterSet(page, field.Definition.Id, field.Values[chosen]);
+    }
+
+    /// <summary>The offered colors, and a field for any other. Where none is chosen the one in use is marked.</summary>
+    private void DrawColors(Ui ui, Page page, Field field)
+    {
+        var id = field.Definition.Id;
+        if (!Theme.TryParse(page.Values.Text(id), out var chosen)) chosen = _theme.Accent;
+        ui.Open(new Declaration { Width = Sizing.Grow(), Direction = Direction.TopToBottom, Gap = ui.Sizes.Normal, AlignX = AlignX.Right });
+        ui.Open(new Declaration { Gap = ui.Sizes.Tight, AlignY = AlignY.CenterY });
+        foreach (var offered in field.Values)
+        {
+            _ = Theme.TryParse(offered, out var color);
+            var swatch = _text.Id(id, offered);
+            ui.Open(new Declaration
+            {
+                Id = Str.Of(swatch), Width = Sizing.Fixed(ui.Sizes.TreeRow - ui.Sizes.Tight), Height = Sizing.Fixed(ui.Sizes.TreeRow - ui.Sizes.Tight), PreserveFocus = true,
+                BackgroundColor = color, CornerRadius = Corners.All(ui.Sizes.TreeRow / 2f),
+                Border = color.Equals(chosen) ? new Border { Color = ui.Ink(Inks.Text), Width = Padding.All((ushort)_metrics.AccentLine) } : default,
+            });
+            if (ui.JustReleased()) LaterSet(page, id, offered);
+            ui.Close();
+        }
+
+        ui.Close();
+        if (ui.ColorField(_text[field.Key], ref chosen, alpha: false)) LaterSet(page, id, Theme.HexOf(chosen));
+        ui.Close();
     }
 
     /// <summary>The strip below the rows: what is wrong or will be done, and the button that does it.</summary>

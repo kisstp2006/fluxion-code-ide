@@ -102,7 +102,7 @@ public sealed partial class Workbench
     {
         var id = _text.Id("tool", "search");
         var width = Math.Min(_metrics.SearchWidth, _width * _metrics.SearchShare);
-        BeginControl(ui, id, Sizing.Fixed(width), ButtonHeight, look: Look.Well, inset: ui.Sizes.Loose, align: AlignX.Left);
+        BeginControl(ui, id, Sizing.Fixed(width), ButtonHeight, look: Look.Tile, inset: ui.Sizes.Loose, align: AlignX.Left);
         DrawIcon(ui, "search", ui.Sizes.SmallSize, ui.Ink(Inks.DimText));
         SayFitting(ui, Word("toolbar.search"), ui.Ink(Inks.DimText));
         Say(ui, KeysOf("go.file"), Inks.DisabledText, size: ui.Sizes.SmallerSize);

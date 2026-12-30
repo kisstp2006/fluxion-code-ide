@@ -84,45 +84,79 @@ public sealed partial class Workbench
         InBackground(() => Fluxion.Image.Image.DecodeFile(_data.Picture(_layout.Logo)), read => _logo = _main.View.AddPicture(read.Pixels, read.Width, read.Height));
     }
 
-    private void DrawWelcome(Ui ui)
+    /// <summary>What is in a side without files: what can be begun, and what was open before.</summary>
+    private void DrawWelcome(Ui ui, EditorSide side)
     {
-        ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), AlignX = AlignX.CenterX, AlignY = AlignY.CenterY });
-        ui.Open(new Declaration { Width = Sizing.Fixed(_metrics.WelcomeWidth), Direction = Direction.TopToBottom, Gap = ui.Sizes.Hair });
-        ui.Open(new Declaration { Width = Sizing.Grow(), Padding = Padding.Xy(ui.Sizes.Normal, 0), Gap = ui.Sizes.Tight, AlignY = AlignY.CenterY });
+        var isWide = ui.BoxOf(IdOf(side, "editor-pane"), out var pane) && pane.Width / _scale >= _metrics.WelcomeWidth + 2 * ui.Sizes.Section;
+        ui.ScrollArea("welcome-list"u8, new ScrollAreaOptions { Look = Look.Max, Padding = Padding.All(ui.Sizes.Section) });
+        ui.Open(new Declaration { Width = Sizing.Grow(), AlignX = AlignX.CenterX });
+        ui.Open(new Declaration { Width = Sizing.Grow() with { Max = _metrics.WelcomeWidth }, Direction = Direction.TopToBottom, Gap = (ushort)(2 * ui.Sizes.Section) });
+        ui.Open(new Declaration { Width = Sizing.Grow(), Gap = ui.Sizes.Wide, AlignY = AlignY.CenterY });
         DrawLogo(ui, "welcome-picture", _metrics.WelcomePicture);
-        ui.Open(new Declaration { Width = Sizing.Grow(), Direction = Direction.TopToBottom, Gap = ui.Sizes.Hair });
-        SayInset(ui, "welcome.title", Inks.Text, (ushort)(ui.Sizes.TitleSize * 3 / 2));
-        SayInset(ui, "welcome.hint", Inks.DimText);
+        Say(ui, Word("app.title"), strong: true, size: (ushort)(ui.Sizes.TitleSize * 3 / 2));
+        ui.Close();
+        ui.Open(new Declaration { Width = Sizing.Grow(), Gap = (ushort)(2 * ui.Sizes.Section), Direction = (byte)(isWide ? Direction.LeftToRight : Direction.TopToBottom) });
+        DrawStarts(ui);
+        if (_session.RecentWorkspaces.Length > 0) DrawRecent(ui);
         ui.Close();
         ui.Close();
-        ui.Empty(new Declaration { Height = Sizing.Fixed(ui.Sizes.Wide) });
-        foreach (var item in _layout.Welcome)
+        ui.Close();
+        ui.Close();
+    }
+
+    private void DrawStarts(Ui ui)
+    {
+        BeginWelcomePart(ui, "welcome.start");
+        foreach (var command in _layout.WelcomeCards)
         {
-            var id = _text.Id("welcome", item);
+            var id = _text.Id("welcome", command);
+            ui.Open(ui.Dress(new Declaration
+            {
+                Id = Str.Of(id), Width = Sizing.Grow(), Padding = Padding.All(ui.Sizes.Wide), Gap = ui.Sizes.Wide, AlignY = AlignY.CenterY, PreserveFocus = true,
+            }, Look.Tile, Ui.StateOf(true, ui.IsPointerOver(id), ui.IsElementPressed(id), false, false)));
+            DrawIcon(ui, _layout.Icons[command], _metrics.ActivityIcon, ui.Ink(Inks.Accent));
+            ui.Open(new Declaration { Width = Sizing.Grow(), Direction = Direction.TopToBottom, Gap = ui.Sizes.Hair });
+            Say(ui, Word(command), strong: true);
+            SayWrapped(ui, Word($"welcome.{command}"));
+            ui.Close();
+            if (EndControl(ui, id)) LaterRun(command);
+        }
+
+        foreach (var command in _layout.Welcome)
+        {
+            var id = _text.Id("welcome", command);
             BeginRow(ui, id, height: _metrics.QuickRowHeight);
-            DrawIcon(ui, _layout.Icons[item], Inks.Accent);
-            SayFitting(ui, Word(item), ui.Ink(Inks.Text));
-            Say(ui, KeysOf(item), Inks.DisabledText);
-            if (EndControl(ui, id)) LaterRun(item);
+            DrawIcon(ui, _layout.Icons[command], Inks.DimText);
+            SayFitting(ui, Word(command), ui.Ink(Inks.Text));
+            Say(ui, KeysOf(command), Inks.DisabledText);
+            if (EndControl(ui, id)) LaterRun(command);
         }
 
-        if (_session.RecentWorkspaces.Length > 0)
-        {
-            ui.Empty(new Declaration { Height = Sizing.Fixed(ui.Sizes.Wide) });
-            SayInset(ui, "welcome.recent", Inks.DimText);
-        }
+        ui.Close();
+    }
 
+    private void DrawRecent(Ui ui)
+    {
+        BeginWelcomePart(ui, "welcome.recent");
         foreach (var path in _session.RecentWorkspaces)
         {
             var id = _text.Id("welcome-recent", path);
-            BeginRow(ui, id, height: _metrics.QuickRowHeight);
+            BeginRow(ui, id, height: _metrics.PackageRowHeight);
             DrawIcon(ui, IconOfWorkspace(path));
-            Say(ui, WorkspaceTree.NameOf(path));
+            ui.Open(new Declaration { Width = Sizing.Grow(), Direction = Direction.TopToBottom, Gap = ui.Sizes.Hair });
+            SayFitting(ui, WorkspaceTree.NameOf(path), ui.Ink(Inks.Text), strong: true);
             SayFitting(ui, path, ui.Ink(Inks.DisabledText));
+            ui.Close();
             if (EndControl(ui, id)) LaterOpenWorkspace(path);
         }
 
         ui.Close();
-        ui.Close();
+    }
+
+    /// <summary>A part of the page with its heading. Close it.</summary>
+    private void BeginWelcomePart(Ui ui, string heading)
+    {
+        ui.Open(new Declaration { Width = Sizing.Grow(), Direction = Direction.TopToBottom, Gap = ui.Sizes.Normal });
+        Say(ui, Word(heading), strong: true, size: ui.Sizes.TitleSize);
     }
 }

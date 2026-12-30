@@ -2,6 +2,7 @@
 using System.Globalization;
 using Fluxion.Code.Tooling.Contracts;
 using Fluxion.Code.Workbench.Commands;
+using Fluxion.Code.Workbench.Configuration;
 using Fluxion.Code.Workbench.Workspace;
 using Fluxion.RendererCore.UI;
 
@@ -156,8 +157,8 @@ public sealed partial class Workbench
         KeepInView(QuickList, _quickIndex, _metrics.QuickRowHeight, _metrics.QuickRows);
     }
 
-    private void PickTheme() => PickFrom("quick.themes", _data.Themes.Values, theme => (theme.Name, string.Empty), theme => theme == _theme,
-        theme => _settings.Set("appearance.theme", theme.Id), ShowTheme, () => ShowTheme(_theme));
+    private void PickTheme() => PickFrom("quick.themes", _data.Themes.Values, theme => (theme.Name, string.Empty), theme => theme.Id == _theme.Id,
+        theme => _settings.Set("appearance.theme", theme.Id), theme => ShowTheme(WorkbenchData.Chosen(theme, _settings)), () => ShowTheme(_theme));
 
     private void PickLocale() => PickFrom("quick.locales", _data.Locales, pair => (pair.Value.Name, pair.Key), pair => pair.Value == _locale,
         pair => _settings.Set("appearance.language", pair.Key));
@@ -171,9 +172,12 @@ public sealed partial class Workbench
 
     private void PickStartupProject()
     {
-        var runnable = _projects.Where(project => project.Runnable).ToArray();
-        if (runnable.Length == 0) Notify(Tones.Warning, "build.noRunnable");
-        else PickFrom("quick.startup", runnable, project => (project.Name, project.Framework), project => project == StartupProject, SetStartup);
+        // Each launch profile of a project is a choice of its own.
+        var starts = _projects.Where(static project => project.Runnable)
+            .SelectMany(project => _launchProfiles.GetValueOrDefault(project.Path) is { } names ? names.Select(name => (Project: project, Profile: (string?)name)) : [(project, null)]).ToArray();
+        if (starts.Length == 0) Notify(Tones.Warning, "build.noRunnable");
+        else PickFrom("quick.startup", starts, start => (NameOfStart(_locale, (start.Project.Name, ToldProfile(start.Project, start.Profile))), start.Project.Framework),
+            start => start.Project == StartupProject && start.Profile == ProfileOf(start.Project), start => SetStartup(start.Project, start.Profile));
     }
 
     private static bool Fits(string label, string query) => WorkspaceFiles.HasInOrder(label, query);

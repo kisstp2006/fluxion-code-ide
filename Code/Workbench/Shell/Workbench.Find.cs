@@ -284,7 +284,7 @@ public sealed partial class Workbench
 
     private void DrawSearchView(Ui ui)
     {
-        BeginHeader(ui, Word("view.search"));
+        BeginViewHeader(ui, SearchView);
         EndViewHeader(ui, SearchView);
         ui.Open(new Declaration
         {

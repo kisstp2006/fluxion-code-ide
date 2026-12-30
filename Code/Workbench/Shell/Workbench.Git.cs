@@ -269,7 +269,7 @@ public sealed partial class Workbench
 
     private void DrawChangesView(Ui ui)
     {
-        BeginHeader(ui, Word("view.changes"));
+        BeginViewHeader(ui, ChangesView);
         if (_repository is not null)
         {
             CommandButton(ui, "changes", "git.unstageAll");

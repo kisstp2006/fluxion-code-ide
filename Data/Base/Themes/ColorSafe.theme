@@ -1,0 +1,14 @@
+# The colors of the Fluxion editor's color-safe theme: good, warning and bad differ in lightness as well as in hue.
+name = Color Safe
+base = Dark
+good = #ECECEC
+warning = #FFD84D
+bad = #FF9055
+code.string = #FFC29E
+code.number = #E6DCA8
+code.depth.4 = #E6DCA8
+code.change.added = #7FB4FF
+code.compare.old = #4A3320
+code.compare.new = #22344A
+code.terminal.red = #FF9055
+code.terminal.green = #7FB4FF

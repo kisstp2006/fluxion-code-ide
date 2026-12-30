@@ -108,7 +108,7 @@ public sealed partial class Workbench
 
     private void DrawActivity(Ui ui, string command) =>
         CommandButton(ui, "activity", command, _metrics.ActivityButton, _metrics.ActivityIcon, showsState: true,
-            color: _commands.Find(command)!.IsOn ? ui.Ink(Inks.Text) : null);
+            color: _commands.Find(command)!.IsOn ? ui.Ink(Inks.Accent) : null);
 
     private void DrawSideBar(Ui ui, SideBar bar)
     {
@@ -126,26 +126,37 @@ public sealed partial class Workbench
         }
 
         ui.Close();
+        ui.Close();
         if (!bar.IsSecond) DrawSplitter(ui, bar.Splitter, ref width, _metrics.SideMinimumWidth, most, vertical: false, grows: 1);
         bar.Width = width;
     }
 
-    /// <summary>Ends the strip above a view. The second side bar has no button beside it, so it is put away with one here.</summary>
+    /// <summary>Begins the row above a view: its tab, and room for its buttons.</summary>
+    private void BeginViewHeader(Ui ui, string view)
+    {
+        BeginTabRow(ui);
+        BeginTab(ui, _text.Id("view-tab", view), isShown: true, isActive: true);
+        DrawIcon(ui, _layout.Icons[view], Inks.DimText);
+        Say(ui, Word(view), Inks.Text);
+        ui.Close();
+        ui.Empty(new Declaration { Width = Sizing.Grow() });
+    }
+
+    /// <summary>Ends the row above a view and begins its card. The second side bar has no button beside it, so it is put away with one here.</summary>
     private void EndViewHeader(Ui ui, string view)
     {
         if (BarOf(view).IsSecond && IconButton(ui, _text["second-hide"], "close", Word("side.hide"))) Later(() => _secondBar.IsShown = false);
         ui.Close();
+        BeginCard(ui, joinsTab: true, padding: ui.Sizes.Normal);
     }
 
-    private void BeginPane(Ui ui, string id, Sizing width, Sizing height) => ui.Open(new Declaration
-    {
-        Id = _text.Of(id), Width = width, Height = height, Direction = Direction.TopToBottom, Padding = Padding.All(ui.Sizes.Tight),
-        BackgroundColor = ui.Ink(Inks.Panel), CornerRadius = Corners.All(_metrics.PanelRadius),
-    });
+    /// <summary>The place of a row of tabs with a card below it. Close it after the card.</summary>
+    private void BeginPane(Ui ui, string id, Sizing width, Sizing height) =>
+        ui.Open(new Declaration { Id = _text.Of(id), Width = width, Height = height, Direction = Direction.TopToBottom });
 
     private void DrawExplorer(Ui ui)
     {
-        BeginHeader(ui, _tree is null ? Word("view.explorer") : _workspaceName);
+        BeginViewHeader(ui, ExplorerView);
         if (_tree is not null)
         {
             if (_workspaceProject is not null) CommandButton(ui, "explorer", "explorer.solution", showsState: true);
@@ -205,7 +216,7 @@ public sealed partial class Workbench
 
     private void DrawOutline(Ui ui)
     {
-        BeginHeader(ui, Word("view.outline"));
+        BeginViewHeader(ui, OutlineView);
         EndViewHeader(ui, OutlineView);
         if (_outline.Length == 0)
         {

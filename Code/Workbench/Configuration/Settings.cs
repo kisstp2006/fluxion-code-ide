@@ -11,6 +11,8 @@ public enum SettingKind
     Toggle, Number, Text, Choice,
     /// <summary>A text that is a folder on the disk.</summary>
     Folder,
+    /// <summary>A text that is a color, or empty for none of its own. The options are the ones that are offered.</summary>
+    Color,
 }
 
 /// <summary>A setting there is: its kind, its default and its limits. The settings page is made from these.</summary>
@@ -125,6 +127,7 @@ public sealed class Settings : IFieldValues
         SettingKind.Toggle => value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value : null,
         SettingKind.Number => value.ValueKind == JsonValueKind.Number
             ? JsonSerializer.SerializeToElement(Math.Clamp(value.GetDouble(), definition.Minimum, definition.Maximum), DataJson.Default.Double) : null,
+        SettingKind.Color => value.ValueKind == JsonValueKind.String && (value.GetString()!.Length == 0 || Theme.TryParse(value.GetString()!, out _)) ? value : null,
         _ => value.ValueKind == JsonValueKind.String && definition.Options?.Contains(value.GetString()) != false ? value : null,
     };
 }

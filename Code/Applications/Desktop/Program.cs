@@ -16,11 +16,11 @@ internal static class Program
     {
         var options = StartOptions.Of(args);
         // The platform wants this thread, and the rest is loaded beside it.
-        var loading = Task.Run(() => WorkbenchData.Load(userDirectory: options.UserDirectory));
+        var loading = Task.Run(() => WorkbenchData.Load(userDirectory: options.UserDirectory, applicationData: Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)));
         var fontLoading = Task.Run(async () =>
         {
             var data = await loading.ConfigureAwait(false);
-            return InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Code, data.Fonts.Slanted, data.IconFontFile);
+            return data.LoadFonts();
         });
         using var context = Context.Create();
         var driver = new DriverLoading(context, fontLoading);

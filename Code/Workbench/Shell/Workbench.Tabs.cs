@@ -259,7 +259,7 @@ public sealed partial class Workbench
 
     private void DrawTabs(Ui ui, EditorSide side)
     {
-        ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(_metrics.TabHeight), Gap = ui.Sizes.Tight, AlignY = AlignY.CenterY });
+        BeginTabRow(ui);
         ui.Open(new Declaration
         {
             Id = Str.Of(IdOf(side, "document-tabs")), Width = Sizing.Grow(), Height = Sizing.Grow(), Clip = new Clip { Horizontal = true, ScrollX = true, NoDragScroll = true },
@@ -277,7 +277,7 @@ public sealed partial class Workbench
     {
         var isShown = side.Front == tab;
         var isActive = isShown && side == _typed.Side;
-        BeginTab(ui, tab.Id, isShown, isActive);
+        BeginTab(ui, tab.Id, isShown, isActive, _metrics.TabMinimumWidth);
         if (tab.File is { } file)
         {
             var (picture, color) = FileIcon(ui, file.Name);
@@ -300,28 +300,34 @@ public sealed partial class Workbench
         ui.Close();
     }
 
-    /// <summary>A tab that is one surface with the pane below it while it is the open one.</summary>
-    /// <param name="isActive">Whether its pane is the one that is typed in.</param>
-    private void BeginTab(Ui ui, byte[] id, bool isShown, bool isActive)
+    /// <summary>A tab that is one surface with the card below it while it is the open one. Close it with <see cref="EndTab"/>.</summary>
+    /// <param name="isActive">Whether its card is the one that is typed in, or the only one of its place.</param>
+    private void BeginTab(Ui ui, byte[] id, bool isShown, bool isActive, float least = 0)
     {
         var radius = _metrics.TabRadius;
         ui.Open(new Declaration
         {
-            Id = Str.Of(id), Width = Sizing.Fit(_metrics.TabMinimumWidth, _metrics.TabMaximumWidth), Height = Sizing.Grow(),
-            Padding = new Padding { Left = ui.Sizes.Loose, Right = ui.Sizes.Tight }, Gap = ui.Sizes.Normal, AlignY = AlignY.CenterY, PreserveFocus = true,
+            Id = Str.Of(id), Width = Sizing.Fit(least, _metrics.TabMaximumWidth), Height = Sizing.Grow(),
+            Padding = new Padding { Left = ui.Sizes.Loose, Right = ui.Sizes.Loose }, Gap = ui.Sizes.Normal, AlignY = AlignY.CenterY, PreserveFocus = true,
             BackgroundColor = isShown ? ui.Ink(Inks.Panel) : ui.IsPointerWithin(id) ? ui.Ink(Inks.Hover) with { A = Lit } : default,
             CornerRadius = new Corners { TopLeft = radius, TopRight = radius },
+            Border = isShown ? new Border { Color = ui.Ink((byte)(isActive ? Inks.Accent : Inks.ButtonHover)), Width = new Padding { Top = (ushort)_metrics.AccentLine } } : default,
         });
-        if (!isShown) return;
-        var line = new Floating { Anchor = new Anchor { ElementX = AlignX.CenterX, ParentX = AlignX.CenterX } };
-        ui.Empty(TabLine(ui, ref line, isActive));
     }
 
-    private unsafe Declaration TabLine(Ui ui, ref Floating line, bool isActive) => new()
+    /// <summary>The row above a card: tabs, and buttons at its end. Close it.</summary>
+    private void BeginTabRow(Ui ui) =>
+        ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(_metrics.TabHeight), Gap = ui.Sizes.Tight, AlignY = AlignY.CenterY });
+
+    /// <summary>The surface below a row of tabs. Close it.</summary>
+    /// <param name="joinsTab">Whether the tab in its upper left corner is the open one, and goes over into it.</param>
+    private void BeginCard(Ui ui, bool joinsTab, byte[]? id = null, ushort padding = 0, int ink = Inks.Panel) => ui.Open(new Declaration
     {
-        Width = Sizing.Percent(0.5f), Height = Sizing.Fixed(_metrics.AccentLine), BackgroundColor = ui.Ink((byte)(isActive ? Inks.Accent : Inks.Border)), CornerRadius = Corners.All(1),
-        Floating = (Floating*)System.Runtime.CompilerServices.Unsafe.AsPointer(ref line), Passthrough = true,
-    };
+        Id = id is null ? default : Str.Of(id), Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom, Padding = Padding.Xy(0, padding),
+        BackgroundColor = ui.Ink((byte)ink),
+        Border = _theme.CardEdge.A > 0 ? new Border { Color = _theme.CardEdge, Width = Padding.All(ui.Sizes.Hair) } : default,
+        CornerRadius = new Corners { TopLeft = joinsTab ? 0 : _metrics.PanelRadius, TopRight = _metrics.PanelRadius, BottomLeft = _metrics.PanelRadius, BottomRight = _metrics.PanelRadius },
+    });
 
     private static bool EndTab(Ui ui) => ui.JustReleased();
 

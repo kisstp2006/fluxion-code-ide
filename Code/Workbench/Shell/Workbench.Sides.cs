@@ -280,14 +280,8 @@ public sealed partial class Workbench
         ui.Open(new Declaration { Width = width, Height = height, Direction = Direction.TopToBottom });
         var hasTabs = side.Tabs.Count > 0;
         if (hasTabs) DrawTabs(ui, side);
-        var radius = _metrics.PanelRadius;
-        ui.Open(new Declaration
-        {
-            Id = Str.Of(IdOf(side, "editor-pane")), Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom,
-            BackgroundColor = ui.Ink(Inks.Panel),
-            CornerRadius = new Corners { TopLeft = hasTabs ? 0 : radius, TopRight = radius, BottomLeft = radius, BottomRight = radius },
-        });
-        if (side.Front is not { } front) DrawWelcome(ui);
+        BeginCard(ui, joinsTab: hasTabs && side.Tabs[0] == side.Front, IdOf(side, "editor-pane"), ink: side.Front is null ? Inks.Window : Inks.Panel);
+        if (side.Front is not { } front) DrawWelcome(ui, side);
         else if (front.Page is { } page) DrawPage(ui, page);
         else DrawEditor(ui, side, front);
         ui.Close();

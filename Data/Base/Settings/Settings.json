@@ -1,5 +1,7 @@
 [
-  { "id": "appearance.theme", "group": "appearance", "kind": "choice", "source": "themes", "default": "Dark" },
+  { "id": "appearance.theme", "group": "appearance", "kind": "choice", "source": "themes", "default": "Editor" },
+  { "id": "appearance.accent", "group": "appearance", "kind": "color", "options": ["#2FD0C2", "#4FA3FF", "#8E9BFF", "#C98BE8", "#FF7EB0", "#FF8A5C", "#F2C14E", "#9CCB5A"], "default": "" },
+  { "id": "appearance.tint", "group": "appearance", "kind": "number", "default": 100, "minimum": 0, "maximum": 200, "step": 25 },
   { "id": "appearance.language", "group": "appearance", "kind": "choice", "source": "locales", "default": "en" },
   { "id": "appearance.fontSize", "group": "appearance", "kind": "number", "default": 14, "minimum": 11, "maximum": 22 },
   { "id": "appearance.motion", "group": "appearance", "kind": "toggle", "default": true },

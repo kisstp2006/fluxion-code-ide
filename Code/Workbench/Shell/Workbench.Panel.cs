@@ -81,18 +81,19 @@ public sealed partial class Workbench
     {
         var isBelow = _panelEdge == GridEdge.Below;
         BeginPane(ui, "bottom-pane", isBelow ? Sizing.Grow() : Sizing.Fixed(_panelWidth), isBelow ? Sizing.Fixed(_panelHeight) : Sizing.Grow());
-        BeginPanelRow(ui, null);
+        BeginTabRow(ui);
         // Where there is no room for all of them the wheel moves them.
-        BeginPanelRow(ui, PanelTabs);
+        BeginPanelRow(ui, PanelTabs, Sizing.Grow());
         foreach (var panel in _layout.Panels) DrawPanelTab(ui, panel);
         ui.Close();
         if (_panel == TerminalPanel && isBelow) DrawTerminalTabs(ui);
         if (_panel == OutputPanel && IconButton(ui, _text["output-clear"], "delete", Word("output.clear"))) _output.Clear();
         if (IconButton(ui, _text["panel-hide"], "close", Word("panel.hide"))) Later(() => _panelShown = false);
         ui.Close();
+        BeginCard(ui, joinsTab: _layout.Panels[0] == _panel, padding: ui.Sizes.Normal);
         if (_panel == TerminalPanel && !isBelow)
         {
-            BeginPanelRow(ui, "terminal-tabs");
+            BeginPanelRow(ui, "terminal-tabs", Sizing.Fixed(_metrics.TabHeight));
             DrawTerminalTabs(ui);
             ui.Close();
         }
@@ -106,22 +107,25 @@ public sealed partial class Workbench
         }
 
         ui.Close();
+        ui.Close();
     }
 
-    /// <param name="id">What it is called where it may hold more than there is room for.</param>
-    private void BeginPanelRow(Ui ui, string? id) => ui.Open(new Declaration
+    /// <summary>A row that may hold more than there is room for.</summary>
+    private void BeginPanelRow(Ui ui, string id, Sizing height) => ui.Open(new Declaration
     {
-        Id = id is null ? default : _text.Of(id), Width = Sizing.Grow(), Height = Sizing.Fixed(_metrics.HeaderHeight), Gap = ui.Sizes.Tight, AlignY = AlignY.CenterY,
-        Clip = new Clip { Horizontal = id is not null, NoDragScroll = true },
+        Id = _text.Of(id), Width = Sizing.Grow(), Height = height, Gap = ui.Sizes.Tight, AlignY = AlignY.CenterY, Clip = new Clip { Horizontal = true, NoDragScroll = true },
     });
 
     private void DrawPanelTab(Ui ui, string panel)
     {
         var id = _text.Id("panel", panel);
-        BeginControl(ui, id, Sizing.Fit(), ui.Sizes.FieldHeight, _panel == panel, inset: ui.Sizes.Loose);
-        Say(ui, Word($"view.{panel}"), _panel == panel ? Inks.Text : Inks.DimText);
+        var isShown = _panel == panel;
+        BeginTab(ui, id, isShown, isActive: true);
+        DrawIcon(ui, _layout.Icons[$"view.{panel}"], Inks.DimText);
+        Say(ui, Word($"view.{panel}"), isShown ? Inks.Text : Inks.DimText);
         if (panel == ProblemsPanel && _problems.Length > 0) ui.Badge(_text[_problems.Length.ToString()], accent: false);
-        if (EndControl(ui, id)) LaterShowPanel(panel);
+        if (EndTab(ui)) LaterShowPanel(panel);
+        ui.Close();
     }
 
     private void LaterShowPanel(string panel) => Later(() => ShowPanel(panel, toggles: false));

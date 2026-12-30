@@ -147,16 +147,6 @@ public sealed partial class Workbench
         }, Look.Row, state));
     }
 
-    /// <summary>The strip above a pane: its name, and room for its buttons. Close it.</summary>
-    private void BeginHeader(Ui ui, string title)
-    {
-        ui.Open(new Declaration
-        {
-            Width = Sizing.Grow(), Height = Sizing.Fixed(_metrics.HeaderHeight), Padding = new Padding { Left = ui.Sizes.Wide, Right = ui.Sizes.Tight },
-            Gap = ui.Sizes.Hair, AlignY = AlignY.CenterY,
-        });
-        SayFitting(ui, title, ui.Ink(Inks.Text), strong: true);
-    }
 
     private void DrawEmpty(Ui ui, string icon, string title, string hint) => ui.EmptyState(IconOf(icon), _text[Word(title)], _text[Word(hint)]);
 

@@ -2,6 +2,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Fluxion.Code.EditorCore.Languages;
+using Fluxion.Code.RendererCore.EditorView;
 using Fluxion.Code.Workbench.Commands;
 using Fluxion.Code.Workbench.Workspace;
 
@@ -109,6 +110,8 @@ public sealed record WorkbenchLayout
     public required MenuLayout[] MenuBar { get; init; }
     public required Dictionary<string, string[]> ContextMenus { get; init; }
     public required Dictionary<string, string> QuickPrefixes { get; init; }
+    /// <summary>The commands of the start page that have a card with what they are for, and those below them.</summary>
+    public required string[] WelcomeCards { get; init; }
     public required string[] Welcome { get; init; }
     /// <summary>The file of the picture beside the program's name.</summary>
     public required string Logo { get; init; }
@@ -183,6 +186,7 @@ public sealed class DataException(string file, Exception inner) : Exception($"{f
 public sealed class WorkbenchData
 {
     private const string DefaultLocale = "en", CreditFolder = "Credits";
+    private const float WholeTint = 100;
     /// <summary>The letter of the icon font's first drawing.</summary>
     private const char FirstIcon = '\uF000';
 
@@ -190,7 +194,10 @@ public sealed class WorkbenchData
     private ProjectPages? _projects;
     private CreditList? _credits;
 
-    private WorkbenchData(string directory, string? userDirectory)
+    private readonly Dictionary<string, Theme> _themes;
+    private readonly EditorTheme _editorTheme;
+
+    private WorkbenchData(string directory, string? userDirectory, string? applicationData)
     {
         _directory = directory;
         UserDirectory = userDirectory;
@@ -201,7 +208,10 @@ public sealed class WorkbenchData
         Languages = Read(Path.Combine(directory, "Languages", "Languages.json"), DataJson.Default.LanguageDefinitionArray);
         Syntax = Read(Path.Combine(directory, "Languages", "Syntax.json"), DataJson.Default.DictionaryStringString);
         Keys = Read(Path.Combine(directory, "Keymaps", "Default.json"), DataJson.Default.DictionaryStringDictionaryStringString);
-        Themes = Configuration.Theme.ReadAll(Files(directory, "Themes", "*.theme"));
+        var themes = Configuration.Theme.ReadAll(Files(directory, "Themes", "*.theme"));
+        _editorTheme = new EditorTheme(Read(Path.Combine(directory, "Themes", "Editor.json"), DataJson.Default.EditorThemeRules), applicationData, themes);
+        _themes = new Dictionary<string, Theme>(StringComparer.OrdinalIgnoreCase) { [Configuration.Theme.OfEditor] = _editorTheme.Read() };
+        foreach (var (id, theme) in themes) _themes[id] = theme;
         var words = Files(directory, "Locales", "*.json")
             .ToDictionary(path => Path.GetFileNameWithoutExtension(path)!, path => Read(path, DataJson.Default.DictionaryStringString), StringComparer.OrdinalIgnoreCase);
         Locales = words.ToDictionary(pair => pair.Key, pair => new Locale(pair.Value, words[DefaultLocale]), StringComparer.OrdinalIgnoreCase);
@@ -216,15 +226,32 @@ public sealed class WorkbenchData
     /// <summary>A classification's name to a theme's code colour.</summary>
     public Dictionary<string, string> Syntax { get; }
     public Dictionary<string, Dictionary<string, string>> Keys { get; }
-    public IReadOnlyDictionary<string, Theme> Themes { get; }
+    /// <summary>The themes by their ids, the one that is as the Fluxion editor is set before the others.</summary>
+    public IReadOnlyDictionary<string, Theme> Themes => _themes;
     public IReadOnlyDictionary<string, Locale> Locales { get; }
 
     /// <summary>The program's data, with the person's own themes and languages beside it.</summary>
-    public static WorkbenchData Load(string? directory = null, string? userDirectory = null) =>
-        new(directory ?? Path.Combine(AppContext.BaseDirectory, "Data", "Base"), userDirectory);
+    /// <param name="applicationData">The folder that programs keep a person's settings in. Without it no other program's are looked at.</param>
+    public static WorkbenchData Load(string? directory = null, string? userDirectory = null, string? applicationData = null) =>
+        new(directory ?? Path.Combine(AppContext.BaseDirectory, "Data", "Base"), userDirectory, applicationData);
 
-    /// <summary>The theme that is set, or the first where there is none of that name.</summary>
-    public Theme Theme(Settings settings) => Themes.GetValueOrDefault(settings.Text("appearance.theme")) ?? Themes.Values.First();
+    /// <summary>The theme that is set, with the accent and tint that are set, or the first where there is none of that name.</summary>
+    public Theme Theme(Settings settings) => Chosen(Themes.GetValueOrDefault(settings.Text("appearance.theme")) ?? Themes.Values.First(), settings);
+
+    /// <summary>A theme with the accent and tint that are set.</summary>
+    public static Theme Chosen(Theme theme, Settings settings) => theme.With(new ThemeChoices
+    {
+        Accent = Configuration.Theme.TryParse(settings.Text("appearance.accent"), out var accent) ? accent : null, Tint = theme.Tint * settings.Number("appearance.tint") / WholeTint,
+    });
+
+    /// <summary>Reads again how the Fluxion editor is set, if that changed. Says whether it did.</summary>
+    public bool RenewEditorTheme()
+    {
+        if (!_editorTheme.HasChanged) return false;
+        _themes[Configuration.Theme.OfEditor] = _editorTheme.Read();
+        return true;
+    }
+
     public Locale Locale(Settings settings) => Locales.GetValueOrDefault(settings.Text("appearance.language")) ?? Locales.Values.First();
 
     /// <summary>Read when it is first asked for: a start has no use for it.</summary>
@@ -249,6 +276,9 @@ public sealed class WorkbenchData
     public ItemTemplate[] OwnTemplates() => UserFile(TemplateFolder) is not { } folder || !Directory.Exists(folder) ? [] :
         [.. Directory.GetFiles(folder).Select(static path => Path.GetFileName(path)).Where(name => !File.Exists(GivenTemplate(name))).Order(StringComparer.CurrentCultureIgnoreCase)
             .Select(static name => new ItemTemplate(string.Empty, "template", Path.GetFileNameWithoutExtension(name), name) { IsOwn = true })];
+
+    /// <summary>Reads the fonts of the window. The one who asked disposes them.</summary>
+    public InterfaceFonts LoadFonts() => InterfaceFonts.Load(Path.Combine(_directory, "Fonts"), Fonts.Text, Fonts.Strong, Fonts.Code, Fonts.Slanted, IconFontFile);
 
     /// <summary>The font that the icons are letters of.</summary>
     public string IconFontFile => Path.Combine(_directory, "Icons", "Icons.ttf");
@@ -307,6 +337,7 @@ public sealed class WorkbenchData
 [JsonSerializable(typeof(SavedLayout))]
 [JsonSerializable(typeof(ProjectPages))]
 [JsonSerializable(typeof(IconFont))]
+[JsonSerializable(typeof(EditorThemeRules))]
 [JsonSerializable(typeof(CreditList))]
 [JsonSerializable(typeof(FontChoices))]
 [JsonSerializable(typeof(SettingDefinition[]))]

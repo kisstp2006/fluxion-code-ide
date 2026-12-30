@@ -61,7 +61,7 @@ internal static class Reading
         var (width, height) = window.FramebufferSize;
         using var graphics = GraphicsDevice.ForWindow((nint)window.NativeHandle, width, height, capture: true);
         var data = WorkbenchData.Load();
-        using var fonts = InterfaceFonts.Load(data.Fonts.Text, data.Fonts.Strong, data.Fonts.Code, data.Fonts.Slanted, data.IconFontFile);
+        using var fonts = data.LoadFonts();
         using var editor = new EditorView(graphics, fonts, EditorDocument.Open(path));
         using var workbench = new Workbench(context, window, graphics, editor, data);
         var key = new Event { Kind = EventKind.Char, Window = window.Id, Character = new CharData { Codepoint = 'x' } };

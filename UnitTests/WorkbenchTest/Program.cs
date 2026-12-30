@@ -42,6 +42,9 @@ var checks = new List<(string Name, Action Run)>
     ("files are ranked by name before path", FileRanking),
     ("text search reads files, unsaved text and leaves binaries out", TextInFiles),
     ("every layout, keymap and setting has its words in each language", DataIsWhole),
+    ("a theme takes another accent and tint, and its words stay readable", ThemeLooks.TakeAnAccent),
+    ("the dark theme has the colors of the Fluxion editor", ThemeLooks.MatchTheEditor),
+    ("a theme follows how the Fluxion editor is set", () => WithWorkspace(ThemeLooks.FollowTheEditor)),
     ("every icon is a drawing of the program's own font", IconsAreDrawn),
     ("everything others made has its credit and its license", CreditsAreWhole),
     ("the version tells its commit where it was built from one", VersionIsRead),
@@ -314,7 +317,7 @@ static void IconsAreDrawn()
     Equal(string.Empty, string.Join(", ", data.Icons.Drawings.Except(icons.Values)));
     var named = data.Layout.Icons.Values.Concat(data.Layout.TreeIcons.Values).Concat(data.Languages.Select(static language => language.Icon)).Concat(data.Projects.Items.Select(static item => item.Icon));
     Equal(string.Empty, string.Join(", ", named.Distinct().Except(icons.Keys)));
-    foreach (var row in new[] { data.Layout.ActivityBar.Top.Concat(data.Layout.ActivityBar.Bottom), data.Layout.Welcome })
+    foreach (var row in new[] { data.Layout.ActivityBar.Top.Concat(data.Layout.ActivityBar.Bottom), data.Layout.WelcomeCards.Concat(data.Layout.Welcome) })
         Equal(string.Empty, string.Join(", ", row.GroupBy(command => icons[data.Layout.Icons[command]]).Where(static same => same.Count() > 1).SelectMany(static same => same)));
 }
 
@@ -349,12 +352,12 @@ static void DataIsWhole()
 {
     var data = WorkbenchData.Load();
     var layout = data.Layout;
-    var commands = layout.MenuBar.SelectMany(menu => menu.Items).Concat(layout.ContextMenus.Values.SelectMany(items => items)).Concat(layout.Welcome)
+    var commands = layout.MenuBar.SelectMany(menu => menu.Items).Concat(layout.ContextMenus.Values.SelectMany(items => items)).Concat(layout.WelcomeCards).Concat(layout.Welcome)
         .Concat(layout.ActivityBar.Top).Concat(layout.ActivityBar.Bottom).Where(item => item != WorkbenchLayout.Separator).Distinct().ToArray();
     var words = commands.Concat(layout.MenuBar.Select(menu => $"menu.{menu.Id}")).Concat(layout.Panels.Select(panel => $"view.{panel}")).Concat(layout.OpenFilters.Keys)
         .Concat(data.Settings.SelectMany(setting => (string[])[$"settings.{setting.Id}", $"settings.{setting.Id}.about", $"settings.group.{setting.Group}"]))
         .Concat(data.Credits.Parts.Append(data.Credits.Program).Select(static credit => $"about.{credit.Id}"))
-        .Concat(layout.SolutionFilters.Keys).Concat(layout.ProjectFilters.Keys)
+        .Concat(layout.WelcomeCards.Select(static command => $"welcome.{command}")).Concat(layout.SolutionFilters.Keys).Concat(layout.ProjectFilters.Keys)
         .Concat(data.Projects.Packages.SelectMany(static field => WordsOf("packages", field))).Concat(data.Projects.NewSolution.SelectMany(static field => WordsOf("newSolution", field))).Concat(data.Projects.NewProject.SelectMany(static field => WordsOf("newProject", field)))
         .Concat(data.Projects.Properties.SelectMany(static field => (string[])[.. WordsOf("property", field), $"property.group.{field.Group}"])).Concat(data.Projects.Items.Select(static item => $"item.{item.Id}")).ToArray();
     foreach (var name in data.Projects.Items.Select(static item => item.Text).Concat(data.Projects.SolutionFiles.Keys.Select(static file => $"{file}.txt")).Append("Solution.sln").Append("Solution.slnx")) True(data.Template(name).Length > 0);

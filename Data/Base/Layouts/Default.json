@@ -1,13 +1,13 @@
 {
   "metrics": {
     "gap": 6, "titleHeight": 34, "titleButton": 24, "windowButton": 46, "toolbarHeight": 34, "statusHeight": 24, "activityWidth": 44, "activityButton": 34, "activityIcon": 20,
-    "toolButton": 28, "toolIcon": 17, "tabHeight": 34, "tabMinimumWidth": 90, "tabMaximumWidth": 240, "headerHeight": 34,
-    "breadcrumbHeight": 24, "rowHeight": 24, "panelRadius": 8, "tabRadius": 7,
+    "toolButton": 28, "toolIcon": 17, "tabHeight": 30, "tabMinimumWidth": 90, "tabMaximumWidth": 240, "headerHeight": 34,
+    "breadcrumbHeight": 24, "rowHeight": 24, "panelRadius": 8, "tabRadius": 8,
     "sideWidth": 270, "sideMinimumWidth": 180, "sideMaximumWidth": 640, "editorMinimumWidth": 320,
     "panelHeight": 220, "panelMinimumHeight": 90, "panelWidth": 420, "panelMinimumWidth": 260, "editorMinimumHeight": 120,
     "searchWidth": 400, "searchShare": 0.25, "quickWidth": 620, "quickRows": 14, "quickRowHeight": 28, "popupWidth": 460, "popupRows": 10, "callWidth": 640,
     "menuWidth": 310, "findWidth": 400, "dialogWidth": 420, "settingsWidth": 820,
-    "settingsNavigationWidth": 190, "settingsControlWidth": 220, "templateListWidth": 260, "packageListWidth": 420, "packageRowHeight": 46, "dragDistance": 6, "welcomeWidth": 380, "welcomePicture": 56, "zenWidth": 1000, "readerSpacing": 1.5, "markdownIndent": 22, "markdownQuote": 3, "markdownHeadings": [1.9, 1.5, 1.25, 1.1, 1, 0.9], "markdownLinedHeadings": 2, "pickerSize": 180, "aboutPicture": 72, "creditListWidth": 330, "factWidth": 80, "foldWidth": 14, "accentLine": 2,
+    "settingsNavigationWidth": 190, "settingsControlWidth": 220, "templateListWidth": 260, "packageListWidth": 420, "packageRowHeight": 46, "dragDistance": 6, "welcomeWidth": 880, "welcomePicture": 48, "zenWidth": 1000, "readerSpacing": 1.5, "markdownIndent": 22, "markdownQuote": 3, "markdownHeadings": [1.9, 1.5, 1.25, 1.1, 1, 0.9], "markdownLinedHeadings": 2, "pickerSize": 180, "aboutPicture": 72, "creditListWidth": 330, "factWidth": 80, "foldWidth": 14, "accentLine": 2,
     "windowWidth": 1440, "windowHeight": 900, "windowMinimumWidth": 640, "windowMinimumHeight": 400, "windowScreenShare": 0.87,
     "wideToolbar": 1080, "narrowToolbar": 760, "menuBarWidth": 1240
   },
@@ -27,7 +27,8 @@
   // What a picker shows for the first letter typed in it; without one of these it finds files.
   "quickPrefixes": { ">": "commands", ":": "lines", "@": "symbols" },
   "logo": "Logo.png",
-  "welcome": ["file.newProject", "file.openSolution", "file.openFolder", "file.open", "file.untitled", "go.file", "view.palette", "app.settings"],
+  "welcomeCards": ["file.newProject", "file.newSolution", "file.openSolution", "file.openFolder"],
+  "welcome": ["file.open", "file.untitled", "view.palette", "app.settings"],
   "contextMenus": {
     "editor": ["go.definition", "code.references", "code.inspect", "-", "code.fixes", "code.rename", "code.format", "-", "text.cut", "text.copy", "text.paste", "-", "git.revertChange", "compare.commit", "text.toggleComment", "find.show", "find.inFiles", "-", "view.palette"],
     "tab": ["file.close", "file.closeOthers", "file.closeAll", "-", "file.pinTab", "file.keepOpen", "-", "markdown.preview", "view.split", "view.splitDown", "view.moveToWindow", "-", "file.copyPath", "file.reveal"],
@@ -74,7 +75,7 @@
     "Framework": "framework", "Directory": "folder", "File": "file", "Note": "warning"
   },
   "icons": {
-    "file.newSolution": "solution", "file.newProject": "newProject", "file.new": "newFile", "file.untitled": "file", "scratch.new": "scratch", "scratch.open": "scratch", "scratch.delete": "delete", "template.save": "template", "profile.pick": "profile", "profile.save": "profile", "profile.export": "profile", "profile.import": "profile", "profile.delete": "delete", "template.edit": "template", "file.openSolution": "solution", "file.openFolder": "folderOpen", "file.open": "open",
+    "file.newSolution": "plus", "file.newProject": "newProject", "file.new": "newFile", "file.untitled": "file", "scratch.new": "scratch", "scratch.open": "scratch", "scratch.delete": "delete", "template.save": "template", "profile.pick": "profile", "profile.save": "profile", "profile.export": "profile", "profile.import": "profile", "profile.delete": "delete", "template.edit": "template", "file.openSolution": "solution", "file.openFolder": "folderOpen", "file.open": "open",
     "file.save": "save", "file.saveAs": "save", "file.saveAll": "save", "file.reload": "refresh", "file.close": "close", "file.pinTab": "pin", "file.closeAll": "close", "file.closeWorkspace": "closeFolder", "file.copyPath": "copy", "file.reveal": "reveal",
     "app.settings": "settings", "app.settingsFile": "values", "app.keymapFile": "keyboard", "app.about": "info", "app.exit": "exit",
     "text.undo": "undo", "text.redo": "redo", "text.cut": "cut", "text.copy": "copy", "text.paste": "paste", "text.pasteHistory": "history", "text.selectAll": "selectAll",

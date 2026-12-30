@@ -1,0 +1,21 @@
+{
+  // The theme that is as the Fluxion editor is set. It is made of what the editor keeps for a person, which is only read.
+  "name": "Fluxion Editor",
+  "folder": "Fluxion/Editor", "settings": "settings.json", "ownThemes": "themes",
+  // The editor's settings: the id of a theme, or this start and the name of one of the person's own.
+  "theme": "fluxion.look.theme", "accent": "fluxion.look.accent", "tint": "fluxion.look.tint", "own": "own/",
+  // The editor's themes to the ones here. The first is taken for a theme that is not here.
+  "themes": { "fluxion.dark": "Dark", "fluxion.light": "Light", "fluxion.high-contrast": "HighContrast", "fluxion.colour-safe": "ColorSafe" },
+  // A theme that goes with another setting of the editor, whichever theme it has.
+  "contrast": "fluxion.look.contrast", "highContrast": "high", "highContrastTheme": "HighContrast",
+  // Lines that a switch of the editor adds.
+  "switches": { "fluxion.look.edges": { "button_edge": "border", "look.well.edge.normal": "border", "look.well.edge.hover": "border", "look.tile.edge.normal": "border", "look.tile.edge.hover": "border" } },
+  // The colors of a theme of the person's own to the ones that a theme here has.
+  "colors": {
+    "window": ["window"], "panel": ["panel"], "field": ["field"], "menu": ["menu"], "raised": ["button", "chip"], "hover": ["hover", "button_hover"], "pressed": ["button_pressed"],
+    "line": ["border"], "picked": ["selected"], "text": ["text"], "quiet": ["dim_text"], "off": ["disabled_text"], "accent.on": ["look.primary.text"],
+    "done": ["good"], "warning": ["warning"], "fault": ["bad"],
+    "code.word": ["code.keyword", "code.tag"], "code.type": ["code.type"], "code.name": ["code.constant", "code.escape"], "code.call": ["code.method"], "code.number": ["code.number"],
+    "code.text": ["code.string"], "code.hint": ["code.control"], "code.remark": ["code.comment"]
+  }
+}
