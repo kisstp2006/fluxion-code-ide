@@ -63,7 +63,7 @@ public sealed partial class Workbench
             return;
         }
 
-        var request = CaptureRequest(LanguageOperation.Rename, ActiveTab!.Document.Path);
+        var request = CaptureRequest(LanguageOperation.Rename, ActiveTab!.Document.Path) with { KeepsFormerNames = _settings.IsOn("fluxion.keepFormerNames") };
         Ask(new Question(_locale.Format("dialog.renameTitle", name), Word("dialog.renameHint"),
             [new Answer("dialog.rename", () => Rename(request, name, _dialogName.Trim()), IsPrimary: true)],
             to => !IsIdentifier(to.Trim()) ? "dialog.badName" : to.Trim() == name ? "dialog.sameName" : null), name);
@@ -71,11 +71,18 @@ public sealed partial class Workbench
 
     private void Rename(LanguageRequest request, string from, string to) => AskLong(request with { Name = to }, Word("status.renaming"), reply =>
     {
+        object? former = reply.FormerNames switch { [] => null, [var name] => name, var names => names.Length };
         // One file is seen at a glance; more of them, or new errors, are looked at first.
-        if (reply is { Changes.Length: <= 1, NewErrors: 0 }) ApplyChanges(reply.Changes, SayChanged);
+        if (reply is { Changes.Length: <= 1, NewErrors: 0 })
+            ApplyChanges(reply.Changes, (places, files) =>
+            {
+                if (former is not null) Notify(Tones.Good, "changes.formerNames", former);
+                else SayChanged(places, files);
+            });
         else
         {
             var title = _locale.Format("changes.rename", from, to, reply.Changes.Sum(change => change.Edits.Length), reply.Changes.Length);
+            if (former is not null) title += $"  {_locale.Format("changes.formerNames", former)}";
             PreviewChanges(reply.NewErrors > 0 ? $"{title}  {_locale.Format("changes.errors", reply.NewErrors)}" : title, reply.Changes, reply.NewErrors > 0);
         }
     });

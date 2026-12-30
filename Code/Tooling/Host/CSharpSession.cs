@@ -113,7 +113,7 @@ internal sealed class CSharpSession(ToolingMemory memory)
             case LanguageOperation.Definition: return await DefineAsync(reply, document, position, stop).ConfigureAwait(false);
             case LanguageOperation.Outline: return reply with { Symbols = await Analysis.OutlineAsync(document, stop).ConfigureAwait(false) };
             case LanguageOperation.References: return reply with { References = await Symbols.ReferencesAsync(document, position, stop).ConfigureAwait(false) };
-            case LanguageOperation.Rename: return await Symbols.RenameAsync(reply, document, position, request.Name, stop).ConfigureAwait(false);
+            case LanguageOperation.Rename: return await Symbols.RenameAsync(reply, document, position, request.Name, request.KeepsFormerNames, stop).ConfigureAwait(false);
             case LanguageOperation.Format: return reply with { Changes = await Changes.FormatAsync(document, position, request.Length, stop).ConfigureAwait(false) };
             case LanguageOperation.Fixes: return reply with { Fixes = await _fixer.ListAsync(document, new TextSpan(position, Math.Clamp(request.Length, 0, text.Length - position)), request.Id, stop).ConfigureAwait(false) };
             case LanguageOperation.Fix: return reply with { Changes = await _fixer.ChangesOfAsync(request.Subject, request.Item, stop).ConfigureAwait(false) };

@@ -35,7 +35,8 @@ internal static class Symbols
         return [.. references.Values.OrderBy(item => item.Location.Path, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Location.Line).ThenBy(item => item.Location.Column)];
     }
 
-    public static async Task<LanguageReply> RenameAsync(LanguageReply reply, Document document, int position, string? name, CancellationToken stop)
+    /// <param name="keepsFormer">Whether the former name is noted on what the scenes of a game name.</param>
+    public static async Task<LanguageReply> RenameAsync(LanguageReply reply, Document document, int position, string? name, bool keepsFormer, CancellationToken stop)
     {
         if (name is null || !SyntaxFacts.IsValidIdentifier(name.TrimStart('@'))) throw new ArgumentException($"'{name}' is not a name.");
         if (await SymbolFinder.FindSymbolAtPositionAsync(document, position, stop).ConfigureAwait(false) is not { } symbol) return reply;
@@ -43,8 +44,15 @@ internal static class Symbols
         symbol = await SymbolFinder.FindSourceDefinitionAsync(symbol, before, stop).ConfigureAwait(false) ?? symbol;
         if (!symbol.Locations.Any(location => location.IsInSource)) throw new ArgumentException($"'{symbol.Name}' is not part of this source.");
         var after = await Renamer.RenameSymbolAsync(before, symbol, new SymbolRenameOptions(), name, stop).ConfigureAwait(false);
+        string[] former = [];
+        if (keepsFormer && symbol.Name != name)
+        {
+            var home = symbol.Locations.Where(static location => location.IsInSource).Select(location => before.GetDocument(location.SourceTree)?.Project).FirstOrDefault(static project => project is not null) ?? document.Project;
+            (after, former) = await FormerNames.KeepAsync(before, after, home, symbol, name, stop).ConfigureAwait(false);
+        }
+
         var changes = await Changes.BetweenAsync(before, after, stop).ConfigureAwait(false);
-        return reply with { Changes = changes, NewErrors = await NewErrorsAsync(before, after, stop).ConfigureAwait(false) };
+        return reply with { Changes = changes, FormerNames = former, NewErrors = await NewErrorsAsync(before, after, stop).ConfigureAwait(false) };
     }
 
     private static async Task<int> NewErrorsAsync(Solution before, Solution after, CancellationToken stop)

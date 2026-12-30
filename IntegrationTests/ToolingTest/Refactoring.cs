@@ -83,7 +83,7 @@ internal static class Refactoring
         }
     }
 
-    private static string Apply(LanguageReply reply, string path, string text)
+    internal static string Apply(LanguageReply reply, string path, string text)
     {
         var change = reply.Changes.Single(file => file.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
         Check(change.Before == FileChange.Fingerprint(text), $"The edits of {Path.GetFileName(path)} are for another text.");

@@ -48,5 +48,6 @@
   { "id": "build.configuration", "group": "build", "kind": "choice", "options": ["Debug", "Release"], "default": "Debug" },
   { "id": "build.showOutput", "group": "build", "kind": "toggle", "default": true },
   { "id": "packages.lookForUpdates", "group": "build", "kind": "toggle", "default": false },
-  { "id": "fluxion.editor", "group": "fluxion", "kind": "text", "default": "" }
+  { "id": "fluxion.editor", "group": "fluxion", "kind": "text", "default": "" },
+  { "id": "fluxion.keepFormerNames", "group": "fluxion", "kind": "toggle", "default": true }
 ]

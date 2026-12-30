@@ -178,6 +178,8 @@ public sealed record LanguageRequest(int Version, long Id, LanguageOperation Ope
     public bool TakesDraft { get; init; }
     /// <summary>Whether the answer to the last refresh was given up, so that the projects are to be told though they are as they were.</summary>
     public bool HasMissed { get; init; }
+    /// <summary>Whether a rename notes the former name on what the scenes of a Fluxion project name.</summary>
+    public bool KeepsFormerNames { get; init; }
 }
 
 public sealed record LanguageReply(int Version, long Id)
@@ -202,6 +204,8 @@ public sealed record LanguageReply(int Version, long Id)
     public PackageAnswer? Packages { get; init; }
     /// <summary>How many errors the changed files would have more than now.</summary>
     public int NewErrors { get; init; }
+    /// <summary>The former names that a rename noted, so that the scenes with them can still be read.</summary>
+    public string[] FormerNames { get; init; } = [];
     public string[] Fixes { get; init; } = [];
     public CodeCall? Call { get; init; }
     public CodeColor[] Colors { get; init; } = [];

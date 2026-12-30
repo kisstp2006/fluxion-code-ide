@@ -102,6 +102,37 @@ internal static class FluxionTests
     /// <summary>Those that need the language service.</summary>
     public static readonly (string Name, Action<DesktopFixture> Run)[] WithService =
     [
+        ("renaming a script notes its former name for the scenes", desktop =>
+        {
+            var solution = desktop.WriteSolution();
+            var file = Path.Combine(Path.GetDirectoryName(solution)!, "Library", "Greeting.cs");
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(file)!, "Engine.cs"), """
+                namespace Fluxion.Core.Scripting;
+                public abstract class Script { }
+                public sealed class FormerNameAttribute(params string[] names) : System.Attribute { public string[] Names => names; }
+                """);
+            File.WriteAllText(file, "using Fluxion.Core.Scripting;\npublic sealed class Door : Script\n{\n    public int Size;\n}\n");
+            desktop.Choose(solution);
+            desktop.WaitFor(() => desktop.HasBox($"project:{desktop.LibraryProject}") && desktop.HasLanguage, "The solution did not open.", DesktopFixture.BuildLimit);
+            desktop.Open(file);
+            Rename((2, 22), "Gate");
+            desktop.WaitFor(() => desktop.Text.Contains("[FormerName(\"Door\")]\npublic sealed class Gate : Script", StringComparison.Ordinal), "The former name was not noted.", DesktopFixture.BuildLimit);
+            desktop.WaitFor(() => desktop.Output.Any(static line => line.Contains("Former name", StringComparison.Ordinal) && line.Contains("Door", StringComparison.Ordinal)), "It was not told that the former name was noted.");
+
+            desktop.Settings.Set("fluxion.keepFormerNames", false);
+            Rename((5, 17), "Width");
+            desktop.WaitFor(() => desktop.Text.Contains("\n    public int Width;", StringComparison.Ordinal), "A former name is noted though it is turned off.", DesktopFixture.BuildLimit);
+
+            void Rename((int Line, int Column) at, string name)
+            {
+                desktop.GoTo(at.Line, at.Column);
+                desktop.Key(Key.F2);
+                desktop.WaitFor(() => desktop.HasBox("dialog-name"), "F2 did not ask for a name.");
+                desktop.Draw();
+                desktop.TypeText(name);
+                desktop.Key(Key.Enter);
+            }
+        }),
         ("an asset beside the projects of a game is taken into them at once", desktop =>
         {
             var solution = desktop.WriteSolution();
