@@ -22,6 +22,7 @@ internal sealed class CSharpSession(ToolingMemory memory)
     private readonly Completer _completer = new();
     private readonly Fixer _fixer = new();
     private readonly PackageFeeds _feeds = new();
+    private readonly SymbolIndex _symbols = new(memory);
     private (string Target, string Configuration) _identity;
     private Task<Opened>? _opening;
     private ProjectModel _model = ProjectModel.Empty;
@@ -87,6 +88,7 @@ internal sealed class CSharpSession(ToolingMemory memory)
                 var (isChanged, messages) = await RefreshAsync((request.Target, request.Configuration), stop).ConfigureAwait(false);
                 return isChanged || request.HasMissed ? reply with { Projects = ProjectsNow(), Unbuilt = UnbuiltNow(), Messages = messages } : reply with { IsUnchanged = true };
             case LanguageOperation.Packages: return reply with { Packages = PackagesNow(request.Packages!) };
+            case LanguageOperation.Symbols: return reply with { Symbols = await _symbols.FindAsync(request.Name ?? string.Empty, OpenOnes(), stop).ConfigureAwait(false) };
         }
 
         if (DocumentOf(views.Real, request.Path, request.Framework) is not { } document) return reply;
@@ -112,6 +114,7 @@ internal sealed class CSharpSession(ToolingMemory memory)
             case LanguageOperation.Signature: return reply with { Call = await Calls.AtAsync(document, position, stop).ConfigureAwait(false) };
             case LanguageOperation.Definition: return await DefineAsync(reply, document, position, stop).ConfigureAwait(false);
             case LanguageOperation.Outline: return reply with { Symbols = await Analysis.OutlineAsync(document, stop).ConfigureAwait(false) };
+            case LanguageOperation.Tests: return reply with { Symbols = await new TestLinks(_symbols, OpenOnes(), views.Model.IsTest).FindAsync(document, position, request.Names, stop).ConfigureAwait(false) };
             case LanguageOperation.References: return reply with { References = await Symbols.ReferencesAsync(document, position, stop).ConfigureAwait(false) };
             case LanguageOperation.Rename: return await Symbols.RenameAsync(reply, document, position, request.Name, request.KeepsFormerNames, stop).ConfigureAwait(false);
             case LanguageOperation.Format: return reply with { Changes = await Changes.FormatAsync(document, position, request.Length, stop).ConfigureAwait(false) };
@@ -119,6 +122,8 @@ internal sealed class CSharpSession(ToolingMemory memory)
             case LanguageOperation.Fix: return reply with { Changes = await _fixer.ChangesOfAsync(request.Subject, request.Item, stop).ConfigureAwait(false) };
             default: return reply;
         }
+
+        Document[] OpenOnes() => [.. request.OpenDocuments.Select(path => DocumentOf(views.Real, path, request.Framework)).OfType<Document>()];
     }
 
     /// <summary>Whether a project has been compiled once: from then on a change costs little. Has it compiled if not.</summary>
@@ -206,6 +211,7 @@ internal sealed class CSharpSession(ToolingMemory memory)
             var views = new Views(model, model.Solution, draft, model.Solution);
             foreach (var (path, (_, text)) in _texts) views = views.Changed(solution => WithText(solution, path, text));
             _views = views;
+            _symbols.Read(identity, model.Solution);
             return true;
         }
     }
@@ -250,6 +256,7 @@ internal sealed class CSharpSession(ToolingMemory memory)
         {
             _texts.Remove(closed);
             _views = _views?.Changed(solution => FromDisk(solution, closed));
+            _symbols.Read([closed]);
         }
 
         foreach (var snapshot in request.Documents)
@@ -279,6 +286,7 @@ internal sealed class CSharpSession(ToolingMemory memory)
         var (model, change) = _model.WithFiles(closed);
         _model = model with { Solution = FromDisk(model.Solution, closed) };
         _views = _views?.Changed(solution => FromDisk(change(solution), closed));
+        _symbols.Read(closed);
     }
 
     private static Solution FromDisk(Solution solution, params ReadOnlySpan<string> paths)

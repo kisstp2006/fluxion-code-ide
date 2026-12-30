@@ -21,6 +21,10 @@ internal sealed record ProjectModel(Solution Solution, ImmutableDictionary<Proje
         Assembly.Load("Microsoft.CodeAnalysis.CSharp.Features"),
     ]).Distinct())).CurrentSolution, ImmutableDictionary<ProjectId, ProjectDescription>.Empty, ImmutableDictionary<ProjectId, string[]>.Empty, []);
 
+    /// <summary>Whether a project is one of tests: it says so, or is called so.</summary>
+    public bool IsTest(Project project) => Projects.GetValueOrDefault(project.Id)?.IsTest == true ||
+        project.Name.EndsWith("Tests", StringComparison.OrdinalIgnoreCase) || project.Name.EndsWith("Test", StringComparison.OrdinalIgnoreCase);
+
     public ProjectModel With(ProjectDescription[] descriptions)
     {
         var known = Projects.ToDictionary(pair => pair.Value.Key, pair => (Id: pair.Key, Description: pair.Value));

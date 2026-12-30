@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Contracts/Fluxion.Code.Tooling.Contracts.csproj" />
+    <ProjectReference Include="../../EditorCore/Fluxion.Code.EditorCore.csproj" />
     <!-- The SDK has these as portable code only, and the first completion would wait while they are compiled. -->
     <_PortableRoslyn Include="$(RoslynToolDirectory)/Microsoft.CodeAnalysis.Workspaces.dll;$(RoslynToolDirectory)/Microsoft.CodeAnalysis.CSharp.Workspaces.dll" />
     <_PortableRoslyn Include="$(RoslynToolDirectory)/Microsoft.CodeAnalysis.Features.dll;$(RoslynToolDirectory)/Microsoft.CodeAnalysis.CSharp.Features.dll" />

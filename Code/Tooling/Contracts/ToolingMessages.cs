@@ -11,7 +11,7 @@ namespace Fluxion.Code.Tooling.Contracts;
 /// </summary>
 public static class ToolingProtocol
 {
-    public const int Version = 8;
+    public const int Version = 9;
     public const int MaximumMessageCharacters = 8 * 1024 * 1024;
 }
 
@@ -38,6 +38,10 @@ public enum LanguageOperation
     Signature,
     Definition,
     Outline,
+    /// <summary>What all of the projects declare that fits a name.</summary>
+    Symbols,
+    /// <summary>What tests the type at a place, or what is tested by it.</summary>
+    Tests,
     /// <summary>Every place a symbol is named in.</summary>
     References,
     /// <summary>The changes that give a symbol another name.</summary>
@@ -156,7 +160,12 @@ public sealed record CodeSignature(string Before, string[] Parameters, string Af
 public sealed record CodeCall(int Start, CodeSignature[] Signatures, int Signature, int Parameter);
 
 public sealed record CodeColor(int Start, int Length, string Classification);
-public sealed record CodeSymbol(string Name, string Kind, SourceLocation Location);
+public sealed record CodeSymbol(string Name, string Kind, SourceLocation Location)
+{
+    /// <summary>The type it is in, or the namespace of a type that is in none.</summary>
+    public string Container { get; init; } = string.Empty;
+}
+
 public sealed record ReadOnlySource(string Path, string Text);
 
 public sealed record LanguageRequest(int Version, long Id, LanguageOperation Operation, string Target, string Configuration,
@@ -168,8 +177,10 @@ public sealed record LanguageRequest(int Version, long Id, LanguageOperation Ope
     public int Item { get; init; }
     /// <summary>How much is selected from the position on.</summary>
     public int Length { get; init; }
-    /// <summary>The new name of a symbol.</summary>
+    /// <summary>The new name of a symbol, or what the names that are looked for have in them.</summary>
     public string? Name { get; init; }
+    /// <summary>How the tests of a type are called, with "{0}" for its name.</summary>
+    public string[] Names { get; init; } = [];
     /// <summary>The files to read again.</summary>
     public string[] Files { get; init; } = [];
     public SolutionChange[] Changes { get; init; } = [];

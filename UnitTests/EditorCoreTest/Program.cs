@@ -61,6 +61,7 @@ var checks = new List<(string Name, Action Run)>
     ("no Markdown takes long to read", MarkdownTests.Hostile),
 };
 checks.AddRange(ViewTests.All);
+checks.AddRange(NameMatchTests.All);
 
 static LanguageDefinition CSharp() => new() { Name = "C#", LineComment = "//", BlockCommentStart = "/*", BlockCommentEnd = "*/", Quotes = "\"'", StatementEnd = ";" };
 
