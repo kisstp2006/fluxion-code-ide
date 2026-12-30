@@ -11,6 +11,7 @@ internal sealed class TextCache
     private const int MostTexts = 20_000;
     private readonly Dictionary<string, byte[]> _texts = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Place, string Name), byte[]> _ids = [];
+    private readonly Dictionary<(string Group, string Name), string> _names = [];
     private readonly Dictionary<string, List<byte[]>> _rows = [];
 
     public byte[] this[string text]
@@ -29,6 +30,13 @@ internal sealed class TextCache
     {
         if (!_ids.TryGetValue((place, name), out var bytes)) _ids[(place, name)] = bytes = Pin($"{place}:{name}");
         return bytes;
+    }
+
+    /// <summary>The name "group.name", as commands and words have them.</summary>
+    public string Name(string group, string name)
+    {
+        if (!_names.TryGetValue((group, name), out var made)) _names[(group, name)] = made = $"{group}.{name}";
+        return made;
     }
 
     /// <summary>The id of a list's row, "list:7".</summary>

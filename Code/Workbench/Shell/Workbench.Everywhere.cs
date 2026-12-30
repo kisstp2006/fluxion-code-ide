@@ -260,7 +260,7 @@ public sealed partial class Workbench
         {
             var id = _text.Id("quick-kind", kind);
             BeginControl(ui, id, Sizing.Fit(), _metrics.RowHeight, on: kind == shown, inset: ui.Sizes.Normal);
-            Say(ui, Word($"quick.kind.{kind}"), kind == shown ? Inks.Text : Inks.DimText, size: ui.Sizes.SmallerSize);
+            Say(ui, Word(_text.Name("quick.kind", kind)), kind == shown ? Inks.Text : Inks.DimText, size: ui.Sizes.SmallerSize);
             if (EndControl(ui, id)) LaterShowKind(kind);
         }
 

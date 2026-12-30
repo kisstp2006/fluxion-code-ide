@@ -119,11 +119,11 @@ public sealed partial class Workbench
 
     private void DrawPanelTab(Ui ui, string panel)
     {
-        var id = _text.Id("panel", panel);
+        var (id, view) = (_text.Id("panel", panel), _text.Name("view", panel));
         var isShown = _panel == panel;
         BeginTab(ui, id, isShown, isActive: true);
-        DrawIcon(ui, _layout.Icons[$"view.{panel}"], Inks.DimText);
-        Say(ui, Word($"view.{panel}"), isShown ? Inks.Text : Inks.DimText);
+        DrawIcon(ui, _layout.Icons[view], Inks.DimText);
+        Say(ui, Word(view), isShown ? Inks.Text : Inks.DimText);
         if (panel == ProblemsPanel && _problems.Length > 0) ui.Badge(_text[_problems.Length.ToString()], accent: false);
         if (EndTab(ui)) LaterShowPanel(panel);
         ui.Close();
