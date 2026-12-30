@@ -188,6 +188,14 @@ internal static class FindTests
             desktop.WaitFor(() => desktop.HasBox($"bookmark:{path}:7"), "The bookmarks are not there again.");
             desktop.Open(path);
             desktop.WaitFor(() => desktop.Bookmarks.SequenceEqual([(8, "Start"), (23, "")]), $"They are not on their lines: {string.Join(", ", desktop.Bookmarks)}.");
+            // Lines that have changed places take their bookmarks along, and those stay in the order of the lines.
+            var before = File.ReadAllText(path);
+            File.WriteAllText(path, before.Replace("line 20\n", "line x\n").Replace("line 5\n", "line 20\n").Replace("line x\n", "line 5\n"));
+            desktop.Run("file.reload");
+            desktop.WaitFor(() => desktop.Bookmarks.SequenceEqual([(8, ""), (23, "Start")]), $"They did not change places: {string.Join(", ", desktop.Bookmarks)}.");
+            File.WriteAllText(path, before);
+            desktop.Run("file.reload");
+            desktop.WaitFor(() => desktop.Bookmarks.SequenceEqual([(8, "Start"), (23, "")]), $"They did not change places again: {string.Join(", ", desktop.Bookmarks)}.");
             desktop.Draw();
 
             desktop.Click($"bookmark:{path}:23");

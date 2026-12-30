@@ -130,10 +130,12 @@ public sealed partial class Workbench
     private void TakeBookmarks(Bookmark[] read)
     {
         _bookmarks.AddRange(read.Where(bookmark => !_bookmarks.Exists(known => known.Line == bookmark.Line && IsIn(known, bookmark.Path))));
-        _bookmarks.Sort(static (left, right) => Compare(left.Path, left.Line, right.Path, right.Line));
+        SortBookmarks();
         foreach (var tab in _tabs) SettleBookmarks(tab);
         ShowBookmarks();
     }
+
+    private void SortBookmarks() => _bookmarks.Sort(static (left, right) => Compare(left.Path, left.Line, right.Path, right.Line));
 
     private void SaveBookmarks()
     {
@@ -199,6 +201,7 @@ public sealed partial class Workbench
 
     private void BookmarksMoved()
     {
+        SortBookmarks();
         // Two whose lines became one are one.
         for (var index = _bookmarks.Count - 1; index > 0; index--)
             if (_bookmarks[index].Line == _bookmarks[index - 1].Line && IsIn(_bookmarks[index], _bookmarks[index - 1].Path)) _bookmarks.RemoveAt(_bookmarks[index].Name.Length > 0 ? index - 1 : index);
