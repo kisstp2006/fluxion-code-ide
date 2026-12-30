@@ -56,11 +56,8 @@ public sealed partial class Workbench
         if (happened.Kind is EventKind.MouseButton or EventKind.Focus) _waitingKey = null;
         switch (happened.Kind)
         {
-            case EventKind.Close when window != _main:
-                CloseTabs([.. window.Sides.SelectMany(static side => side.Tabs, static (side, tab) => (side, tab))]);
-                break;
             case EventKind.Close:
-                RequestExit();
+                RequestClose(window);
                 break;
             case EventKind.Move:
                 KeepBounds(window);

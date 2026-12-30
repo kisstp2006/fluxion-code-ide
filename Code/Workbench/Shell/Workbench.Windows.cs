@@ -25,7 +25,7 @@ public sealed partial class Workbench
     {
         public EditorWindow(Window window, GraphicsDevice graphics, EditorView view)
         {
-            (Window, Graphics, View) = (window, graphics, view);
+            (Window, Graphics, View, Frame) = (window, graphics, view, WindowFrame.Of(window));
             Side = new EditorSide(this, EditorSide.First, view.Code);
             Grid = new SplitGrid<EditorSide>(Side);
             Sides = [Side];
@@ -34,6 +34,11 @@ public sealed partial class Workbench
         public Window Window { get; }
         public GraphicsDevice Graphics { get; }
         public EditorView View { get; }
+        public WindowFrame Frame { get; }
+        /// <summary>What in its title is not to move the window by.</summary>
+        public List<byte[]> TitleControls { get; } = [];
+        /// <summary>What is open in it, as its title says it.</summary>
+        public string Heading { get; set; } = string.Empty;
         public SplitGrid<EditorSide> Grid { get; set; }
         /// <summary>All that is in the grid, from the left to the right and from above down.</summary>
         public List<EditorSide> Sides { get; }
@@ -99,6 +104,7 @@ public sealed partial class Workbench
             view.Code.SetSyntax(_data.Syntax);
             view.Code.Options = ReadViewOptions();
             var made = new EditorWindow(window, graphics, view) { NeedsFrame = true, Bounds = bounds };
+            ConnectFrame(made);
             _windows.Add(made);
             return made;
         }
@@ -143,6 +149,7 @@ public sealed partial class Workbench
 
     private static void End(EditorWindow window)
     {
+        window.Frame.Forget();
         window.View.Dispose();
         window.Graphics.Dispose();
         window.Window.Destroy();

@@ -22,42 +22,28 @@ public sealed partial class Workbench
             Width = Sizing.Grow(), Height = Sizing.Fixed(_metrics.ToolbarHeight), Padding = Padding.Xy(ui.Sizes.Normal, 0), Gap = ui.Sizes.Normal,
             AlignY = AlignY.CenterY,
         });
-        if (_menu == MainMenu) DrawMenuBar(ui);
-        else DrawGroup(ui, _layout.Toolbar.Left, AlignX.Left);
-        foreach (var part in _layout.Toolbar.Center) DrawToolbarPart(ui, part);
+        DrawGroup(ui, _layout.Toolbar.Left, AlignX.Left);
         DrawGroup(ui, _layout.Toolbar.Right, AlignX.Right);
         ui.Close();
     }
 
-    private void DrawGroup(Ui ui, string[] parts, int align)
+    /// <param name="buttons">Those of the window, where it ends with them.</param>
+    private void DrawGroup(Ui ui, string[] parts, int align, string[]? buttons = null)
     {
         ui.Open(new Declaration
         {
             Width = Sizing.Grow(), Height = Sizing.Grow(), Gap = ui.Sizes.Tight, AlignX = (byte)align, AlignY = AlignY.CenterY,
         });
         foreach (var part in parts) DrawToolbarPart(ui, part);
-        ui.Close();
-    }
-
-    /// <summary>The menus side by side, in place of the toolbar's left part while one is open.</summary>
-    private void DrawMenuBar(Ui ui)
-    {
-        ui.Open(new Declaration { Id = Str.Of(_text["menu-bar"]), Width = Sizing.Grow(), Height = Sizing.Grow(), Gap = ui.Sizes.Hair, AlignY = AlignY.CenterY });
-        DrawToolbarPart(ui, MainMenu);
-        foreach (var part in _layout.MenuBar)
+        if (buttons is not null)
         {
-            var id = _text.Id("menu", part.Id);
-            // The pointer goes along the bar and each menu opens under it.
-            if (ui.IsPointerOver(id) && _menuPart != part) LaterShowMenu(part);
-            BeginControl(ui, id, Sizing.Fit(), _metrics.ToolButton, _menuPart == part, inset: ui.Sizes.Loose);
-            Say(ui, Word(_menuTitles[part.Id]));
-            EndControl(ui, id);
+            ui.Open(new Declaration { Height = Sizing.Grow() });
+            foreach (var button in buttons) DrawWindowButton(ui, button);
+            ui.Close();
         }
 
         ui.Close();
     }
-
-    private void LaterShowMenu(MenuLayout part) => Later(() => _menuPart = part);
 
     private void DrawToolbarPart(Ui ui, string part)
     {
@@ -65,9 +51,14 @@ public sealed partial class Workbench
         switch (part)
         {
             case "divider": ui.BarDivider(); break;
-            case MainMenu:
-                if (IconButton(ui, _text.Id("tool", MainMenu), "menu", Word("toolbar.menu"), _menu == MainMenu)) ToggleMenu(MainMenu);
+            case "logo": DrawLogo(ui, "title-picture", ui.Sizes.TitleSize); break;
+            case MainMenu: DrawMenuBar(ui); break;
+            // Where there is little room, the open menus have it.
+            case "run" or "search" or "title" when _menu == MainMenu && !HasRoomForMenus: break;
+            case "run":
+                if (_workspaceProject is not null) DrawRunButton(ui);
                 break;
+            case "title": Say(ui, _here.Heading, Inks.DimText); break;
             case ProjectMenu:
                 if (TextButton(ui, ProjectMenu, null, _tree is null ? Word("app.title") : _workspaceName, Word("file.openSolution"), strong: true, opens: true, on: _menu == ProjectMenu))
                     ToggleMenu(ProjectMenu);
@@ -75,8 +66,7 @@ public sealed partial class Workbench
             // Its place goes to the branch while there is nothing to close.
             case CloseWorkspaceCommand when _tree is null: break;
             case "branch" when isWide && _branch is not null: DrawBranch(ui); break;
-            // Where there is little room, the open menus have it.
-            case "search" when _menu != MainMenu || _width >= _metrics.MenuBarToolbar: DrawSearchBox(ui); break;
+            case "search": DrawSearchBox(ui); break;
             case "target" when isWide && _projects.Length > 0:
                 if (TextButton(ui, part, "project", StartupProject?.Name ?? Word("toolbar.noTarget"), Word("build.startup"), opens: true)) Later(PickStartupProject);
                 break;
@@ -92,7 +82,7 @@ public sealed partial class Workbench
     private bool TextButton(Ui ui, string name, string? icon, string text, string tip, bool strong = false, bool opens = false, bool on = false)
     {
         var id = _text.Id("tool", name);
-        BeginControl(ui, id, Sizing.Fit(), _metrics.ToolButton, on, inset: ui.Sizes.Normal);
+        BeginControl(ui, id, Sizing.Fit(), ButtonHeight, on, inset: ui.Sizes.Normal);
         if (icon is not null) DrawIcon(ui, icon);
         Say(ui, text, strong: strong);
         if (opens) DrawIcon(ui, "chevronDown", ui.Sizes.SmallestSize, ui.Ink(Inks.DimText));
@@ -102,7 +92,7 @@ public sealed partial class Workbench
     private void DrawBranch(Ui ui)
     {
         var id = _text.Id("tool", "branch");
-        BeginControl(ui, id, Sizing.Fit(), _metrics.ToolButton, inset: ui.Sizes.Tight);
+        BeginControl(ui, id, Sizing.Fit(), ButtonHeight, inset: ui.Sizes.Tight);
         DrawIcon(ui, "branch", ui.Sizes.SmallSize, ui.Ink(Inks.DimText));
         Say(ui, _branch!, Inks.DimText);
         if (EndControl(ui, id, tip: TipOf(ChangesView))) LaterRun(ChangesView);
@@ -111,8 +101,8 @@ public sealed partial class Workbench
     private void DrawSearchBox(Ui ui)
     {
         var id = _text.Id("tool", "search");
-        var width = Math.Min(_metrics.SearchWidth, _width / 3);
-        BeginControl(ui, id, Sizing.Fixed(width), _metrics.ToolButton, look: Look.Well, inset: ui.Sizes.Loose, align: AlignX.Left);
+        var width = Math.Min(_metrics.SearchWidth, _width * _metrics.SearchShare);
+        BeginControl(ui, id, Sizing.Fixed(width), ButtonHeight, look: Look.Well, inset: ui.Sizes.Loose, align: AlignX.Left);
         DrawIcon(ui, "search", ui.Sizes.SmallSize, ui.Ink(Inks.DimText));
         SayFitting(ui, Word("toolbar.search"), ui.Ink(Inks.DimText));
         Say(ui, KeysOf("go.file"), Inks.DisabledText, size: ui.Sizes.SmallerSize);

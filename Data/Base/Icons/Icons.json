@@ -19,6 +19,6 @@
     "profile": "person", "scratch": "note", "template": "layout", "sideBar": "panel_left", "panel": "panel_bottom",
     "clear": "no_sign", "palette": "lightning", "theme": "sun", "language": "translate", "keyboard": "keyboard", "settings": "settings", "values": "sliders",
     "zen": "fullscreen", "wrap": "wrap_forward", "whitespace": "whitespace", "map": "document_justified", "headers": "table_header",
-    "zoomIn": "zoom_in", "zoomOut": "zoom_out"
+    "maximize": "browser", "restore": "replicate", "zoomIn": "zoom_in", "zoomOut": "zoom_out"
   }
 }

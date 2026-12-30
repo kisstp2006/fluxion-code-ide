@@ -211,7 +211,7 @@ public sealed partial class Workbench
         if (IsDismissed(ui, id, null)) Later(() => CloseQuickPick(accepted: false));
         var floating = new Floating
         {
-            Attach = Attach.Root, ZIndex = Layer.ContextMenu, KeepOnScreen = true, Offset = new System.Numerics.Vector2(0, _metrics.ToolbarHeight - ui.Sizes.Tight),
+            Attach = Attach.Root, ZIndex = Layer.ContextMenu, KeepOnScreen = true, Offset = new System.Numerics.Vector2(0, _metrics.TitleHeight),
             Anchor = new Anchor { ElementX = AlignX.CenterX, ParentX = AlignX.CenterX },
         };
         BeginFloating(ui, id, ref floating, Math.Min(_metrics.QuickWidth, _width - _metrics.Gap * 2));

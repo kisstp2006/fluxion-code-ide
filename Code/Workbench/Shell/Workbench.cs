@@ -86,6 +86,7 @@ public sealed partial class Workbench : IDisposable
         _theme = data.Themes.Values.First();
         _locale = data.Locales.Values.First();
         AddCommands();
+        ConnectFrame(_main);
         SetIcons(_editor.Interface);
         foreach (var view in CodeViews) view.SetSyntax(data.Syntax);
         ApplySettings();
@@ -143,9 +144,10 @@ public sealed partial class Workbench : IDisposable
         {
             Width = Sizing.Grow(), Height = Sizing.Grow(), Direction = Direction.TopToBottom, BackgroundColor = ui.Ink(Inks.Window),
         });
+        DrawTitleBar(ui, _here == _main && !IsZen ? _layout.TitleBar : _layout.PlainTitleBar);
         if (_here != _main)
         {
-            ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Padding = Padding.All(_metrics.Gap) });
+            ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Grow(), Padding = new Padding { Left = _metrics.Gap, Right = _metrics.Gap, Bottom = _metrics.Gap } });
             DrawSides(ui);
             ui.Close();
         }
@@ -307,6 +309,7 @@ public sealed partial class Workbench : IDisposable
         foreach (var window in _windows)
         {
             var name = window.Side.FileTab?.File!.Name ?? (_tree is null ? null : _workspaceName);
+            window.Heading = name ?? _locale["app.title"];
             var titled = window.Window;
             titled.Title = name is null ? _locale["app.title"] : _locale.Format("app.windowTitle", name);
         }
@@ -315,6 +318,7 @@ public sealed partial class Workbench : IDisposable
     public void Dispose()
     {
         _stop.Cancel();
+        _main.Frame.Forget();
         lock (_wakeGate)
         {
             _disposed = true;

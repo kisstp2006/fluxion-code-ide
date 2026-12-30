@@ -4,6 +4,7 @@
   "app.windowTitle": "{0} — Fluxion Code",
 
   "menu.file": "File", "menu.edit": "Edit", "menu.selection": "Selection", "menu.lines": "Lines", "menu.view": "View", "menu.go": "Go", "menu.git": "Git", "menu.terminal": "Terminal", "menu.build": "Build", "menu.window": "Window", "menu.help": "Help",
+  "window.minimize": "Minimize window", "window.maximize": "Maximize or restore window", "window.close": "Close window",
   "toolbar.menu": "Menu", "toolbar.search": "Search files, or type > for commands", "toolbar.target": "Startup project", "toolbar.noTarget": "No startup project",
 
   "file.new": "New file…", "file.open": "Open file…", "file.openFolder": "Open folder…", "file.openSolution": "Open solution or project…", "file.closeWorkspace": "Close project, solution or folder", "file.save": "Save", "file.saveAll": "Save all",

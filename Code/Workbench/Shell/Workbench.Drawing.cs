@@ -65,6 +65,7 @@ public sealed partial class Workbench
     private byte BeginControl(Ui ui, byte[] id, Sizing width, float height, bool on = false, bool enabled = true, int look = Look.Ghost,
         ushort inset = 0, int align = AlignX.CenterX)
     {
+        if (_drawsTitle) _here.TitleControls.Add(id);
         var state = Ui.StateOf(enabled, ui.IsPointerOver(id), ui.IsElementPressed(id), on, false);
         ui.Open(ui.Dress(new Declaration
         {
@@ -85,7 +86,7 @@ public sealed partial class Workbench
 
     private bool IconButton(Ui ui, byte[] id, string icon, string tip, bool on = false, bool enabled = true, float side = 0, float iconSize = 0, Color? color = null)
     {
-        side = side > 0 ? side : _metrics.ToolButton;
+        side = side > 0 ? side : ButtonHeight;
         var state = BeginControl(ui, id, Sizing.Fixed(side), side, on, enabled);
         DrawIcon(ui, icon, iconSize > 0 ? iconSize : _metrics.ToolIcon, enabled && color is { } own ? own : ui.LookText(Look.Ghost, state));
         return EndControl(ui, id, enabled, tip);

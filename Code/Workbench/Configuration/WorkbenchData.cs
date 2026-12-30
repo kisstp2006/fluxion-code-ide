@@ -11,6 +11,11 @@ namespace Fluxion.Code.Workbench.Configuration;
 public sealed record LayoutMetrics
 {
     public ushort Gap { get; init; }
+    public float TitleHeight { get; init; }
+    /// <summary>How high a button in the title is.</summary>
+    public float TitleButton { get; init; }
+    /// <summary>How wide those are that minimize, maximize and close the window.</summary>
+    public float WindowButton { get; init; }
     public float ToolbarHeight { get; init; }
     public float StatusHeight { get; init; }
     public float ActivityWidth { get; init; }
@@ -37,6 +42,8 @@ public sealed record LayoutMetrics
     public float PanelMinimumWidth { get; init; }
     public float EditorMinimumHeight { get; init; }
     public float SearchWidth { get; init; }
+    /// <summary>The most of a window's width that the search box has.</summary>
+    public float SearchShare { get; init; }
     public float QuickWidth { get; init; }
     public int QuickRows { get; init; }
     public float QuickRowHeight { get; init; }
@@ -82,12 +89,13 @@ public sealed record LayoutMetrics
     public float WindowScreenShare { get; init; }
     public float WideToolbar { get; init; }
     public float NarrowToolbar { get; init; }
-    /// <summary>How wide a window has room for the menus and the search box side by side.</summary>
-    public float MenuBarToolbar { get; init; }
+    /// <summary>How wide a window has room in its title for all menus.</summary>
+    public float MenuBarWidth { get; init; }
 }
 
 public sealed record MenuLayout(string Id, string[] Items);
-public sealed record ToolbarLayout(string[] Left, string[] Center, string[] Right);
+public sealed record TitleBarLayout(string[] Left, string[] Center, string[] Right);
+public sealed record ToolbarLayout(string[] Left, string[] Right);
 public sealed record ActivityBarLayout(string[] Top, string[] Bottom);
 public sealed record StatusBarLayout(string[] Left, string[] Right);
 
@@ -104,6 +112,10 @@ public sealed record WorkbenchLayout
     public required string[] Welcome { get; init; }
     /// <summary>The file of the picture beside the program's name.</summary>
     public required string Logo { get; init; }
+    public required TitleBarLayout TitleBar { get; init; }
+    /// <summary>The title of a window with nothing but code in it.</summary>
+    public required TitleBarLayout PlainTitleBar { get; init; }
+    public required string[] WindowButtons { get; init; }
     public required ToolbarLayout Toolbar { get; init; }
     public required ActivityBarLayout ActivityBar { get; init; }
     /// <summary>The buttons at the end of a row of tabs.</summary>

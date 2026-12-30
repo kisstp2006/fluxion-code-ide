@@ -85,6 +85,7 @@ public sealed partial class Workbench
         _commands.Add("app.settingsFile", () => OpenUserFile(Settings.FileName, "{\n}\n"), () => _data.UserDirectory is not null);
         _commands.Add("app.keymapFile", () => OpenUserFile(Keymap.FileName, "{\n  \"global\": {\n  },\n  \"text\": {\n  }\n}\n"), () => _data.UserDirectory is not null);
         _commands.Add("app.exit", RequestExit);
+        AddTitleCommands();
     }
 
     private void RequestTargetOpen(string path)

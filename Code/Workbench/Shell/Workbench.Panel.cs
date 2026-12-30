@@ -67,7 +67,7 @@ public sealed partial class Workbench
     {
         if (_panelEdge == GridEdge.Below)
         {
-            var most = _height - _metrics.ToolbarHeight - _metrics.StatusHeight - _metrics.EditorMinimumHeight - _metrics.TabHeight;
+            var most = _height - _metrics.TitleHeight - _metrics.ToolbarHeight - _metrics.StatusHeight - _metrics.EditorMinimumHeight - _metrics.TabHeight;
             DrawSplitter(ui, "panel-splitter", ref _panelHeight, _metrics.PanelMinimumHeight, most, vertical: true, grows: -1);
             return;
         }

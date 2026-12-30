@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.RendererCore.EditorView;
@@ -50,6 +51,37 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.Draw();
         desktop.Check(File.ReadAllText(desktop.FirstPath) == DesktopFixture.InitialText,
             "Startup changed the source file on disk.");
+    }),
+    ("the window has a title of its own that the system moves it by, with its menus and buttons in it", desktop =>
+    {
+        const int Content = 1, Title = 2, TopEdge = 12, Maximize = 9;
+        desktop.Check(desktop.TitleHeightOfSystem == 0, "The system's title is still above the window.");
+        var (x, y) = desktop.EndOf("tool:search");
+        desktop.Check(desktop.PartAt(x + 4, y) == Title, "The window cannot be moved by its title.");
+        desktop.Check(desktop.PartAt(x + 4, 0) == TopEdge, "The window cannot be sized by its upper edge.");
+        foreach (var control in (string[])["tool:search", "menu:file", "menu:help", "window:window.minimize", "window:window.close", "source"])
+            desktop.Check(desktop.PartAt(control) == Content, $"{control} does not hear of the pointer.");
+        desktop.Check(desktop.PartAt("window:window.maximize") == Maximize, "The system does not know the button that maximizes the window.");
+
+        desktop.Click("menu:file");
+        desktop.Draw();
+        desktop.Check(desktop.HasBox("entry:file.open"), "The menu does not open in the title.");
+        desktop.Check(desktop.PartAt(x + 4, y) == Content, "A press on the title does not reach the program while a menu is open.");
+        desktop.Key(Key.Escape);
+        desktop.Draw();
+        desktop.Check(!desktop.HasBox("entry:file.open") && desktop.PartAt(x + 4, y) == Title, "The menu stays open.");
+
+        var place = desktop.MoveWindow(120, 90);
+        desktop.Check(place == (120, 90, DesktopFixture.WindowWidth * DesktopFixture.Scale, DesktopFixture.WindowHeight * DesktopFixture.Scale), $"The window is at {place} and not where it was put.");
+
+        desktop.Run("view.zen");
+        desktop.Draw();
+        desktop.Check(desktop.HasBox("window:window.close") && !desktop.HasBox("menu:file") && desktop.PartAt(x + 4, y) == Title, "Alone with the code there is no title to move the window by.");
+        desktop.Run("view.zen");
+        desktop.Draw();
+        desktop.Click("window:window.close");
+        desktop.Draw();
+        desktop.Check(desktop.IsClosing, "The button does not close the window.");
     }),
     ("source classifications change rendered glyph colors", desktop =>
     {
@@ -1361,6 +1393,12 @@ if (args.Length == 2)
             // What it needs comes along, and the page says why.
             desktop.WaitFor(() => desktop.HasBox("package:Beta"), "What Alpha needs is not listed.", DesktopFixture.BuildLimit);
 
+            void Tick()
+            {
+                desktop.WaitFor(() => projects.All(project => desktop.HasBox($"package-user:{project}")), "The package does not show all projects.");
+                foreach (var project in projects) desktop.Click($"package-user:{project}");
+            }
+
             string Texts() => string.Join('|', files.Select(Read));
             bool Has(string file, string text) => Read(file).Contains(text, StringComparison.Ordinal);
 
@@ -1393,12 +1431,6 @@ if (args.Length == 2)
             }
 
             void Settle(string error, Func<bool> isDone)
-            void Tick()
-            {
-                desktop.WaitFor(() => projects.All(project => desktop.HasBox($"package-user:{project}")), "The package does not show all projects.");
-                foreach (var project in projects) desktop.Click($"package-user:{project}");
-            }
-
             {
                 desktop.WaitFor(isDone, error);
                 // What follows the files begins a moment after they are written.
@@ -1584,8 +1616,8 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
 {
     public const string InitialText = "class A { }";
     public static float Scale { get; set; } = 1;
-    private const uint WindowWidth = 1440;
-    private const uint WindowHeight = 900;
+    public const uint WindowWidth = 1440;
+    public const uint WindowHeight = 900;
     private const int RgbaBytesPerPixel = 4;
     /// <summary>How far apart two shades are at least for one to be seen on the other.</summary>
     private const int SeenDifference = 24;
@@ -1785,11 +1817,17 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
     /// <summary>Gives a field another text.</summary>
     public void Fill(string field, string text)
     {
+        TypeInto(field, text);
+        Draw();
+    }
+
+    /// <summary>Types into a field, and does not wait for it to be drawn.</summary>
+    public void TypeInto(string field, string text)
+    {
         Click(field);
         Draw();
         Key(Fluxion.Platform.Key.A, Mods.Control);
         foreach (var letter in text) Type(letter);
-        Draw();
     }
 
     public bool HasNewProjectName(string name) => workbench.NewProjectName == name;
@@ -1813,15 +1851,9 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
         }
 
         SendMouseButton(KeyAction.Release, end.X, end.Y);
-    }
-
-    {
-        TypeInto(field, text);
         Draw();
     }
 
-    /// <summary>Types into a field, and does not wait for it to be drawn.</summary>
-    public void TypeInto(string field, string text)
     /// <summary>Opens what a dialog, the list of the last ones or a drop would give.</summary>
     public void Choose(string path) => workbench.RequestOpen(path);
 
@@ -1856,6 +1888,51 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
     public void CloseWindow() => workbench.Handle(new Event { Kind = EventKind.Close, Window = window.Id });
     public bool HasLanguage => workbench.HasLanguage;
     public bool IsClosing => window.ShouldClose;
+
+    // ---- The window's frame
+
+    private const uint AskPart = 0x84;
+    private struct Edges { public int Left, Top, Right, Bottom; }
+    private struct Place { public int X, Y; }
+
+    [DllImport("user32")] private static extern nint SendMessageW(nint window, uint message, nint first, nint second);
+    [DllImport("user32")] private static extern int GetWindowRect(nint window, out Edges edges);
+    [DllImport("user32")] private static extern int ClientToScreen(nint window, ref Place place);
+
+    private nint Handle => (nint)window.NativeHandle;
+
+    private Place OnDesktop(float x, float y)
+    {
+        var place = new Place { X = (int)x, Y = (int)y };
+        _ = ClientToScreen(Handle, ref place);
+        return place;
+    }
+
+    /// <summary>How much of the window is above what the program draws.</summary>
+    public int TitleHeightOfSystem => GetWindowRect(Handle, out var edges) == 0 ? -1 : OnDesktop(0, 0).Y - edges.Top;
+
+    /// <summary>What the system takes a pixel of the window for, by its numbers.</summary>
+    public int PartAt(float x, float y)
+    {
+        var at = OnDesktop(x, y);
+        return (int)SendMessageW(Handle, AskPart, 0, at.Y << 16 | at.X & 0xFFFF);
+    }
+
+    public int PartAt(string id)
+    {
+        var (x, y) = CenterOf(id);
+        return PartAt(x, y);
+    }
+
+    /// <summary>The middle of the right edge of something.</summary>
+    public (float X, float Y) EndOf(string id) => (CenterOf(id).X * 2 - PlaceOf(id).X, CenterOf(id).Y);
+
+    /// <returns>Where what is drawn is then, and how large.</returns>
+    public (int X, int Y, float Width, float Height) MoveWindow(int x, int y)
+    {
+        WindowFrame.Of(window).SetPosition(x, y);
+        return (window.Position.X, window.Position.Y, window.FramebufferSize.Width, window.FramebufferSize.Height);
+    }
 
     public string SettingsPath => System.IO.Path.Combine(workspaceFolder, "bin", "settings.json");
 
