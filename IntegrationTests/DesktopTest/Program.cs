@@ -891,7 +891,12 @@ var unservedTests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.WaitFor(() => desktop.HasBox("newSolution:name"), "The page for a new solution did not open again.");
         desktop.Fill("newSolution:folder", desktop.FolderPath);
         var taken = Path.Combine(desktop.FolderPath, "Shop.slnx", "Shop.slnx.slnx");
-        File.AppendAllText(taken, "<!-- kept -->");
+        // The program may be reading it just now.
+        desktop.WaitFor(() =>
+        {
+            File.AppendAllText(taken, "<!-- kept -->");
+            return true;
+        }, "The solution's file is held.");
         var kept = File.ReadAllText(taken);
         // Whether the place is free is looked up in the background. The button may be pressed sooner, which must harm nothing.
         using (new HeldThreads(leftFree: 0))
@@ -1259,10 +1264,16 @@ if (args.Length == 2)
             desktop.Check(File.ReadAllText(desktop.AppProject).Contains("../Core/Core.csproj", StringComparison.Ordinal), "The reference did not follow the project's name.");
             desktop.WaitFor(() => desktop.Path == Path.Combine(Path.GetDirectoryName(core)!, "Price.cs"), "The open file did not follow the project.");
 
-            Choose(app, "project.properties");
+            // What is typed before the project was read stays.
             var page = $"properties:{desktop.AppProject}";
-            desktop.WaitFor(() => desktop.HasBox($"{page}:AssemblyName"), "The page of the project did not open.");
-            desktop.Fill($"{page}:AssemblyName", "Shop");
+            using (new HeldThreads(leftFree: 0))
+            {
+                Choose(app, "project.properties");
+                desktop.WaitFor(() => desktop.HasBox($"{page}:AssemblyName"), "The page of the project did not open.");
+                desktop.TypeInto($"{page}:AssemblyName", "Shop");
+            }
+
+            Thread.Sleep(500);
             desktop.WaitFor(() => desktop.CanRun("page.accept"), "The property cannot be saved.");
             desktop.Key(Key.S, Mods.Control);
             desktop.WaitFor(() => File.ReadAllText(desktop.AppProject).Contains("<AssemblyName>Shop</AssemblyName>", StringComparison.Ordinal), "The property was not written.");
@@ -1309,14 +1320,14 @@ if (args.Length == 2)
             desktop.Key(Key.Down);
             desktop.WaitFor(() => desktop.HasBox($"package-user:{tool}") && desktop.HasBox("packages-version"), "The package does not show the projects.");
             PickVersion(2);
-            foreach (var project in projects) desktop.Click($"package-user:{project}");
+            Tick();
             Accept("Alpha was not installed.", () => Has(tool, "\"Alpha\" Version=\"1.0.0\"") && Has(versions, "\"Alpha\" Version=\"1.0.0\""));
             desktop.Check(Has(one, "<PackageReference Include=\"Alpha\" />") && Has(two, "<PackageReference Include=\"Alpha\" />"), "A project with common versions says one itself, or has not the package.");
             desktop.Check(!File.ReadAllText(one).Contains("Version=", StringComparison.Ordinal), "A project with common versions says one itself.");
             var installed = Texts();
             UndoTo(untouched, "Installing");
 
-            foreach (var project in projects) desktop.Click($"package-user:{project}");
+            Tick();
             PickVersion(2);
             Accept("Alpha was not installed again.", () => Texts() == installed);
 
@@ -1343,7 +1354,7 @@ if (args.Length == 2)
             desktop.WaitFor(() => desktop.HasBox("package:Alpha"), "The package is not listed.");
             desktop.Click("package:Alpha");
             desktop.WaitFor(() => desktop.HasBox($"package-user:{tool}"), "The package does not show its projects.");
-            foreach (var project in projects) desktop.Click($"package-user:{project}");
+            Tick();
             Accept("The package was not removed.", () => files.All(file => !Has(file, "Alpha")));
             UndoTo(different, "Removing");
 
@@ -1382,6 +1393,12 @@ if (args.Length == 2)
             }
 
             void Settle(string error, Func<bool> isDone)
+            void Tick()
+            {
+                desktop.WaitFor(() => projects.All(project => desktop.HasBox($"package-user:{project}")), "The package does not show all projects.");
+                foreach (var project in projects) desktop.Click($"package-user:{project}");
+            }
+
             {
                 desktop.WaitFor(isDone, error);
                 // What follows the files begins a moment after they are written.
@@ -1796,9 +1813,15 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
         }
 
         SendMouseButton(KeyAction.Release, end.X, end.Y);
+    }
+
+    {
+        TypeInto(field, text);
         Draw();
     }
 
+    /// <summary>Types into a field, and does not wait for it to be drawn.</summary>
+    public void TypeInto(string field, string text)
     /// <summary>Opens what a dialog, the list of the last ones or a drop would give.</summary>
     public void Choose(string path) => workbench.RequestOpen(path);
 

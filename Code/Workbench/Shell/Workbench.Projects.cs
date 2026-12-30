@@ -327,12 +327,14 @@ public sealed partial class Workbench
                 .Where(other => ProjectTarget.IsProject(other) && !other.Equals(path, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase)
                 .Select(other => new Referable(other, Path.GetFileNameWithoutExtension(other), ProjectPlans.CircleOf(path, other, projects) is { } way ? string.Join(" → ", way) : null)).ToArray();
             return (said, referred, others);
-        }, found =>
+        }, found => Later(() =>
         {
+            // What was typed meanwhile stays, and is only in its field after a frame.
+            if (IsInFront(page)) ReadPage(page);
             foreach (var (name, value) in found.said)
             {
                 edit.Said[name] = value!;
-                edit.Form.Set(name, value!);
+                if (edit.Form.IsDefault(name)) edit.Form.Set(name, value!);
             }
 
             edit.Referred.UnionWith(found.referred);
@@ -340,7 +342,7 @@ public sealed partial class Workbench
             edit.Others = found.others;
             CheckProject(page, edit);
             FillFields(page);
-        }, error => page.Problem = error.Message);
+        }), error => page.Problem = error.Message);
 
         var root = _tree!.Root.Path;
         Await(async stop => await DotnetProperties.ReadAsync(await DotnetToolchain.ResolveAsync(root, stop).ConfigureAwait(false), path, [.. names, "TargetFrameworks"], stop).ConfigureAwait(false), values =>
