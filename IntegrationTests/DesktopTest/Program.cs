@@ -683,7 +683,11 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.WaitFor(() => desktop.ChangePixels() == 0, "The mark stayed after the change was gone.");
         desktop.Insert("// kept\n");
         desktop.Key(Key.S, Mods.Control);
-        desktop.WaitFor(() => desktop.HasBox("change:1"), "The saved file is not among the changes.");
+        desktop.WaitFor(() => desktop.HasBox("change:1") && desktop.CanRun("git.stageAll"), "The saved file is not among the changes.");
+        // The list stays while the folder is read again.
+        desktop.Run("explorer.refresh");
+        for (var timer = Stopwatch.StartNew(); timer.Elapsed < TimeSpan.FromSeconds(1); desktop.Draw())
+            desktop.Check(desktop.HasBox("change:1"), "The changes went away while the folder was read.");
         desktop.Click("changes:git.stageAll");
         desktop.WaitFor(() => desktop.Git("diff", "--cached", "--name-only") == "A.cs", "The file was not staged.");
         desktop.Click("commit-message");

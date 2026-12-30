@@ -51,6 +51,13 @@ public sealed partial class Workbench
         InBackground(() => GitRepository.Find(root) is { } found ? (Repository: found, Branch: found.ReadBranch()) : default, found =>
         {
             if (_tree?.Root.Path != root) return;
+            // The same one again keeps what is shown of it until its changes are read.
+            if (found.Repository is { } known && known.Folder == _repository?.Folder && known.Root == _repository.Root)
+            {
+                RefreshGit();
+                return;
+            }
+
             _gitWatcher?.Dispose();
             _gitWatcher = null;
             (_repository, _branch, _git, _changeRows) = (found.Repository, found.Branch, null, []);
