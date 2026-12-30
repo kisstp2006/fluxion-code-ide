@@ -43,7 +43,7 @@ public sealed partial class Workbench
     /// <summary>Writes the edited lines to their files. Those of files that are others by now stay unsaved here.</summary>
     private void SaveFound(DocumentTab tab, Action? then)
     {
-        var (found, edited, state, limits) = (tab.Found!, tab.Document.Text, tab.Document.Buffer.State, _options.SearchLimits);
+        var (found, edited, state) = (tab.Found!, tab.Document.Text, tab.Document.Buffer.State);
         var open = OpenTexts;
         InBackground(() => found.Read(edited, path => open.GetValueOrDefault(path) ?? ReadAsEdited(path)), read =>
         {
@@ -57,9 +57,10 @@ public sealed partial class Workbench
 
             void Accept()
             {
+                var isSame = tab.Document.Buffer.State == state;
+                var text = found.Accept(edited, read.Changed, mayRenumber: isSame);
                 // What was typed since is not saved.
-                if (!_tabs.Contains(tab) || tab.Document.Buffer.State != state) return;
-                var text = found.Accept(edited, read.Changed);
+                if (!isSame || !_tabs.Contains(tab)) return;
                 if (text != edited)
                 {
                     tab.Document.ReplaceText(text);

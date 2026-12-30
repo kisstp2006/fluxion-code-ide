@@ -101,8 +101,9 @@ public sealed class SearchDocument
 
     /// <summary>Takes the edited lines as those of the files from now on.</summary>
     /// <param name="kept">The files that were not written.</param>
+    /// <param name="mayRenumber">Whether the numbers can still be changed. If not, and they would have to, nothing is taken: the next time the files are others.</param>
     /// <returns>The text with the numbers that the lines have now: those that were put in have moved the ones below.</returns>
-    public string Accept(string edited, IReadOnlyCollection<string> kept)
+    public string Accept(string edited, IReadOnlyCollection<string> kept, bool mayRenumber = true)
     {
         var lines = new Dictionary<(string, int), string>();
         var text = new StringBuilder(edited.Length);
@@ -135,9 +136,11 @@ public sealed class SearchDocument
             text.Append(line);
         }
 
+        var renumbered = text.ToString();
+        if (!mayRenumber && renumbered != edited) return edited;
         foreach (var known in _lines.Keys.Where(known => !kept.Contains(known.Path)).ToArray()) _lines.Remove(known);
         foreach (var (place, line) in lines) _lines[place] = line;
-        return text.ToString();
+        return renumbered;
     }
 
     private static string Shown(int number) => number.ToString(CultureInfo.InvariantCulture).PadLeft(NumberWidth);

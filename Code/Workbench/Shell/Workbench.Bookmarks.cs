@@ -18,7 +18,7 @@ public sealed partial class Workbench
     private BookmarkRow[] _bookmarkRows = [];
     /// <summary>Whether they are others than those in the file, or on other lines.</summary>
     private bool _bookmarksChanged;
-    private Task _bookmarkWriting = Task.CompletedTask;
+    private Task _bookmarkWork = Task.CompletedTask;
     private static readonly TimeSpan WriteLimit = TimeSpan.FromSeconds(2);
 
     private sealed record BookmarkRow(Bookmark Bookmark, string Id, string Where);
@@ -116,19 +116,23 @@ public sealed partial class Workbench
     private void LoadBookmarks()
     {
         if (_data.UserFile(BookmarkFile.Name) is not { } file) return;
-        var (workspace, writing) = (_tree!.Root.Path, _bookmarkWriting);
-        InBackground(() =>
+        var (workspace, turn) = (_tree!.Root.Path, _workspaceTurn);
+        AfterBookmarks(() =>
         {
-            // The workspace may have been closed just now, and its bookmarks not be written yet.
-            writing.Wait();
-            return BookmarkFile.Read(file, workspace);
-        }, read =>
-        {
-            _bookmarks.AddRange(read.Where(bookmark => !_bookmarks.Exists(known => known.Line == bookmark.Line && IsIn(known, bookmark.Path))));
-            _bookmarks.Sort(static (left, right) => Compare(left.Path, left.Line, right.Path, right.Line));
-            foreach (var tab in _tabs) SettleBookmarks(tab);
-            ShowBookmarks();
-        }, stop: _workspaceStop.Token);
+            var read = BookmarkFile.Read(file, workspace);
+            Post(() =>
+            {
+                if (turn == _workspaceTurn) TakeBookmarks(read);
+            });
+        });
+    }
+
+    private void TakeBookmarks(Bookmark[] read)
+    {
+        _bookmarks.AddRange(read.Where(bookmark => !_bookmarks.Exists(known => known.Line == bookmark.Line && IsIn(known, bookmark.Path))));
+        _bookmarks.Sort(static (left, right) => Compare(left.Path, left.Line, right.Path, right.Line));
+        foreach (var tab in _tabs) SettleBookmarks(tab);
+        ShowBookmarks();
     }
 
     private void SaveBookmarks()
@@ -138,13 +142,15 @@ public sealed partial class Workbench
         for (var index = 0; index < _bookmarks.Count; index++)
             if (TabOf(_bookmarks[index].Path) is not null) _bookmarks[index] = _bookmarks[index] with { Text = TextOf(_bookmarks[index].Path, _bookmarks[index].Line) };
         var (workspace, bookmarks) = (tree.Root.Path, _bookmarks.ToArray());
-        // One after the other, so that the last is what stays.
-        _bookmarkWriting = _bookmarkWriting.ContinueWith(_ =>
-        {
-            try { BookmarkFile.Write(file, workspace, bookmarks); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Post(() => Log("note.saveFailed", BookmarkFile.Name, error.Message)); }
-        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        AfterBookmarks(() => BookmarkFile.Write(file, workspace, bookmarks));
     }
+
+    /// <summary>Reads or writes them beside the window, one after the other: what is read is what was written last.</summary>
+    private void AfterBookmarks(Action work) => _bookmarkWork = _bookmarkWork.ContinueWith(_ =>
+    {
+        try { work(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Post(() => Log("note.failed", error.Message)); }
+    }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
 
     /// <summary>Finds the lines of a file that was opened again by what stood in them.</summary>
     private void SettleBookmarks(DocumentTab tab)

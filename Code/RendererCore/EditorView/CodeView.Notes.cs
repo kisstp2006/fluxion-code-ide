@@ -23,8 +23,6 @@ public sealed partial class CodeView
         _note = new ShownNote(line.Length > MostNoteLetters ? line[..MostNoteLetters] : line, kind, _document, _document.Revision, NotedLine);
     }
 
-    public void HideNote() => _note = null;
-
     /// <summary>Has every view of a document show which of its lines have a bookmark. The lines are in their order.</summary>
     public static void SetBookmarks(EditorDocument document, int[] lines) => InksOf(document).Bookmarks = lines;
 

@@ -56,6 +56,21 @@ internal static class SearchDocumentTests
             Equal(0, document.Read(renumbered, path => path == Shop ? written : TextOf(path)).Changes.Length);
             Equal("7", document.Read(renumbered.Replace("8  seven", "8  7"), path => path == Shop ? written : TextOf(path)).Changes.Single().Edits.Single().Text);
         }),
+        ("what is typed while a save is written is an edit of its own", () =>
+        {
+            var document = Make();
+            var saved = document.Text.Replace("red ball", "blue ball");
+            var written = Apply(TextOf(Shop)!, document.Read(saved, TextOf).Changes.Single());
+            document.Accept(saved, [], mayRenumber: false);
+            var edit = document.Read(saved.Replace("red box", "green box"), path => path == Shop ? written : TextOf(path)).Changes.Single().Edits.Single();
+            Equal("green box", edit.Text);
+
+            // Numbers that would have to change cannot, as the text is another one: then nothing is written over.
+            saved = saved.Replace("blue ball", "blue ball\nwith a string");
+            written = Apply(written, document.Read(saved, path => path == Shop ? written : TextOf(path)).Changes.Single());
+            Equal(saved, document.Accept(saved, [], mayRenumber: false));
+            Equal(Shop, document.Read(saved, path => path == Shop ? written.Replace("blue ball", "white ball") : TextOf(path)).Changed.Single());
+        }),
         ("a file whose lines are others by now is left as it is", () =>
         {
             var document = Make();

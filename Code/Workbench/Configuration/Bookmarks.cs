@@ -14,22 +14,15 @@ internal static class BookmarkFile
 {
     public const string Name = "bookmarks.json";
     private const int MostWorkspaces = 100;
-    private static readonly Lock Gate = new();
 
-    public static Bookmark[] Read(string path, string workspace)
-    {
-        lock (Gate) return ReadAll(path).Find(saved => IsOf(saved, workspace))?.Bookmarks ?? [];
-    }
+    public static Bookmark[] Read(string path, string workspace) => ReadAll(path).Find(saved => IsOf(saved, workspace))?.Bookmarks ?? [];
 
     public static void Write(string path, string workspace, Bookmark[] bookmarks)
     {
-        lock (Gate)
-        {
-            var all = ReadAll(path);
-            all.RemoveAll(saved => IsOf(saved, workspace));
-            if (bookmarks.Length > 0) all.Insert(0, new WorkspaceBookmarks(workspace, bookmarks));
-            UserFile.Write(path, [.. all.Take(MostWorkspaces)], DataJson.Default.WorkspaceBookmarksArray);
-        }
+        var all = ReadAll(path);
+        all.RemoveAll(saved => IsOf(saved, workspace));
+        if (bookmarks.Length > 0) all.Insert(0, new WorkspaceBookmarks(workspace, bookmarks));
+        UserFile.Write(path, [.. all.Take(MostWorkspaces)], DataJson.Default.WorkspaceBookmarksArray);
     }
 
     private static List<WorkspaceBookmarks> ReadAll(string path)

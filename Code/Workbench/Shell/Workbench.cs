@@ -322,7 +322,7 @@ public sealed partial class Workbench : IDisposable
         _stop.Cancel();
         _main.Frame.Forget();
         // What is still written is not left half done.
-        _bookmarkWriting.Wait(WriteLimit);
+        _bookmarkWork.Wait(WriteLimit);
         lock (_wakeGate)
         {
             _disposed = true;
