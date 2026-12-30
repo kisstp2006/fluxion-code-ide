@@ -29,10 +29,13 @@ internal sealed class CSharpSession(ToolingMemory memory)
     private readonly HashSet<ProjectId> _warm = [];
     private readonly HashSet<ProjectId> _warming = [];
 
-    /// <summary>The solution, and its draft for while the solution is not compiled yet.</summary>
-    private sealed record Views(Solution Real, Solution Draft)
+    /// <summary>The solution, and two others for what cannot wait for it.</summary>
+    /// <param name="Model">The projects as they were taken over: other ones have other views.</param>
+    /// <param name="Draft">For while a project is not compiled yet.</param>
+    /// <param name="Typing">For afterwards: what the source generators made last stands in for them, as they would run again for each key.</param>
+    private sealed record Views(ProjectModel Model, Solution Real, Solution Draft, Solution Typing)
     {
-        public Views Changed(Func<Solution, Solution> change) => new(change(Real), change(Draft));
+        public Views Changed(Func<Solution, Solution> change) => this with { Real = change(Real), Draft = change(Draft), Typing = change(Typing) };
     }
 
     private sealed record Opened(bool IsRemembered, string[] Messages);
@@ -88,15 +91,18 @@ internal sealed class CSharpSession(ToolingMemory memory)
 
         if (DocumentOf(views.Real, request.Path, request.Framework) is not { } document) return reply;
         // What is wanted while typing does not wait for the first compilation of everything, and neither do the first colors.
-        var takesDraft = request.TakesDraft || request.Operation is LanguageOperation.Complete or LanguageOperation.Accept or LanguageOperation.Signature or LanguageOperation.Inspect;
-        var isDraft = takesDraft && !IsWarm(document.Project);
-        if (isDraft) document = views.Draft.GetDocument(document.Id) ?? document;
+        var isTyping = request.Operation is LanguageOperation.Complete or LanguageOperation.Accept or LanguageOperation.Signature or LanguageOperation.Inspect;
+        var isDraft = (isTyping || request.TakesDraft) && !IsWarm(views, document.Project.Id);
+        if (isDraft || isTyping) document = (isDraft ? views.Draft : views.Typing).GetDocument(document.Id) ?? document;
         var text = await document.GetTextAsync(stop).ConfigureAwait(false);
         var position = Math.Clamp(request.Position, 0, text.Length);
         switch (request.Operation)
         {
             case LanguageOperation.Analyze when isDraft: return reply with { IsDraft = true, Colors = await Analysis.ColorsAsync(document, position, stop).ConfigureAwait(false) };
-            case LanguageOperation.Analyze: return await Analysis.CompilerAsync(reply, document, position, stop).ConfigureAwait(false);
+            case LanguageOperation.Analyze:
+                reply = await Analysis.CompilerAsync(reply, document, position, stop).ConfigureAwait(false);
+                await KeepGeneratedAsync(views, document.Project, stop).ConfigureAwait(false);
+                return reply;
             case LanguageOperation.Lint: return reply with { Problems = await Analysis.AnalyzersAsync(document, stop).ConfigureAwait(false) };
             case LanguageOperation.Complete: return reply with { Completion = await _completer.ListAsync(document, position, request.Id, stop).ConfigureAwait(false) };
             case LanguageOperation.Accept:
@@ -116,12 +122,12 @@ internal sealed class CSharpSession(ToolingMemory memory)
     }
 
     /// <summary>Whether a project has been compiled once: from then on a change costs little. Has it compiled if not.</summary>
-    private bool IsWarm(Project project)
+    private bool IsWarm(Views views, ProjectId project)
     {
         lock (_gate)
         {
-            if (_warm.Contains(project.Id)) return true;
-            if (!_warming.Add(project.Id)) return false;
+            if (_warm.Contains(project)) return true;
+            if (!_warming.Add(project)) return false;
         }
 
         _ = Task.Run(async () =>
@@ -129,20 +135,34 @@ internal sealed class CSharpSession(ToolingMemory memory)
             try
             {
                 // All it needs is started at once: what does not wait for another project is compiled beside it.
-                var solution = project.Solution;
-                var needed = solution.GetProjectDependencyGraph().GetProjectsThatThisProjectTransitivelyDependsOn(project.Id).Append(project.Id);
-                await Task.WhenAll(needed.Select(id => Task.Run(() => solution.GetProject(id)!.GetCompilationAsync()))).ConfigureAwait(false);
+                var needed = views.Real.GetProjectDependencyGraph().GetProjectsThatThisProjectTransitivelyDependsOn(project).Append(project);
+                await Task.WhenAll(needed.Select(id => Task.Run(() => views.Real.GetProject(id)!.GetCompilationAsync()))).ConfigureAwait(false);
+                if (await KeepGeneratedAsync(views, views.Real.GetProject(project)!, CancellationToken.None).ConfigureAwait(false) is { } typing)
+                    await typing.GetProject(project)!.GetCompilationAsync().ConfigureAwait(false);
             }
             finally
             {
                 lock (_gate)
                 {
-                    _warming.Remove(project.Id);
-                    _warm.Add(project.Id);
+                    _warming.Remove(project);
+                    // Others may have been taken over meanwhile, which are not compiled by this.
+                    if (_views?.Model == views.Model) _warm.Add(project);
                 }
             }
         });
         return false;
+    }
+
+    /// <summary>Has what the source generators made of a project stand in for them while somebody types. Returns the solution for that, unless the projects are others by now.</summary>
+    private async Task<Solution?> KeepGeneratedAsync(Views views, Project project, CancellationToken stop)
+    {
+        var files = await GeneratedFiles.OfAsync(project, stop).ConfigureAwait(false);
+        lock (_gate)
+        {
+            if (_views?.Model != views.Model) return null;
+            _views = _views! with { Typing = files.StandIn(_views.Typing, _views.Real) };
+            return _views.Typing;
+        }
     }
 
     // ---- The target
@@ -183,7 +203,7 @@ internal sealed class CSharpSession(ToolingMemory memory)
             _model = model;
             if (!isCompiledAnew) return projects.Any(project => !before.Projects.Values.Any(project.IsSameAs));
             _warm.Clear();
-            var views = new Views(model.Solution, draft);
+            var views = new Views(model, model.Solution, draft, model.Solution);
             foreach (var (path, (_, text)) in _texts) views = views.Changed(solution => WithText(solution, path, text));
             _views = views;
             return true;

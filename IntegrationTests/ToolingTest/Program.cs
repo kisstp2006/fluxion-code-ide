@@ -16,6 +16,7 @@ var stop = limit.Token;
     :
     [
         ("language", folder => Language.CheckAsync(service, logger, folder, stop)),
+        ("typing", folder => Typing.CheckAsync(service, logger, folder, stop)),
         ("refactoring", folder => Refactoring.CheckAsync(service, folder, stop)),
         ("solutions", folder => Solutions.CheckReadingAsync(service, folder, stop)),
         ("solution changes", folder => Solutions.CheckChangesAsync(service, folder, stop)),
