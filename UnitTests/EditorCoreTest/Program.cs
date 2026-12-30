@@ -311,9 +311,11 @@ static void GrowAnywhere()
 
     // A long text without any depth is not looked through again for each of its lines.
     var flat = At(string.Concat(Enumerable.Repeat("line\n", 100_000)) + "|end");
-    var watch = System.Diagnostics.Stopwatch.StartNew();
-    while (flat.Perform(EditorCommand.GrowSelection, false, new EditingRules())) { }
-    True(watch.Elapsed < TimeSpan.FromSeconds(2));
+    Within(TimeSpan.FromSeconds(2), () =>
+    {
+        while (flat.Perform(EditorCommand.GrowSelection, false, new EditingRules())) { }
+        return true;
+    });
 }
 
 static void BlockEnds()
@@ -580,10 +582,8 @@ static void WordsNearby()
 
     // A long text is looked at only so far around.
     var buffer = new EditorBuffer("first " + string.Concat(Enumerable.Range(0, 200_000).Select(static number => $"word{number}\n")));
-    var watch = System.Diagnostics.Stopwatch.StartNew();
-    var words = NearbyWords.Around(buffer, 0, 0);
+    var words = Within(TimeSpan.FromMilliseconds(200), () => NearbyWords.Around(buffer, 0, 0));
     True(words[0] == "first" && words[1] == "word0" && words.Count is > 100 and < 100_000 && words.All(static word => word == "first" || word.StartsWith("word")));
-    True(watch.ElapsedMilliseconds < 200);
 
     static string Nearby(string marked)
     {
