@@ -9,7 +9,8 @@ using Microsoft.CodeAnalysis.Host.Mef;
 namespace Fluxion.Code.Tooling.Host.Projects;
 
 /// <summary>The compiler's view of described projects. Another set of descriptions changes only the projects that differ.</summary>
-internal sealed record ProjectModel(Solution Solution, ImmutableDictionary<ProjectId, ProjectDescription> Projects)
+/// <param name="Missing">The files that a project names and that were not there, for the projects that have any.</param>
+internal sealed record ProjectModel(Solution Solution, ImmutableDictionary<ProjectId, ProjectDescription> Projects, ImmutableDictionary<ProjectId, string[]> Missing)
 {
     private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
 
@@ -17,7 +18,7 @@ internal sealed record ProjectModel(Solution Solution, ImmutableDictionary<Proje
     [
         Assembly.Load("Microsoft.CodeAnalysis.Features"),
         Assembly.Load("Microsoft.CodeAnalysis.CSharp.Features"),
-    ]).Distinct())).CurrentSolution, ImmutableDictionary<ProjectId, ProjectDescription>.Empty);
+    ]).Distinct())).CurrentSolution, ImmutableDictionary<ProjectId, ProjectDescription>.Empty, ImmutableDictionary<ProjectId, string[]>.Empty);
 
     public ProjectModel With(ProjectDescription[] descriptions)
     {
@@ -29,18 +30,20 @@ internal sealed record ProjectModel(Solution Solution, ImmutableDictionary<Proje
             foreach (var output in project.Outputs) makers.TryAdd(output, ids[project.Key]);
 
         var present = new ConcurrentDictionary<string, bool>(Paths);
-        var changed = descriptions.Where(project => !known.TryGetValue(project.Key, out var old) || !old.Description.IsCompiledAs(project)).ToArray();
-        var solution = Solution;
-        foreach (var id in Projects.Keys.Except(ids.Values)) solution = solution.RemoveProject(id);
-        var made = new ProjectInfo[changed.Length];
+        // One that did without a file is made anew once that is there, as after the first build of a source generator.
+        var changed = descriptions.Where(project => !known.TryGetValue(project.Key, out var old) || !old.Description.IsCompiledAs(project) || Missing.GetValueOrDefault(old.Id, []).Any(File.Exists)).ToArray();
+        var (solution, missing) = (Solution, Missing);
+        foreach (var id in Projects.Keys.Except(ids.Values)) (solution, missing) = (solution.RemoveProject(id), missing.Remove(id));
+        var made = new (ProjectInfo Info, string[] Missing)[changed.Length];
         Parallel.For(0, changed.Length, index => made[index] = InfoOf(changed[index], ids[changed[index].Key], makers, present));
-        foreach (var info in made)
+        foreach (var (info, without) in made)
         {
             if (solution.ContainsProject(info.Id)) solution = solution.RemoveProject(info.Id);
             solution = solution.AddProject(info);
+            missing = without.Length > 0 ? missing.SetItem(info.Id, without) : missing.Remove(info.Id);
         }
 
-        return new ProjectModel(solution, descriptions.ToImmutableDictionary(project => ids[project.Key]));
+        return new ProjectModel(solution, descriptions.ToImmutableDictionary(project => ids[project.Key]), missing);
     }
 
     /// <summary>
@@ -66,32 +69,38 @@ internal sealed record ProjectModel(Solution Solution, ImmutableDictionary<Proje
         return draft;
     }
 
-    private ProjectInfo InfoOf(ProjectDescription project, ProjectId id, Dictionary<string, ProjectId> makers, ConcurrentDictionary<string, bool> present)
+    private (ProjectInfo Info, string[] Missing) InfoOf(ProjectDescription project, ProjectId id, Dictionary<string, ProjectId> makers, ConcurrentDictionary<string, bool> present)
     {
         var folder = Path.GetDirectoryName(project.Path)!;
         var arguments = CSharpCommandLineParser.Default.Parse(project.Arguments, folder, sdkDirectory: null);
         // A file that was never built, or not restored, is left out: with it nothing of the project would be read.
-        var missing = arguments.MetadataReferences.Select(reference => reference.Reference).Where(path => !present.GetOrAdd(path, File.Exists)).ToArray();
-        var given = missing.Length == 0 ? project.Arguments : [.. project.Arguments.Where(argument => !missing.Any(path => NamesReference(argument, path)))];
+        string[] references = [.. arguments.MetadataReferences.Select(static reference => reference.Reference).Where(IsMissing)], analyzers = [.. arguments.AnalyzerReferences.Select(static reference => reference.FilePath).Where(IsMissing)];
+        string[] missing = [.. references, .. analyzers];
+        var given = missing.Length == 0 ? project.Arguments : [.. project.Arguments.Where(argument => !missing.Any(path => NamesFile(argument, path)))];
         var read = CommandLineProject.CreateProjectInfo(project.Name, LanguageNames.CSharp, given, folder, Solution.Workspace);
 
-        var references = new Dictionary<ProjectId, ProjectReference>();
+        var projects = new Dictionary<ProjectId, ProjectReference>();
         foreach (var output in project.References)
-            if (makers.TryGetValue(output, out var maker) && maker != id) references[maker] = new ProjectReference(maker);
+            if (makers.TryGetValue(output, out var maker) && maker != id) projects[maker] = new ProjectReference(maker);
         var files = new List<MetadataReference>();
         foreach (var reference in read.MetadataReferences)
         {
             if (reference is PortableExecutableReference { FilePath: { } path } && makers.TryGetValue(path, out var maker) && maker != id)
-                references[maker] = new ProjectReference(maker, reference.Properties.Aliases, reference.Properties.EmbedInteropTypes);
+                projects[maker] = new ProjectReference(maker, reference.Properties.Aliases, reference.Properties.EmbedInteropTypes);
             else files.Add(reference);
         }
 
-        return ProjectInfo.Create(id, VersionStamp.Create(), project.Name, read.AssemblyName, LanguageNames.CSharp, project.Path, project.Outputs.FirstOrDefault(),
-                read.CompilationOptions, read.ParseOptions, Own(read.Documents.Select(document => document.FilePath!)), references.Values, files, read.AnalyzerReferences,
+        var info = ProjectInfo.Create(id, VersionStamp.Create(), project.Name, read.AssemblyName, LanguageNames.CSharp, project.Path, project.Outputs.FirstOrDefault(),
+                read.CompilationOptions, read.ParseOptions, Own(read.Documents.Select(document => document.FilePath!)), projects.Values, files, read.AnalyzerReferences,
                 Own(read.AdditionalDocuments.Select(document => document.FilePath!)))
             .WithAnalyzerConfigDocuments(Own(arguments.AnalyzerConfigPaths));
+        // What another project makes is taken from its source, unless the compiler is to run it.
+        return (info, [.. references.Select(Whole).Where(path => !makers.ContainsKey(path)), .. analyzers.Select(Whole)]);
 
-        static bool NamesReference(string argument, string path) => argument.StartsWith("/r", StringComparison.OrdinalIgnoreCase) &&
+        string Whole(string path) => Path.GetFullPath(path, folder);
+        bool IsMissing(string path) => !present.GetOrAdd(Whole(path), File.Exists);
+
+        static bool NamesFile(string argument, string path) => (argument.StartsWith("/r", StringComparison.OrdinalIgnoreCase) || argument.StartsWith("/a", StringComparison.OrdinalIgnoreCase)) &&
             argument.AsSpan().TrimEnd('"').EndsWith(path, StringComparison.OrdinalIgnoreCase);
 
         IEnumerable<DocumentInfo> Own(IEnumerable<string> paths) => paths.Distinct(Paths).Select(path =>
