@@ -45,6 +45,8 @@ var checks = new List<(string Name, Action Run)>
     ("a theme takes another accent and tint, and its words stay readable", ThemeLooks.TakeAnAccent),
     ("the dark theme has the colors of the Fluxion editor", ThemeLooks.MatchTheEditor),
     ("a theme follows how the Fluxion editor is set", () => WithWorkspace(ThemeLooks.FollowTheEditor)),
+    ("a start knows its workspace and the place in a file", () => WithWorkspace(Starting.KnowWhatToOpen)),
+    ("a start is handed to the window that has its workspace open", () => WithWorkspace(Starting.FindTheWindow)),
     ("every icon is a drawing of the program's own font", IconsAreDrawn),
     ("everything others made has its credit and its license", CreditsAreWhole),
     ("the version tells its commit where it was built from one", VersionIsRead),

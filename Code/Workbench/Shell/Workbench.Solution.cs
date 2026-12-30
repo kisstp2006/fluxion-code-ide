@@ -2,6 +2,7 @@
 using Fluxion.Code.Tooling.Client;
 using Fluxion.Code.Tooling.Contracts;
 using Fluxion.Code.Workbench.Configuration;
+using Fluxion.Code.Workbench.Startup;
 using Fluxion.Code.Workbench.Workspace;
 using Fluxion.RendererCore.UI;
 
@@ -101,6 +102,29 @@ public sealed partial class Workbench
 
     /// <summary>Leaves nothing of the open workspace: no files, no places to go back to, no results.</summary>
     private void CloseWorkspace()
+    /// <summary>What is open, for the programs that are started later. It may be asked on any thread.</summary>
+    public OpenWorkspace? Opened => _tree is { } tree && !_stop.IsCancellationRequested ? new OpenWorkspace(tree.Root.Path, _workspaceProject) : null;
+
+    /// <summary>Comes to the front with a file, as a program that was started later was asked to. It may be told on any thread.</summary>
+    public void ShowFromOutside(SourceLocation? place) => Post(() =>
+    {
+        if (!_options.IsUnseen)
+        {
+            if (_typed.Window.IsIconified) _typed.Window.Restore();
+            _typed.Window.Focus();
+        }
+
+        if (place is not null) Show(place);
+    });
+
+    /// <summary>Opens a file at its place. Without a line it is opened where it was.</summary>
+    public void Show(SourceLocation place)
+    {
+        if (!File.Exists(place.Path)) Notify(Tones.Bad, "note.openFailed", place.Path, new FileNotFoundException().Message);
+        else if (place.Line > 0) NavigateTo(place);
+        else RequestDocumentOpen(place.Path);
+    }
+
     {
         _workspaceTurn++;
         // The one in front goes last, so that no other is shown for a moment.

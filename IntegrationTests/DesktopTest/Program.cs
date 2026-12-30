@@ -1007,7 +1007,7 @@ var unservedTests = new (string Name, Action<DesktopFixture> Run)[]
 };
 
 var testCount = 0;
-RunAll([.. tests, .. ViewTests.All, .. SideTests.All, .. TabTests.All, .. WindowTests.All, .. BarTests.All, .. TreeTests.All, .. TemplateTests.All, .. ProfileTests.All, .. MarkdownTests.All], null);
+RunAll([.. tests, .. ViewTests.All, .. SideTests.All, .. TabTests.All, .. WindowTests.All, .. BarTests.All, .. TreeTests.All, .. TemplateTests.All, .. ProfileTests.All, .. MarkdownTests.All, .. StartTests.All], null);
 RunAll(unservedTests, new ToolingPaths("none.dll", "none.dll"));
 
 void RunAll((string Name, Action<DesktopFixture> Run)[] all, ToolingPaths? tooling)

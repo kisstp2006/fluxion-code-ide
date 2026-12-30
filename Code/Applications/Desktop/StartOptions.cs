@@ -4,10 +4,13 @@ namespace Fluxion.Code.Desktop;
 /// <summary>What the program was started with.</summary>
 internal sealed record StartOptions
 {
-    private const string UserData = "--user-data", Started = "--started";
+    private const string UserData = "--user-data", Started = "--started", GoTo = "--goto";
 
     /// <summary>The file, project or folder to open.</summary>
     public string? Target { get; private init; }
+
+    /// <summary>The file to show in it, with a line and a column after colons where there are any.</summary>
+    public string? Place { get; private init; }
 
     /// <summary>Where the person's settings, session and remembered projects are; null keeps none.</summary>
     public string? UserDirectory { get; private init; } = DefaultUserDirectory();
@@ -19,7 +22,8 @@ internal sealed record StartOptions
     {
         [UserData, var folder, .. var rest] => Of(rest) with { UserDirectory = Path.GetFullPath(folder) },
         [Started, var name, .. var rest] => Of(rest) with { StartedEvent = name },
-        [var target, ..] => new StartOptions { Target = target },
+        [GoTo, var place, .. var rest] => Of(rest) with { Place = place },
+        [var target, .. var rest] => Of(rest) with { Target = target },
         [] => new StartOptions(),
     };
 
