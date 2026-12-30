@@ -777,46 +777,36 @@ static void BoundedHistory()
     True(!buffer.Undo());
 }
 
-static void SaveRoundTrip()
+/// <summary>Gives a check a file in a folder of its own, as the same check may run beside it.</summary>
+static void WithFile(string name, Action<string> run)
 {
-    var folder = Path.Combine(AppContext.BaseDirectory, "editor-document-check");
-    Directory.CreateDirectory(folder);
-    var path = Path.Combine(folder, "BOM.cs");
-    try
-    {
-        var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
-        File.WriteAllBytes(path, encoding.GetPreamble().Concat(encoding.GetBytes("first\r\nsecond\r\n")).ToArray());
-        var document = EditorDocument.Open(path);
-        Equal("first\nsecond\n", document.Text);
-        document.ReplaceText("first\nchanged\n");
-        document.Save();
-        var saved = File.ReadAllBytes(path);
-        True(saved.AsSpan().StartsWith(Encoding.UTF8.Preamble));
-        Equal("first\r\nchanged\r\n", encoding.GetString(saved, Encoding.UTF8.Preamble.Length, saved.Length - Encoding.UTF8.Preamble.Length));
-        True(!EditorDocument.Open(path).IsModified);
-    }
-    finally
-    {
-        if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
-    }
+    var folder = Directory.CreateTempSubdirectory("fluxion-code-core-");
+    try { run(Path.Combine(folder.FullName, name)); }
+    finally { folder.Delete(recursive: true); }
 }
 
-static void PositionMapping()
+static void SaveRoundTrip() => WithFile("BOM.cs", path =>
 {
-    var path = Path.Combine(AppContext.BaseDirectory, "position-check.cs");
+    var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+    File.WriteAllBytes(path, encoding.GetPreamble().Concat(encoding.GetBytes("first\r\nsecond\r\n")).ToArray());
+    var document = EditorDocument.Open(path);
+    Equal("first\nsecond\n", document.Text);
+    document.ReplaceText("first\nchanged\n");
+    document.Save();
+    var saved = File.ReadAllBytes(path);
+    True(saved.AsSpan().StartsWith(Encoding.UTF8.Preamble));
+    Equal("first\r\nchanged\r\n", encoding.GetString(saved, Encoding.UTF8.Preamble.Length, saved.Length - Encoding.UTF8.Preamble.Length));
+    True(!EditorDocument.Open(path).IsModified);
+});
+
+static void PositionMapping() => WithFile("position-check.cs", path =>
+{
     File.WriteAllText(path, "a👩‍💻\nxyz");
-    try
-    {
-        var document = EditorDocument.Open(path);
-        var position = document.PositionAt("a👩‍💻".Length);
-        Equal(1, position.Line);
-        Equal(5, position.Column);
-    }
-    finally
-    {
-        File.Delete(path);
-    }
-}
+    var document = EditorDocument.Open(path);
+    var position = document.PositionAt("a👩‍💻".Length);
+    Equal(1, position.Line);
+    Equal(5, position.Column);
+});
 
 static void IndentationStops()
 {
@@ -861,35 +851,27 @@ static void LineIndexFollowsEdits()
     }
 }
 
-static void SavedState()
+static void SavedState() => WithFile("saved-state-check.cs", path =>
 {
-    var path = Path.Combine(AppContext.BaseDirectory, "saved-state-check.cs");
     File.WriteAllText(path, "text");
-    try
-    {
-        var document = EditorDocument.Open(path);
-        document.Insert("a", typed: true);
-        True(document.IsModified);
-        document.Save();
-        document.Insert("b", typed: true);
-        True(document.IsModified);
-        document.Save();
-        True(!document.IsModified);
-        document.Insert(" more");
-        True(document.IsModified);
-        True(document.Buffer.Undo());
-        True(!document.IsModified);
-        True(document.Buffer.Undo());
-        Equal("text", document.Text);
-        True(document.IsModified);
-        True(document.Buffer.Redo());
-        True(!document.IsModified);
-    }
-    finally
-    {
-        File.Delete(path);
-    }
-}
+    var document = EditorDocument.Open(path);
+    document.Insert("a", typed: true);
+    True(document.IsModified);
+    document.Save();
+    document.Insert("b", typed: true);
+    True(document.IsModified);
+    document.Save();
+    True(!document.IsModified);
+    document.Insert(" more");
+    True(document.IsModified);
+    True(document.Buffer.Undo());
+    True(!document.IsModified);
+    True(document.Buffer.Undo());
+    Equal("text", document.Text);
+    True(document.IsModified);
+    True(document.Buffer.Redo());
+    True(!document.IsModified);
+});
 
 static void SeveralCarets()
 {
