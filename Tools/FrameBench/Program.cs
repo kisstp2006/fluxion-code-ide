@@ -32,6 +32,12 @@ if (args is ["words"])
     return;
 }
 
+if (args is ["finding"])
+{
+    Finding.Measure();
+    return;
+}
+
 if (args is ["reading"])
 {
     Reading.Measure();

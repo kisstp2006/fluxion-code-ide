@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Numerics;
 using System.Text;
+using Fluxion.Code.EditorCore.Search;
 using Fluxion.Code.EditorCore.Text;
 using Fluxion.Code.RendererCore.EditorView;
 using Fluxion.Code.Tooling.Contracts;
@@ -206,7 +207,7 @@ public sealed partial class Workbench
 
     private static int CompletionRank(string label, string word) =>
         label.StartsWith(word, StringComparison.Ordinal) ? 0 : label.StartsWith(word, StringComparison.OrdinalIgnoreCase) ? 1
-        : label.Contains(word, StringComparison.OrdinalIgnoreCase) ? 2 : Fits(label, word) ? 3 : NoRank;
+        : label.Contains(word, StringComparison.OrdinalIgnoreCase) ? 2 : NameMatch.HasInOrder(label, word) ? 3 : NoRank;
 
     private void MoveCompletionSelection(int by)
     {

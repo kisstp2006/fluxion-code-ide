@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Collections.Frozen;
 using System.Security;
+using Fluxion.Code.EditorCore.Search;
 
 namespace Fluxion.Code.Workbench.Workspace;
 
@@ -31,7 +32,9 @@ public sealed class ExcludedFolders(IEnumerable<string> names)
 
 public static class WorkspaceFiles
 {
-    private const int NameStarts = 0, NameContains = 1, PathContains = 2, LettersInOrder = 3, NoMatch = int.MaxValue;
+    private const int NoMatch = int.MaxValue;
+    /// <summary>Fewer files are not worth a thread of their own.</summary>
+    private const int LeastOfPart = 1024;
 
     /// <summary>Every file below a folder, up to the limits. What cannot be read is passed over.</summary>
     public static WorkspaceFileList List(string root, ExcludedFolders excluded, WorkspaceLimits limits, CancellationToken stop)
@@ -68,33 +71,48 @@ public static class WorkspaceFiles
     {
         var wanted = query.Trim().Replace('/', Path.DirectorySeparatorChar);
         if (wanted.Length == 0) return [];
-        var found = new List<(int Rank, int Length, string Path)>();
-        foreach (var path in files)
+        var parts = new List<(int Rank, int Length, string Path)>[Math.Clamp(files.Count / LeastOfPart, 1, Environment.ProcessorCount)];
+        if (parts.Length == 1) parts[0] = RankPart(0);
+        else Parallel.For(0, parts.Length, part => parts[part] = RankPart(part));
+        List<(int Rank, int Length, string Path)> all = [.. parts.SelectMany(static part => part)];
+        KeepClosest(all);
+        return all.ConvertAll(static item => item.Path);
+
+        List<(int, int, string)> RankPart(int part)
         {
-            var rank = RankOf(path.AsSpan(Math.Min(root.Length, path.Length)), wanted);
-            if (rank != NoMatch && isLeftOut?.Invoke(path) != true) found.Add((rank, path.Length, path));
+            var found = new List<(int, int, string)>();
+            var isFull = false;
+            var end = (int)((long)files.Count * (part + 1) / parts.Length);
+            for (var index = (int)((long)files.Count * part / parts.Length); index < end; index++)
+            {
+                var path = files[index];
+                var rank = RankOf(path.AsSpan(Math.Min(root.Length, path.Length)), wanted);
+                if (rank == NoMatch || isFull && Compare((rank, path.Length, path), found[most - 1]) >= 0 || isLeftOut?.Invoke(path) == true) continue;
+                found.Add((rank, path.Length, path));
+                if (found.Count < most * 2) continue;
+                // For one letter nearly all fit: from here on only those count that are closer than the last of the closest.
+                KeepClosest(found);
+                isFull = true;
+            }
+
+            return found;
         }
 
-        found.Sort(static (left, right) => left.Rank != right.Rank ? left.Rank.CompareTo(right.Rank)
-            : left.Length != right.Length ? left.Length.CompareTo(right.Length) : string.CompareOrdinal(left.Path, right.Path));
-        return found.Take(most).Select(item => item.Path).ToList();
+        void KeepClosest(List<(int Rank, int Length, string Path)> found)
+        {
+            found.Sort(Compare);
+            if (found.Count > most) found.RemoveRange(most, found.Count - most);
+        }
+
+        static int Compare((int Rank, int Length, string Path) left, (int Rank, int Length, string Path) right) => left.Rank != right.Rank ? left.Rank.CompareTo(right.Rank)
+            : left.Length != right.Length ? left.Length.CompareTo(right.Length) : string.CompareOrdinal(left.Path, right.Path);
     }
 
-    private static int RankOf(ReadOnlySpan<char> path, string wanted)
+    private static int RankOf(ReadOnlySpan<char> path, string wanted) => NameMatch.Of(Path.GetFileName(path), wanted) switch
     {
-        var name = Path.GetFileName(path);
-        if (name.StartsWith(wanted, StringComparison.OrdinalIgnoreCase)) return NameStarts;
-        if (name.Contains(wanted, StringComparison.OrdinalIgnoreCase)) return NameContains;
-        if (path.Contains(wanted, StringComparison.OrdinalIgnoreCase)) return PathContains;
-        return HasInOrder(name, wanted) ? LettersInOrder : NoMatch;
-    }
-
-    /// <summary>Whether a text has the letters of another in their order, as "wbi" is in "Workbench.Input".</summary>
-    public static bool HasInOrder(ReadOnlySpan<char> text, ReadOnlySpan<char> letters)
-    {
-        var next = 0;
-        foreach (var character in text)
-            if (next < letters.Length && char.ToUpperInvariant(character) == char.ToUpperInvariant(letters[next])) next++;
-        return next == letters.Length;
-    }
+        < NameRank.InOrder and var rank => (int)rank,
+        _ when path.Contains(wanted, StringComparison.OrdinalIgnoreCase) => (int)NameRank.InOrder,
+        NameRank.InOrder => (int)NameRank.None,
+        _ => NoMatch,
+    };
 }
