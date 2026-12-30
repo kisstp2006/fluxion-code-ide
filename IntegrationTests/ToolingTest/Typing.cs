@@ -64,11 +64,13 @@ internal static class Typing
 
         // As a solution is that was only just fetched: the generator is there after the first build.
         await BuildAsync(BuildOperation.Restore);
-        Check((await Ask(LanguageOperation.Open, Before, stop)).Projects.Length == 2, "A solution whose generator is not built does not load.");
+        var opened = await Ask(LanguageOperation.Open, Before, stop);
+        Check(opened.Projects.Length == 2, "A solution whose generator is not built does not load.");
+        Check(opened.Unbuilt.SequenceEqual(["Generator"]), $"What is to be built first is {string.Join(", ", opened.Unbuilt)}.");
         Check(!File.Exists(Path.Combine(folder.FullName, "App", "compiled.txt")), "What a project notes of its last compile was written though nothing was compiled.");
         Check((await Ask(LanguageOperation.Analyze, Before, stop)).Problems.Any(problem => problem.Severity == ProblemSeverity.Error), "What was never generated is known.");
         await BuildAsync(BuildOperation.Build);
-        await Ask(LanguageOperation.Refresh, Before, stop);
+        Check((await Ask(LanguageOperation.Refresh, Before, stop)).Unbuilt.Length == 0, "What is built is still missing.");
         Check((await Ask(LanguageOperation.Analyze, Before, stop)).Problems.Length == 0, "The generator is not used once it is built.");
         Console.WriteLine("PASS a solution loads before its source generator is built, and uses it from then on");
 

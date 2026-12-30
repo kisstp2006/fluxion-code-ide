@@ -163,7 +163,7 @@
 
   "note.opened": "Megnyitva: {0}", "note.closed": "Bezárva: {0}", "note.saved": "Mentve: {0}", "note.workspace": "Munkaterület: {0}", "note.openFailed": "{0} nem nyitható meg: {1}",
   "note.saveFailed": "{0} nem menthető: {1}", "note.reloaded": "Újratöltve: {0}", "note.failed": "A művelet nem sikerült: {0}",
-  "note.evaluated": "Betöltött C#-projektek: {0}", "note.noProjects": "Nem található C#-projekt", "note.noIcon": "Az ikon nem található: {0}", "note.languageFailed": "A C#-munkaterület nem tölthető be: {0}",
+  "note.evaluated": "Betöltött C#-projektek: {0}", "note.noProjects": "Nem található C#-projekt", "note.unbuilt": "Még nincs lefordítva: {0}. A kódjuk fordítás után érhető el.", "note.noIcon": "Az ikon nem található: {0}", "note.languageFailed": "A C#-munkaterület nem tölthető be: {0}",
   "note.timeout": "a művelet túllépte az időkorlátot", "note.noLanguage": "A parancshoz megnyitott C#-projekt vagy megoldás szükséges", "note.noResult": "Nincs találat a kurzor helyén", "note.noShortcut": "Nincs parancs rendelve ehhez: {0}", "note.macroEmpty": "A makró üres", "note.macroRecorded": "Makró felvéve. Lejátszás: {0}.", "note.macroSaved": "Makró mentve: {0}. A parancspalettáról indítható.",
   "note.macroUnknown": "A makró nem tartalmazhatja ezt a parancsot: {0}",
   "note.noFixes": "Nincs elérhető gyorsjavítás vagy átalakítás", "note.startup": "Indítandó projekt: {0}", "note.settingsBroken": "{0} nem olvasható, ezért nem módosult: {1}", "note.copied": "Útvonal másolva",

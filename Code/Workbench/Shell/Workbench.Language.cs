@@ -36,6 +36,8 @@ public sealed partial class Workbench
     /// <summary>The files that are compiled, and all that the projects have.</summary>
     private HashSet<string> _sources = [], _projectFiles = [];
     private static readonly EnumerationOptions EveryFile = new() { RecurseSubdirectories = true, IgnoreInaccessible = true };
+    /// <summary>What was last told to be built before its code is known.</summary>
+    private string _unbuilt = string.Empty;
     /// <summary>Whether the projects changed while they were being evaluated.</summary>
     private bool _refreshes, _refreshAgain;
     private CancellationTokenSource? _refreshStop;
@@ -104,6 +106,7 @@ public sealed partial class Workbench
         _refreshes = _refreshAgain = false;
         _projects = [];
         _sources = _projectFiles = [];
+        _unbuilt = string.Empty;
         _projectsAreCurrent = false;
         if (_framework is null) _frameworks = [];
         _analyzed = null;
@@ -233,6 +236,9 @@ public sealed partial class Workbench
         _outlineRevision = null;
         if (_projects.Length == 0) Notify(Tones.Warning, "note.noProjects");
         else Log("note.evaluated", _projects.Length);
+        var unbuilt = string.Join(", ", reply.Unbuilt);
+        if (unbuilt.Length > 0 && unbuilt != _unbuilt) Notify(Tones.Warning, "note.unbuilt", unbuilt);
+        _unbuilt = unbuilt;
         foreach (var message in reply.Messages) _output.Add(message);
     }
 

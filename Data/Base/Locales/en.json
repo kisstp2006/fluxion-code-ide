@@ -163,7 +163,7 @@
 
   "note.opened": "Opened {0}", "note.closed": "Closed {0}", "note.saved": "Saved {0}", "note.workspace": "Workspace: {0}", "note.openFailed": "{0} could not be opened: {1}",
   "note.saveFailed": "{0} could not be saved: {1}", "note.reloaded": "Reloaded {0}", "note.failed": "The operation failed: {0}",
-  "note.evaluated": "C# projects loaded: {0}", "note.noProjects": "No C# projects found", "note.noIcon": "Icon not found: {0}", "note.languageFailed": "The C# workspace could not be loaded: {0}",
+  "note.evaluated": "C# projects loaded: {0}", "note.noProjects": "No C# projects found", "note.unbuilt": "Not built yet: {0}. Their code is available after a build.", "note.noIcon": "Icon not found: {0}", "note.languageFailed": "The C# workspace could not be loaded: {0}",
   "note.timeout": "the operation timed out", "note.noLanguage": "This command requires an open C# project or solution", "note.noResult": "No result at the caret position", "note.noShortcut": "No command is assigned to {0}", "note.macroEmpty": "The macro is empty", "note.macroRecorded": "Macro recorded. Press {0} to play it.", "note.macroSaved": "Macro {0} saved. It is available in the command palette.",
   "note.macroUnknown": "Macros cannot contain the command {0}",
   "note.noFixes": "No quick fixes or refactorings available", "note.startup": "Startup project: {0}", "note.settingsBroken": "{0} could not be read and was not changed: {1}", "note.copied": "Path copied",

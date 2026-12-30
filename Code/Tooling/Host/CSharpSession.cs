@@ -82,10 +82,10 @@ internal sealed class CSharpSession(ToolingMemory memory)
         switch (request.Operation)
         {
             case LanguageOperation.Open:
-                return reply with { Projects = ProjectsNow(), Messages = opened.Messages, IsRemembered = opened.IsRemembered };
+                return reply with { Projects = ProjectsNow(), Unbuilt = UnbuiltNow(), Messages = opened.Messages, IsRemembered = opened.IsRemembered };
             case LanguageOperation.Refresh:
                 var (isChanged, messages) = await RefreshAsync((request.Target, request.Configuration), stop).ConfigureAwait(false);
-                return isChanged || request.HasMissed ? reply with { Projects = ProjectsNow(), Messages = messages } : reply with { IsUnchanged = true };
+                return isChanged || request.HasMissed ? reply with { Projects = ProjectsNow(), Unbuilt = UnbuiltNow(), Messages = messages } : reply with { IsUnchanged = true };
             case LanguageOperation.Packages: return reply with { Packages = PackagesNow(request.Packages!) };
         }
 
@@ -222,6 +222,11 @@ internal sealed class CSharpSession(ToolingMemory memory)
                 Packages = item.Description.Packages, Frameworks = item.Description.Frameworks, Files = item.Description.Files,
                 IsTest = item.Description.IsTest, Namespace = item.Description.Namespace, CentralVersions = item.Description.CentralVersions,
             })];
+    }
+
+    private string[] UnbuiltNow()
+    {
+        lock (_gate) return [.. _model.Missing.Values.SelectMany(static files => files).Select(static file => Path.GetFileNameWithoutExtension(file)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
     }
 
     private PackageAnswer PackagesNow(PackageQuestion question)

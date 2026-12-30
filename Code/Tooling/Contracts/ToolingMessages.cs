@@ -202,6 +202,8 @@ public sealed record LanguageReply(int Version, long Id)
     public CodeReference[] References { get; init; } = [];
     public FileChange[] Changes { get; init; } = [];
     public PackageAnswer? Packages { get; init; }
+    /// <summary>The libraries and source generators that the projects name and that are not there, as they were never built.</summary>
+    public string[] Unbuilt { get; init; } = [];
     /// <summary>How many errors the changed files would have more than now.</summary>
     public int NewErrors { get; init; }
     /// <summary>The former names that a rename noted, so that the scenes with them can still be read.</summary>
