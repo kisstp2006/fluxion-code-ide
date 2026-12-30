@@ -115,6 +115,26 @@ internal static class FindTests
                 desktop.Draw();
             }
         }),
+        ("whoever goes to another file finds the way back", desktop =>
+        {
+            var path = desktop.AddFile("Long.txt", string.Concat(Enumerable.Range(1, 60).Select(static line => $"line {line}\n")));
+            desktop.Open(path);
+            desktop.GoTo(40, 3);
+            desktop.Open(desktop.SecondPath);
+            desktop.Run("go.back");
+            desktop.WaitFor(() => desktop.Path == path && desktop.Position == (40, 3), "It does not go back to the place in the file before.");
+            desktop.Run("go.forward");
+            desktop.WaitFor(() => desktop.Path == desktop.SecondPath, "It does not go forward again.");
+
+            // The tab of an open file, picked with the keys, is no other way.
+            desktop.Run("view.nextTab");
+            var other = desktop.Path;
+            desktop.Check(other != desktop.SecondPath, "There is no other tab.");
+            desktop.Run("go.back");
+            desktop.WaitFor(() => desktop.Path == desktop.SecondPath, "It does not go back to the tab before.");
+            desktop.Run("go.recentPlaces");
+            desktop.WaitFor(() => desktop.HasBox($"place:{path}:40"), "The place is not among the recent ones.");
+        }),
         ("the keys go from member to member, and to what is around", desktop =>
         {
             var path = desktop.AddFile("Shop.cs", "namespace Toys;\nclass Shop\n{\n    int _count;\n\n    void Open()\n    {\n        int door = 1;\n        door++;\n    }\n\n    void Close()\n    {\n    }\n}\n");

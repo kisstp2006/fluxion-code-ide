@@ -148,6 +148,8 @@ public sealed partial class Workbench
     /// <summary>Goes on with a tab, in its side.</summary>
     private void Show(EditorSide side, SideTab tab)
     {
+        // A jump has already said where it left from, and a step back or forward leaves the way as it is.
+        if (_navigation is null && tab.File is { } file && file != ActiveTab) RememberPlace();
         if (side != _typed.Side) Enter(side);
         SetFront(side, tab);
     }
