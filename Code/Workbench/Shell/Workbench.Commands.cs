@@ -45,8 +45,8 @@ public sealed partial class Workbench
         _commands.Add("file.untitled", CreateUntitled);
         _commands.Add("file.save", () =>
         {
-            if (ActiveTab!.Document.IsUntitled) SaveAs(ActiveTab);
-            else Save([ActiveTab]);
+            if (ActiveTab is { Found: null, Document.IsUntitled: true } untitled) SaveAs(untitled);
+            else Save([ActiveTab!]);
         }, () => ActiveTab is not null);
         _commands.Add("file.saveAs", () => SaveAs(ActiveTab!), () => ActiveTab is { Document.IsReadOnly: false });
         _commands.Add("file.saveAll", () => Save([.. _tabs]), () => _tabs.Exists(static tab => tab.Document.IsModified));
@@ -166,11 +166,13 @@ public sealed partial class Workbench
         _commands.Add("find.inFiles", SearchInFiles, () => _tree is not null);
         _commands.Add("find.replaceInFiles", ReplaceInFiles, () => _tree is not null && _searchResult is { Count: > 0 });
         _commands.Add("changes.undo", () => StepChanges(_changeSets[^1], undo: true), () => _changeSets is [.., { IsUndone: false }]);
+        AddTypedSearchCommands();
+        AddSearchDocumentCommands();
     }
 
     private void AddViewCommands()
     {
-        _commands.Add("view.palette", () => OpenQuickPick(PrefixOf("commands")));
+        _commands.Add("view.palette", () => OpenQuickPick(CommandKind));
         AddSideBarCommands();
         AddFilterCommands();
         AddTemplateCommands();
@@ -183,26 +185,31 @@ public sealed partial class Workbench
         _commands.Add("view.zoomOut", () => _settings.Set(FontSizeSetting, _settings.Number(FontSizeSetting) - 1));
         _commands.Add("view.nextTab", () => StepTab(1), () => _typed.Side.Tabs.Count > 1);
         _commands.Add("view.previousTab", () => StepTab(-1), () => _typed.Side.Tabs.Count > 1);
+        _commands.Add("view.recentTab", () => StepRecentTab(1), () => AllTabs.Skip(1).Any());
+        _commands.Add("view.leastRecentTab", () => StepRecentTab(-1), () => AllTabs.Skip(1).Any());
     }
 
     private const string FontSizeSetting = "editor.fontSize";
-
-    private string PrefixOf(string kind) => _layout.QuickPrefixes.First(pair => pair.Value == kind).Key;
 
     private void AddGoCommands()
     {
         var hasLanguage = () => IsEditorShown && _host is not null;
         _commands.Add("go.back", () => StepPlace(_placesBack, _placesForward), () => _placesBack.Count > 0);
         _commands.Add("go.forward", () => StepPlace(_placesForward, _placesBack), () => _placesForward.Count > 0);
-        _commands.Add("go.file", () => OpenQuickPick(string.Empty));
-        _commands.Add("go.line", () => OpenQuickPick(PrefixOf("lines")), () => IsEditorShown);
+        _commands.Add("go.everywhere", () => OpenQuickPick(EveryKind));
+        _commands.Add("go.file", () => OpenQuickPick(FileKind));
+        _commands.Add("go.line", () => OpenQuickPick(LineKind), () => IsEditorShown);
         _commands.Add("go.symbol", () =>
         {
             RequestOutline();
-            OpenQuickPick(PrefixOf("symbols"));
-        }, hasLanguage);
+            OpenQuickPick(SymbolKind);
+        }, () => IsEditorShown);
+        _commands.Add("go.workspaceSymbol", () => OpenQuickPick(WorkspaceSymbolKind), () => _host is not null);
+        _commands.Add("go.recentPlaces", PickRecentPlace, () => _recentPlaces.Count > 0);
+        AddMemberCommands();
+        AddBookmarkCommands();
         // In a project's file a package is what is gone to.
-        _commands.Add("go.definition", () => { if (FrontPage is null && PackageAtHand is { } package) ShowPackages(null, package); else RequestLanguage(LanguageOperation.Definition); }, hasLanguage);
+        _commands.Add("go.definition", () => { if (FrontPage is null && PackageAtHand is { } package) ShowPackages(null, package); else if (!GoToFound()) RequestLanguage(LanguageOperation.Definition); }, () => hasLanguage() || IsEditorShown && ActiveTab is { Found: not null });
         _commands.Add("code.inspect", () => RequestLanguage(LanguageOperation.Inspect), hasLanguage);
         _commands.Add("code.signature", () => RequestCall(quietly: false), hasLanguage);
         _commands.Add("code.complete", () => RequestCompletions(quietly: false), () => CanEdit);
@@ -242,6 +249,8 @@ public sealed partial class Workbench
             if (_quick is not null) CloseQuickPick(accepted: false);
             else ClearLanguagePopup();
         });
+        _commands.Add("picker.nextKind", () => StepQuickKind(1), () => _quick is { HasKinds: true });
+        _commands.Add("picker.previousKind", () => StepQuickKind(-1), () => _quick is { HasKinds: true });
         _commands.Add("menu.close", CloseMenus);
         _commands.Add("dialog.accept", AcceptDialog);
         _commands.Add("dialog.close", CloseDialog);

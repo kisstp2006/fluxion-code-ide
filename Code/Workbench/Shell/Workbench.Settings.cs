@@ -18,6 +18,14 @@ public sealed partial class Workbench
         ShowPage(_settingsPage);
     }
 
+    /// <summary>Shows the settings that a name leads to.</summary>
+    private void ShowSetting(string name)
+    {
+        ShowSettings();
+        _settingsPage!.Query = name;
+        FillField(_settingsPage.Search, name, FieldFocus.Selected);
+    }
+
     private void DrawKeys(Ui ui)
     {
         if (ui.Button("edit-keymap"u8, _text[Word("app.keymapFile")], new ButtonOptions { Icon = IconOf("keyboard") })) LaterRun("app.keymapFile");

@@ -86,7 +86,9 @@ public sealed partial class Workbench
         {
             Read();
             if (_repository != repository) return;
+            var changed = ChangedPaths;
             _git = status;
+            if (_searchWaits || _searchesChanged && !changed.SequenceEqual(ChangedPaths)) StartTextSearch();
             var way = (status.Ahead > 0 ? $" ↑{status.Ahead}" : string.Empty) + (status.Behind > 0 ? $" ↓{status.Behind}" : string.Empty);
             _branch = status.Branch + way;
             _changeRows = RowsOf(status, repository.Root);
@@ -95,6 +97,7 @@ public sealed partial class Workbench
             Read();
             // Without git, or with a repository it cannot read, there are no changes to show. The output says why.
             Log("git.failed", error.Message);
+            if (_searchWaits) StartTextSearch();
         });
 
         void Read()

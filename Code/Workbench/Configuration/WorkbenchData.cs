@@ -48,6 +48,10 @@ public sealed record LayoutMetrics
     public float QuickWidth { get; init; }
     public int QuickRows { get; init; }
     public float QuickRowHeight { get; init; }
+    /// <summary>A line of code below a row of the picker.</summary>
+    public float QuickLineHeight { get; init; }
+    /// <summary>How many of each kind are shown where all kinds are.</summary>
+    public int QuickGroupRows { get; init; }
     public float PopupWidth { get; init; }
     public int PopupRows { get; init; }
     public float CallWidth { get; init; }
@@ -109,6 +113,8 @@ public sealed record WorkbenchLayout
     public required LayoutMetrics Metrics { get; init; }
     public required MenuLayout[] MenuBar { get; init; }
     public required Dictionary<string, string[]> ContextMenus { get; init; }
+    /// <summary>The kinds of things the picker can be switched to, and the letters that some are asked for with.</summary>
+    public required string[] QuickKinds { get; init; }
     public required Dictionary<string, string> QuickPrefixes { get; init; }
     /// <summary>The commands of the start page that have a card with what they are for, and those below them.</summary>
     public required string[] WelcomeCards { get; init; }
@@ -368,6 +374,7 @@ public sealed class WorkbenchData
 [JsonSerializable(typeof(Dictionary<string, Dictionary<string, string>>))]
 [JsonSerializable(typeof(Dictionary<string, JsonElement>))]
 [JsonSerializable(typeof(Macro[]))]
+[JsonSerializable(typeof(WorkspaceBookmarks[]))]
 [JsonSerializable(typeof(Session))]
 [JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(double))]

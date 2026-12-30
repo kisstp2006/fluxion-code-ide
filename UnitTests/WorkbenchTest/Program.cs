@@ -77,6 +77,7 @@ var checks = new List<(string Name, Action Run)>
     ("a window has its size at the screen's scale and fits on it", WindowSizes),
 };
 
+checks.AddRange(SearchDocumentTests.All);
 foreach (var (name, run) in checks)
 {
     run();
@@ -283,6 +284,11 @@ static void FileRanking()
     Equal("C:/w/a/MyTheme.cs", ranked[1]);
     True(!ranked.Contains(files[3]));
     Equal(1, WorkspaceFiles.Rank("C:/w", files, "theme", 1).Count);
+
+    // Of many the closest come first as well, wherever they are in the list.
+    string[] many = [.. Enumerable.Range(0, 5000).Select(static number => $"C:/w/a/The{number}me.cs"), files[1], .. Enumerable.Range(0, 5000).Select(static number => $"C:/w/theme/{number}.cs"), files[2]];
+    Equal("C:/w/a/Theme.cs C:/w/a/MyTheme.cs C:/w/theme/0.cs C:/w/theme/1.cs", string.Join(' ', WorkspaceFiles.Rank("C:/w", many, "theme", 4)));
+    Equal(300, WorkspaceFiles.Rank("C:/w", many, "t", 300).Distinct().Count());
 }
 
 static void TextInFiles() => WithWorkspace(root =>
@@ -360,7 +366,7 @@ static void DataIsWhole()
     var words = commands.Concat(layout.MenuBar.Select(menu => $"menu.{menu.Id}")).Concat(layout.Panels.Select(panel => $"view.{panel}")).Concat(layout.OpenFilters.Keys)
         .Concat(data.Settings.SelectMany(setting => (string[])[$"settings.{setting.Id}", $"settings.{setting.Id}.about", $"settings.group.{setting.Group}"]))
         .Concat(data.Credits.Parts.Append(data.Credits.Program).Select(static credit => $"about.{credit.Id}"))
-        .Concat(layout.WelcomeCards.Select(static command => $"welcome.{command}")).Concat(layout.SolutionFilters.Keys).Concat(layout.ProjectFilters.Keys)
+        .Concat(layout.QuickKinds.Select(static kind => $"quick.kind.{kind}")).Concat(layout.WelcomeCards.Select(static command => $"welcome.{command}")).Concat(layout.SolutionFilters.Keys).Concat(layout.ProjectFilters.Keys)
         .Concat(data.Projects.Packages.SelectMany(static field => WordsOf("packages", field))).Concat(data.Projects.NewSolution.SelectMany(static field => WordsOf("newSolution", field))).Concat(data.Projects.NewProject.SelectMany(static field => WordsOf("newProject", field)))
         .Concat(data.Projects.Properties.SelectMany(static field => (string[])[.. WordsOf("property", field), $"property.group.{field.Group}"])).Concat(data.Projects.Items.Select(static item => $"item.{item.Id}")).ToArray();
     foreach (var name in data.Projects.Items.Select(static item => item.Text).Concat(data.Projects.SolutionFiles.Keys.Select(static file => $"{file}.txt")).Append("Solution.sln").Append("Solution.slnx")) True(data.Template(name).Length > 0);

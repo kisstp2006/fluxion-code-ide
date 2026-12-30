@@ -29,7 +29,12 @@ public sealed partial class Workbench
         {
             if (turn != _workspaceTurn) return;
             foreach (var document in opened)
-                if (TabOf(document.Path) is null) _tabs.Add(MakeFile(document));
+            {
+                if (TabOf(document.Path) is not null) continue;
+                _tabs.Add(MakeFile(document));
+                SettleBookmarks(_tabs[^1]);
+            }
+
             Restore(session);
         });
 
@@ -98,6 +103,7 @@ public sealed partial class Workbench
     internal void SaveSession()
     {
         foreach (var window in _windows) KeepBounds(window);
+        SaveBookmarks();
         try
         {
             SessionNow().Save(_data);

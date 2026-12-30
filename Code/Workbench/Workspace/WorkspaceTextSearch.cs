@@ -75,9 +75,12 @@ public static class WorkspaceTextSearch
         return ([.. changes.OfType<FileChange>()], [.. unread]);
     }
 
-    private static string? ReadText(string path, IReadOnlyDictionary<string, string> unsaved, TextSearchLimits limits)
+    private static string? ReadText(string path, IReadOnlyDictionary<string, string> unsaved, TextSearchLimits limits) =>
+        unsaved.TryGetValue(path, out var open) ? open : ReadText(path, limits);
+
+    /// <summary>The text of a file with single line breaks, or null where it is none, or too much.</summary>
+    public static string? ReadText(string path, TextSearchLimits limits)
     {
-        if (unsaved.TryGetValue(path, out var open)) return open;
         try
         {
             if (new FileInfo(path).Length > limits.MaximumFileBytes) return null;

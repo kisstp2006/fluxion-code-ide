@@ -103,6 +103,7 @@ public sealed partial class Workbench
             case OutputPanel: DrawOutput(ui); break;
             case TerminalPanel: DrawTerminal(ui); break;
             case ReferencesPanel: DrawResults(ui); break;
+            case BookmarksPanel: DrawBookmarks(ui); break;
             default: DrawProblems(ui); break;
         }
 

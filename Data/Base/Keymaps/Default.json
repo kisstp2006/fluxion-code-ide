@@ -1,8 +1,9 @@
 {
   "global": {
     "Ctrl+N": "file.new", "Ctrl+Shift+N": "file.untitled", "Ctrl+O": "file.open", "Ctrl+Shift+O": "file.openSolution", "Ctrl+K Ctrl+O": "file.openFolder", "Ctrl+K F": "file.closeWorkspace", "Ctrl+S": "file.save", "Ctrl+Shift+S": "file.saveAll",
-    "Ctrl+W": "file.close", "Ctrl+K Enter": "file.keepOpen", "Ctrl+K Shift+Enter": "file.pinTab", "Ctrl+F4": "file.close", "Ctrl+Tab": "view.nextTab", "Ctrl+Shift+Tab": "view.previousTab",
-    "Ctrl+P": "go.file", "Ctrl+Shift+P": "view.palette", "F1": "view.palette", "Ctrl+G": "go.line", "Ctrl+T": "go.symbol",
+    "Ctrl+W": "file.close", "Ctrl+K Enter": "file.keepOpen", "Ctrl+K Shift+Enter": "file.pinTab", "Ctrl+F4": "file.close", "Ctrl+Tab": "view.recentTab", "Ctrl+Shift+Tab": "view.leastRecentTab", "Ctrl+PageDown": "view.nextTab", "Ctrl+PageUp": "view.previousTab",
+    "Ctrl+P": "go.file", "Ctrl+Shift+P": "view.palette", "F1": "view.palette", "Ctrl+G": "go.line", "Ctrl+T": "go.everywhere", "Ctrl+K T": "go.workspaceSymbol", "Alt+Backslash": "go.symbol", "Ctrl+K Ctrl+G": "go.recentPlaces", "Ctrl+K Ctrl+J": "go.test", "F8": "go.nextProblem", "Shift+F8": "go.previousProblem",
+    "Alt+F2": "bookmark.next", "Shift+Alt+F2": "bookmark.previous",
     "Alt+Left": "go.back", "Alt+Right": "go.forward", "F12": "go.definition", "Shift+F12": "code.references", "F2": "code.rename", "Shift+Alt+F": "code.format",
     "Ctrl+F": "find.show", "Ctrl+H": "find.replace", "F3": "find.next", "Shift+F3": "find.previous", "Alt+F5": "git.nextChange", "Shift+Alt+F5": "git.previousChange", "Ctrl+Shift+F": "find.inFiles",
     "Ctrl+Backslash": "view.split", "Ctrl+K Backslash": "view.splitDown", "Ctrl+K Ctrl+M": "view.enlarge", "Ctrl+K O": "view.moveToWindow", "Ctrl+K Z": "view.zen", "Ctrl+K V": "markdown.preview", "Alt+Z": "view.wordWrap", "Ctrl+F6": "view.otherSide", "Ctrl+B": "view.sideBar", "Ctrl+K Ctrl+B": "view.secondSideBar", "Ctrl+K Ctrl+E": "explorer.filter", "Ctrl+K N": "scratch.new", "Ctrl+K Ctrl+N": "scratch.open", "Ctrl+J": "view.panel", "Ctrl+Shift+E": "view.explorer", "Ctrl+Shift+G": "view.changes", "Ctrl+Shift+M": "view.problems", "Ctrl+Shift+U": "view.output", "Ctrl+GraveAccent": "view.terminal", "Ctrl+Shift+GraveAccent": "terminal.new",
@@ -33,6 +34,7 @@
     "Alt+J": "text.selectNextOccurrence", "Shift+Alt+J": "text.selectAllOccurrences", "Ctrl+Alt+Up": "text.caretAbove", "Ctrl+Alt+Down": "text.caretBelow",
     "Ctrl+Alt+Left": "code.fold", "Ctrl+Alt+Right": "code.unfold", "Ctrl+Shift+Minus": "code.foldAll", "Ctrl+Shift+Equal": "code.unfoldAll", "Ctrl+K Ctrl+D": "code.foldDefinitions",
     "Escape": "text.escape",
+    "Ctrl+Down": "go.nextMember", "Ctrl+Up": "go.previousMember", "Ctrl+Shift+Up": "go.enclosing", "Ctrl+F2": "bookmark.toggle", "Ctrl+Shift+F2": "bookmark.name", "Ctrl+I": "find.typed",
     "Ctrl+Space": "code.complete", "Alt+Slash": "text.completeWord", "Ctrl+K Ctrl+R": "macro.record", "Ctrl+Shift+R": "macro.play", "Ctrl+Period": "code.fixes", "Ctrl+Shift+Space": "code.signature", "Ctrl+Shift+I": "code.inspect"
   },
   // Every other key goes to the shell, and so do these while their command has nothing to do.
@@ -41,10 +43,13 @@
     "Shift+PageUp": "terminal.pageUp", "Shift+PageDown": "terminal.pageDown", "Ctrl+Shift+End": "terminal.end",
     "Ctrl+PageDown": "terminal.next", "Ctrl+PageUp": "terminal.previous",
     "Ctrl+GraveAccent": "view.terminal", "Ctrl+Shift+GraveAccent": "terminal.new", "Ctrl+Shift+P": "view.palette", "Ctrl+J": "view.panel",
-    "Ctrl+Tab": "view.nextTab", "Ctrl+Shift+Tab": "view.previousTab", "Ctrl+Shift+E": "view.explorer", "Ctrl+Shift+G": "view.changes", "Ctrl+Shift+F": "find.inFiles",
+    "Ctrl+Tab": "view.recentTab", "Ctrl+Shift+Tab": "view.leastRecentTab", "Ctrl+Shift+E": "view.explorer", "Ctrl+Shift+G": "view.changes", "Ctrl+Shift+F": "find.inFiles",
     "Ctrl+Shift+M": "view.problems", "Ctrl+Shift+U": "view.output", "Ctrl+Shift+B": "build.build", "Ctrl+Comma": "app.settings"
   },
   "list": { "Up": "list.previous", "Down": "list.next", "PageUp": "list.pageUp", "PageDown": "list.pageDown", "Enter": "list.accept", "KpEnter": "list.accept", "Tab": "list.accept", "Escape": "list.cancel" },
+  "picker": { "Alt+Right": "picker.nextKind", "Alt+Left": "picker.previousKind", "Ctrl+Down": "list.next", "Ctrl+Up": "list.previous", "Ctrl+Enter": "list.accept", "Ctrl+Escape": "list.cancel" },
+  // While one looks for something letter by letter. Every other key ends that, and does what it always does.
+  "typed": { "Ctrl+I": "find.typed", "Ctrl+Shift+I": "find.typedPrevious", "F3": "find.typed", "Shift+F3": "find.typedPrevious", "Backspace": "typed.back", "Enter": "typed.accept", "KpEnter": "typed.accept", "Escape": "typed.cancel" },
   "words": { "Up": "list.previous", "Down": "list.next", "PageUp": "list.pageUp", "PageDown": "list.pageDown", "Tab": "list.accept", "Escape": "list.cancel" },
   "menu": { "Escape": "menu.close" },
   "dialog": { "Enter": "dialog.accept", "KpEnter": "dialog.accept", "Escape": "dialog.close" },

@@ -5,7 +5,7 @@
 
   "menu.file": "Fájl", "menu.edit": "Szerkesztés", "menu.selection": "Kijelölés", "menu.lines": "Sorok", "menu.view": "Nézet", "menu.go": "Ugrás", "menu.git": "Git", "menu.terminal": "Terminál", "menu.build": "Fordítás", "menu.window": "Ablak", "menu.help": "Súgó",
   "window.minimize": "Kis méret", "window.maximize": "Teljes méret vagy visszaállítás", "window.close": "Ablak bezárása",
-  "toolbar.menu": "Menü", "toolbar.search": "Fájl keresése, > a parancsokhoz", "toolbar.target": "Indítandó projekt", "toolbar.noTarget": "Nincs indítandó projekt",
+  "toolbar.menu": "Menü", "toolbar.search": "Fájlok, szimbólumok, parancsok keresése", "toolbar.target": "Indítandó projekt", "toolbar.noTarget": "Nincs indítandó projekt",
 
   "fluxion.openEditor": "Megnyitás a Fluxion Editorban", "fluxion.openScene": "Jelenet megnyitása a Fluxion Editorban",
   "file.new": "Új fájl…", "file.open": "Fájl megnyitása…", "file.openFolder": "Mappa megnyitása…", "file.openSolution": "Megoldás vagy projekt megnyitása…", "file.closeWorkspace": "Projekt, megoldás vagy mappa bezárása", "file.save": "Mentés", "file.saveAll": "Összes mentése",
@@ -31,7 +31,7 @@
   "text.toggleComment": "Sormegjegyzés be- és kikapcsolása", "text.duplicateLines": "Sor kettőzése", "text.moveLinesUp": "Sor mozgatása fel",
   "text.moveLinesDown": "Sor mozgatása le", "text.deleteLines": "Sor törlése", "text.matchingBracket": "Ugrás a zárójel párjára",
 
-  "find.show": "Keresés", "find.replace": "Csere", "find.next": "Következő találat", "find.previous": "Előző találat", "find.close": "Bezárás",
+  "find.show": "Keresés", "find.replace": "Csere", "find.typed": "Növekményes keresés", "find.typedPrevious": "A növekményes keresés előző találata", "status.typedSearch": "Növekményes keresés: {0}", "status.typedNone": "Növekményes keresés: {0} (nincs találat)", "find.next": "Következő találat", "find.previous": "Előző találat", "find.close": "Bezárás",
   "find.inFiles": "Keresés a fájlokban", "find.replaceOne": "Találat cseréje", "find.replaceAll": "Összes cseréje", "find.placeholder": "Keresés",
   "find.replacePlaceholder": "Csere erre", "find.matchCase": "Kis- és nagybetűk megkülönböztetése", "find.wholeWord": "Csak teljes szó", "find.pattern": "Reguláris kifejezés",
   "find.matchCaseMark": "Aa", "find.wholeWordMark": "ab", "find.patternMark": ".*",
@@ -43,9 +43,14 @@
   "color.square": "Négyzet", "color.wheel": "Színkör", "view.wordWrap": "Sortörés", "view.whitespace": "Szóközök és tabulátorok megjelenítése", "view.codeMap": "Kódtérkép", "view.headers": "Rögzített fejlécek", "view.zen": "Zen mód", "markdown.preview": "Markdown-előnézet", "note.noLinkedFile": "A hivatkozott fájl nem található: {0}",
   "view.split": "Felosztás jobbra", "view.splitDown": "Felosztás lefelé", "view.otherSide": "Ugrás a következő szerkesztőcsoportra",
   "view.joinSides": "Szerkesztőcsoportok egyesítése", "view.evenSides": "Szerkesztőcsoportok kiegyenlítése", "view.enlarge": "Szerkesztőcsoport teljes méretre", "view.moveToWindow": "Áthelyezés új ablakba",
-  "view.nextTab": "Következő lap", "view.previousTab": "Előző lap",
+  "view.nextTab": "Következő lap", "view.previousTab": "Előző lap", "view.recentTab": "Váltás a lapok között…", "view.leastRecentTab": "Váltás a lapok között fordított sorrendben…",
 
-  "go.back": "Vissza", "go.forward": "Előre", "go.file": "Ugrás fájlhoz…", "go.line": "Ugrás sorhoz…", "go.symbol": "Ugrás szimbólumhoz…",
+  "go.back": "Vissza", "go.forward": "Előre", "go.file": "Ugrás fájlhoz…", "go.line": "Ugrás sorhoz…", "go.symbol": "Ugrás szimbólumhoz a fájlban…", "go.workspaceSymbol": "Ugrás szimbólumhoz a munkaterületen…", "go.everywhere": "Keresés mindenhol…", "go.recentPlaces": "Legutóbbi helyek…", "go.test": "Ugrás a teszthez vagy a tesztelt típushoz",
+  "go.nextMember": "Következő tag", "go.previousMember": "Előző tag", "go.enclosing": "Befoglaló tag", "go.nextProblem": "Következő probléma a fájlban", "go.previousProblem": "Előző probléma a fájlban",
+  "bookmark.toggle": "Könyvjelző be/ki", "bookmark.name": "Könyvjelző elnevezése…", "bookmark.next": "Következő könyvjelző", "bookmark.previous": "Előző könyvjelző", "bookmark.clear": "Összes könyvjelző eltávolítása", "bookmark.remove": "Könyvjelző eltávolítása",
+  "view.bookmarks": "Könyvjelzők", "bookmarks.empty": "Nincsenek könyvjelzők", "bookmarks.emptyHint": "Itt jelennek meg a munkaterület könyvjelzővel jelölt sorai.",
+  "dialog.bookmarkTitle": "Könyvjelző elnevezése", "dialog.bookmarkHint": "Üres név esetén csak a sor szövege látható.", "dialog.clearBookmarks": "Eltávolítja az összes könyvjelzőt?", "dialog.clearBookmarksHint": "A munkaterület összes könyvjelzője törlődik. A művelet nem vonható vissza.",
+  "note.noProblems": "A fájlban nincs hiba vagy figyelmeztetés", "note.noTests": "Nem található hozzá tartozó teszt vagy tesztelt típus", "note.noFile": "{0} már nem létezik", "quick.tests": "Típus kiválasztása",
   "go.definition": "Ugrás a definícióhoz", "code.inspect": "Szimbóluminformáció megjelenítése", "code.signature": "Paraméterinformáció megjelenítése", "code.complete": "Kiegészítések megjelenítése",
 
   "code.references": "Összes hivatkozás keresése", "code.rename": "Szimbólum átnevezése…", "code.format": "Kód formázása", "code.fixes": "Gyorsjavítások és átalakítások…",
@@ -112,7 +117,8 @@
   "find.replaceInFiles": "Csere a fájlokban…", "search.replaceTitle": "{0} találat cseréje {1} fájlban?", "search.replaceHint": "„{0}” cseréje erre: „{1}”. A módosítás egy lépésben visszavonható.",
   "search.placeholder": "Keresés a fájlokban", "search.start": "Keresés a munkaterületen", "search.startHint": "A találatok gépelés közben jelennek meg.",
   "search.none": "Nincs találat", "search.noneHint": "Ellenőrizze az írásmódot és a keresési beállításokat.", "search.running": "Keresés…",
-  "search.summary": "{0} találat {1} fájlban", "search.truncated": "Az első {0} találat látható",
+  "search.summary": "{0} találat {1} fájlban", "search.changedOnly": "Keresés csak a módosított fájlokban", "search.toDocument": "Találatok megnyitása dokumentumként",
+  "search.documentName": "Találatok {0}", "search.documentHeading": "„{0}”: {1} találat {2} fájlban.\nMentéskor a szerkesztett sorok a fájljaikba kerülnek. A szám nélküli sor a fölötte lévő sor alá kerül.", "search.written": "{0} módosítás mentve {1} fájlba", "search.truncated": "Az első {0} találat látható",
 
   "outline.empty": "Nincs vázlat", "outline.emptyHint": "Nyisson meg egy C#-fájlt a szimbólumai megtekintéséhez.",
   "problems.empty": "Nincs probléma", "problems.emptyHint": "A C#-elemzés és a fordítás hibái és figyelmeztetései jelennek meg itt.",
@@ -131,7 +137,9 @@
   "terminal.empty": "Nincs megnyitott terminál", "terminal.emptyHint": "A + gomb terminált nyit a munkaterület mappájában.", "terminal.failed": "A parancsértelmező nem indult el: {0}",
   "panel.hide": "Panel elrejtése",
 
-  "quick.files": "Fájlnév, vagy > parancs, : sor, @ szimbólum", "quick.commands": "Parancs neve", "quick.none": "Nincs találat",
+  "quick.files": "Fájlnév, : sor vagy @ szimbólum a fájlban", "quick.everywhere": "Fájl, szimbólum, szöveg, parancs vagy beállítás",
+  "quick.kind.everywhere": "Minden", "quick.kind.files": "Fájlok", "quick.kind.workspaceSymbols": "Szimbólumok", "quick.kind.text": "Szöveg", "quick.kind.commands": "Parancsok", "quick.kind.settings": "Beállítások", "quick.showAll": "Összes megjelenítése",
+  "quick.recentTabs": "Megnyitott lap neve", "quick.recentPlaces": "Legutóbbi hely fájlneve vagy szövege", "quick.edited": "Szerkesztve", "quick.commands": "Parancs neve", "quick.none": "Nincs találat",
   "quick.lineHint": "Ugrás a(z) {0}. sorra", "quick.lineRange": "Sorszám 1 és {0} között", "quick.symbols": "Szimbólum neve",
   "quick.copied": "Bejegyzés kiválasztása a vágólap előzményeiből", "quick.copiedLines": "{0} sor",
   "quick.macros": "Lejátszandó makró kiválasztása",
@@ -213,6 +221,7 @@
   "settings.editing.closePairs": "Zárójelek és idézőjelek automatikus lezárása", "settings.editing.closePairs.about": "A záró karakter automatikus beszúrása.",
   "settings.editing.completeWhileTyping": "Javaslatok gépelés közben", "settings.editing.completeWhileTyping.about": "C#-kiegészítések megjelenítése gépelés közben.",
   "settings.editing.completeWords": "Szójavaslatok", "settings.editing.completeWords.about": "Szavak javaslása a fájlból, a harmadik karaktertől. C#-ban nem használatos.",
+  "settings.search.linesAround": "Környező sorok a találatoknál", "settings.search.linesAround.about": "A találatok előtt és után megjelenő sorok száma, ha a találatok dokumentumként nyílnak meg.",
   "settings.editing.parameterHints": "Paraméterinformáció gépelés közben", "settings.editing.parameterHints.about": "A hívás paramétereinek megjelenítése az argumentumok beírása közben.", "code.overload": "{0} / {1}",
   "settings.files.autoSave": "Automatikus mentés", "settings.files.autoSave.about": "A módosított fájlok automatikus mentésének ideje. A más programok által módosított fájlok nem íródnak felül.",
   "settings.files.autoSave.never": "Ki", "settings.files.autoSave.rest": "Késleltetés után", "settings.files.autoSave.leave": "Amikor az ablak elveszíti a fókuszt",

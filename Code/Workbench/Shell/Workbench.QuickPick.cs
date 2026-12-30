@@ -1,70 +1,96 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-using System.Globalization;
-using Fluxion.Code.Tooling.Contracts;
-using Fluxion.Code.Workbench.Commands;
+using Fluxion.Code.EditorCore.Search;
+using Fluxion.Code.RendererCore.EditorView;
 using Fluxion.Code.Workbench.Configuration;
-using Fluxion.Code.Workbench.Workspace;
 using Fluxion.RendererCore.UI;
 
 namespace Fluxion.Code.Workbench.Shell;
 
+/// <summary>The list to pick from by typing: how it is moved in and drawn, and the lists of a few choices.</summary>
 public sealed partial class Workbench
 {
     private const string QuickField = "quick-open", QuickList = "quick-open-list";
-    private const int MostQuickFiles = 200;
     private QuickPick? _quick;
     private List<QuickItem> _quickItems = [];
     private int _quickIndex;
+    /// <summary>Whether a person went to the selected row: it then stays selected when more is found.</summary>
+    private bool _quickWasMoved;
     private string _quickText = string.Empty;
-    private WorkspaceFileList _files = WorkspaceFileList.Empty;
-    private bool _filesAreFresh;
-    private bool _filesAreRead;
 
-    private sealed record QuickItem(string Id, string Icon, string Label, string Detail, Action Accept, string Keys = "", Action? Preview = null);
-
-    /// <summary>A list to pick from by typing. <paramref name="Find"/> gives what fits the text.</summary>
-    private sealed record QuickPick(string Placeholder, Func<string, List<QuickItem>> Find, Action? Cancelled = null);
-
-    /// <summary>Opens the picker of files, or of what the prefix stands for.</summary>
-    private void OpenQuickPick(string prefix)
+    /// <param name="Accept">What picking it does, or null for the title above others.</param>
+    /// <param name="Note">What stands at the right: its keys, or where it is.</param>
+    private sealed record QuickItem(string Id, string Icon, string Label, string Detail, Action? Accept, string Note = "", Action? Preview = null)
     {
-        RefreshFiles();
-        OpenPick(new QuickPick("quick.files", FindByPrefix), prefix);
+        /// <summary>The color of its icon, where that is not a quiet one.</summary>
+        public Color? Tint { get; init; }
+        /// <summary>The lines of code that are shown below it, and which of them is meant.</summary>
+        public string[] Lines { get; init; } = [];
+        public int LineMeant { get; init; }
     }
 
-    private void OpenPick(QuickPick pick, string text = "")
+    /// <summary>A list to pick from by typing. <paramref name="Find"/> gives what fits the text.</summary>
+    private sealed record QuickPick(string Placeholder, Func<string, List<QuickItem>> Find, Action? Cancelled = null)
+    {
+        /// <summary>Whether it can be switched to other kinds of things.</summary>
+        public bool HasKinds { get; init; }
+        /// <summary>Whether letting go of Ctrl picks.</summary>
+        public bool IsHeld { get; init; }
+        /// <summary>How many lines of code are below each row.</summary>
+        public int Lines { get; init; }
+    }
+
+    private float QuickRowHeight => _metrics.QuickRowHeight + (_quick?.Lines ?? 0) * _metrics.QuickLineHeight;
+    private int QuickRows => Math.Max(1, (int)(_metrics.QuickRows * _metrics.QuickRowHeight / QuickRowHeight));
+
+    private void OpenPick(QuickPick pick, string text = "", FieldFocus focus = FieldFocus.AtEnd)
     {
         CloseMenus();
         ClearLanguagePopup();
+        ForgetLateSearches();
         _quick = pick;
         _quickText = text;
-        FillField(QuickField, text, FieldFocus.AtEnd);
-        RefreshQuickItems();
+        FillField(QuickField, text, focus);
+        _foundAtOnce = null;
+        RefreshQuickItems(isNewText: true);
     }
 
     private void CloseQuickPick(bool accepted)
     {
         if (_quick is not { } pick) return;
         _quick = null;
+        ForgetLateSearches();
         if (!accepted) pick.Cancelled?.Invoke();
         FocusEditor();
         _redrawRequested = true;
     }
 
-    private void RefreshQuickItems()
+    /// <summary>Finds again: for another text, or because more is known now.</summary>
+    private void RefreshQuickItems(bool isNewText = false)
     {
         if (_quick is null) return;
+        var selected = !isNewText && _quickWasMoved ? _quickItems.ElementAtOrDefault(_quickIndex)?.Id : null;
         _quickItems = _quick.Find(_quickText);
-        _quickIndex = 0;
+        var kept = selected is null ? -1 : _quickItems.FindIndex(item => item.Id == selected);
+        (_quickWasMoved, _quickIndex) = (kept >= 0, kept >= 0 ? kept : Math.Max(0, _quickItems.FindIndex(static item => item.Accept is not null)));
+        if (isNewText) _editor.Interface.ScrollTo(_text[QuickList], 0, 0);
         _redrawRequested = true;
     }
 
     private void MoveQuickSelection(int by)
     {
         if (_quickItems.Count == 0) return;
-        _quickIndex = Math.Abs(by) == 1 ? (_quickIndex + by + _quickItems.Count) % _quickItems.Count : Math.Clamp(_quickIndex + by, 0, _quickItems.Count - 1);
-        KeepInView(QuickList, _quickIndex, _metrics.QuickRowHeight, _metrics.QuickRows);
-        _quickItems[_quickIndex].Preview?.Invoke();
+        var isStep = Math.Abs(by) == 1;
+        var next = isStep ? (_quickIndex + by + _quickItems.Count) % _quickItems.Count : Math.Clamp(_quickIndex + by, 0, _quickItems.Count - 1);
+        // Below each title there is something to pick.
+        while (_quickItems[next].Accept is null) next = isStep ? (next + by + _quickItems.Count) % _quickItems.Count : next + 1;
+        SelectQuickItem(next);
+        _quickItems[next].Preview?.Invoke();
+    }
+
+    private void SelectQuickItem(int index)
+    {
+        (_quickIndex, _quickWasMoved) = (index, true);
+        KeepInView(QuickList, index, QuickRowHeight, QuickRows);
         _redrawRequested = true;
     }
 
@@ -80,67 +106,10 @@ public sealed partial class Workbench
 
     private void AcceptQuickItem()
     {
-        if (_quickIndex >= _quickItems.Count) return;
-        var item = _quickItems[_quickIndex];
+        if (_quickItems.ElementAtOrDefault(_quickIndex)?.Accept is not { } accept) return;
         CloseQuickPick(accepted: true);
-        item.Accept();
+        accept();
     }
-
-    private List<QuickItem> FindByPrefix(string text)
-    {
-        var kind = text.Length > 0 ? _layout.QuickPrefixes.GetValueOrDefault(text[..1]) : null;
-        var query = kind is null ? text.Trim() : text[1..].Trim();
-        return kind switch
-        {
-            "commands" => FindCommands(query),
-            "lines" => FindLine(query),
-            "symbols" => FindSymbols(query),
-            _ => FindFiles(query),
-        };
-    }
-
-    private List<QuickItem> FindFiles(string query)
-    {
-        var root = _tree?.Root.Path ?? string.Empty;
-        var active = ActiveTab;
-        IEnumerable<string> paths = query.Length == 0
-            ? _tabs.Where(tab => tab != active && !tab.Document.IsReadOnly).Select(tab => tab.Document.Path)
-            : WorkspaceFiles.Rank(root, _files.Paths, query, MostQuickFiles, _nesting.IsCompanion);
-        return paths.Select(path =>
-        {
-            var folder = Path.GetDirectoryName(path)!;
-            var shown = root.Length > 0 && IsWithin(folder, root) ? Path.GetRelativePath(root, folder) : folder;
-            return new QuickItem($"quick-open-result:{path}", _data.IconOf(Path.GetFileName(path)).Icon, Path.GetFileName(path),
-                shown == "." ? string.Empty : shown, () => RequestDocumentOpen(path));
-        }).ToList();
-    }
-
-    private List<QuickItem> FindCommands(string query) => _commands.All
-        .Where(command => command.Id != "view.palette" && TitleOf(command.Id) is not null && command.IsEnabled)
-        .Select(command => new QuickItem($"command:{command.Id}", _layout.Icons.GetValueOrDefault(command.Id, "palette"), TitleOf(command.Id)!, string.Empty,
-            () => _commands.TryRun(command.Id), KeysOf(command.Id)))
-        .Where(item => Fits(item.Label, query))
-        .OrderBy(item => RankOf(item.Label, query)).ThenBy(item => item.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
-
-    /// <summary>What a command is called, or null where it has no words. A macro has its own name.</summary>
-    private string? TitleOf(string command) => command.StartsWith(Macro.CommandPrefix, StringComparison.Ordinal) ? command[Macro.CommandPrefix.Length..] : _locale.Find(command);
-
-    private List<QuickItem> FindLine(string query)
-    {
-        if (ActiveTab is not { } tab) return [];
-        var most = tab.Document.LineCount;
-        if (!int.TryParse(query, CultureInfo.InvariantCulture, out var line) || line < 1 || line > most)
-            return [new QuickItem("quick-line", "info", _locale.Format("quick.lineRange", most), string.Empty, () => { })];
-        return [new QuickItem("quick-line", "forward", _locale.Format("quick.lineHint", line), string.Empty, () =>
-        {
-            RememberPlace();
-            _editor.GoTo(line, 1);
-        })];
-    }
-
-    private List<QuickItem> FindSymbols(string query) => _outline.Where(symbol => Fits(symbol.Name, query))
-        .OrderBy(symbol => query.Length == 0 ? 0 : RankOf(symbol.Name, query))
-        .Select((symbol, index) => new QuickItem($"symbol:{index}", "code", symbol.Name, symbol.Kind, () => NavigateTo(symbol.Location))).ToList();
 
     /// <summary>A pick from a few choices, shown as they are.</summary>
     private void PickFrom<T>(string placeholder, IEnumerable<T> choices, Func<T, (string Label, string Detail)> describe, Func<T, bool> isChosen,
@@ -152,9 +121,8 @@ public sealed partial class Workbench
             var (label, detail) = describe(choice);
             return new QuickItem($"choice:{index}", isChosen(choice) ? "check" : "blank", label, detail, () => accept(choice),
                 Preview: preview is null ? null : () => preview(choice));
-        }).Where(item => Fits(item.Label, query)).ToList(), cancelled));
-        _quickIndex = Math.Max(0, Array.FindIndex(all, choice => isChosen(choice)));
-        KeepInView(QuickList, _quickIndex, _metrics.QuickRowHeight, _metrics.QuickRows);
+        }).Where(item => NameMatch.HasInOrder(item.Label, query)).ToList(), cancelled));
+        if (all.Length > 0) SelectQuickItem(Math.Max(0, Array.FindIndex(all, choice => isChosen(choice))));
     }
 
     private void PickTheme() => PickFrom("quick.themes", _data.Themes.Values, theme => (theme.Name, string.Empty), theme => theme.Id == _theme.Id,
@@ -180,33 +148,7 @@ public sealed partial class Workbench
             start => start.Project == StartupProject && start.Profile == ProfileOf(start.Project), start => SetStartup(start.Project, start.Profile));
     }
 
-    private static bool Fits(string label, string query) => WorkspaceFiles.HasInOrder(label, query);
-
-    private static int RankOf(string label, string query) => label.StartsWith(query, StringComparison.CurrentCultureIgnoreCase) ? 0
-        : label.Contains(query, StringComparison.CurrentCultureIgnoreCase) ? 1 : 2;
-
-    /// <summary>Reads the list of files again if something came or went since.</summary>
-    private void RefreshFiles()
-    {
-        if (_filesAreFresh || _tree is not { } tree) return;
-        _filesAreFresh = true;
-        var (root, excluded, ofProjects) = (tree.Root.Path, _excluded, _projectFiles);
-        var stop = _workspaceStop.Token;
-        InBackground(() =>
-        {
-            var inside = WorkspaceFiles.List(root, excluded, _options.FileLimits, stop);
-            // The projects of a solution may lie beside its folder.
-            return inside with { Paths = [.. inside.Paths, .. ofProjects.Where(path => !IsWithin(path, root) && !excluded.Hold(Path.GetPathRoot(path)!, path)).Order(StringComparer.OrdinalIgnoreCase)] };
-        }, files =>
-        {
-            _files = files;
-            _filesAreRead = true;
-            if (files.IsTruncated) Log("quick.truncated");
-            RefreshQuickItems();
-            Filter();
-            if (_searchWaits) StartTextSearch();
-        }, stop: stop);
-    }
+    // ---- What it looks like
 
     private void DrawQuickPick(Ui ui)
     {
@@ -220,18 +162,19 @@ public sealed partial class Workbench
         };
         BeginFloating(ui, id, ref floating, Math.Min(_metrics.QuickWidth, _width - _metrics.Gap * 2));
         ui.SearchField(_text[QuickField], _text[Word(pick.Placeholder)], 0);
+        if (pick.HasKinds) DrawQuickKinds(ui);
         if (_quickItems.Count == 0)
         {
             ui.Open(new Declaration { Width = Sizing.Grow(), Padding = Padding.All(ui.Sizes.Wide) });
-            Say(ui, Word("quick.none"), Inks.DimText);
+            Say(ui, Word(IsSearchingLate ? "search.running" : "quick.none"), Inks.DimText);
             ui.Close();
         }
         else
         {
-            var rows = Math.Min(_quickItems.Count, _metrics.QuickRows);
-            ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(rows * _metrics.QuickRowHeight), Direction = Direction.TopToBottom });
-            ui.VirtualList(_text[QuickList], (uint)_quickItems.Count, _metrics.QuickRowHeight, out var first, out var end);
-            for (var index = (int)first; index < end; index++) DrawQuickItem(ui, index);
+            var height = QuickRowHeight;
+            ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(Math.Min(_quickItems.Count, QuickRows) * height), Direction = Direction.TopToBottom });
+            ui.VirtualList(_text[QuickList], (uint)_quickItems.Count, height, out var first, out var end);
+            for (var index = (int)first; index < end; index++) DrawQuickItem(ui, index, height);
             ui.VirtualListEnd();
             ui.Close();
         }
@@ -239,17 +182,45 @@ public sealed partial class Workbench
         ui.Close();
     }
 
-    private void DrawQuickItem(Ui ui, int index)
+    private void DrawQuickItem(Ui ui, int index, float height)
     {
         var item = _quickItems[index];
+        if (item.Accept is null)
+        {
+            DrawQuickTitle(ui, item);
+            return;
+        }
+
         var id = _text[item.Id];
-        BeginRow(ui, id, index == _quickIndex, _metrics.QuickRowHeight);
-        if (_icons.ContainsKey(item.Icon)) DrawIcon(ui, item.Icon);
+        BeginRow(ui, id, index == _quickIndex, height);
+        if (item.Lines.Length > 0) ui.Open(new Declaration { Width = Sizing.Grow(), Direction = Direction.TopToBottom });
+        if (item.Lines.Length > 0) ui.Open(new Declaration { Width = Sizing.Grow(), Height = Sizing.Fixed(_metrics.QuickRowHeight), Gap = ui.Sizes.Normal, AlignY = AlignY.CenterY });
+        if (_icons.ContainsKey(item.Icon)) DrawIcon(ui, item.Icon, _metrics.ToolIcon, item.Tint ?? ui.Ink(Inks.DimText));
         else Space(ui, _metrics.ToolIcon);
         Say(ui, item.Label);
         SayFitting(ui, item.Detail, ui.Ink(Inks.DimText));
-        if (item.Keys.Length > 0) Say(ui, item.Keys, Inks.DimText, size: ui.Sizes.SmallerSize);
+        if (item.Note.Length > 0) Say(ui, item.Note, Inks.DimText, size: ui.Sizes.SmallerSize);
+        if (item.Lines.Length > 0)
+        {
+            ui.Close();
+            DrawQuickLines(ui, item);
+            ui.Close();
+        }
+
         if (EndControl(ui, id)) LaterAccept(index);
+    }
+
+    private void DrawQuickLines(Ui ui, QuickItem item)
+    {
+        for (var line = 0; line < item.Lines.Length; line++)
+        {
+            ui.Open(new Declaration
+            {
+                Width = Sizing.Grow(), Height = Sizing.Fixed(_metrics.QuickLineHeight), Padding = new Padding { Left = (ushort)(_metrics.ToolIcon + ui.Sizes.Normal) }, AlignY = AlignY.CenterY,
+            });
+            SayFitting(ui, item.Lines[line], ui.Ink((byte)(line == item.LineMeant ? Inks.Text : Inks.DisabledText)), InterfaceFonts.CodeSlot);
+            ui.Close();
+        }
     }
 
     private void LaterAccept(int index) => Later(() =>

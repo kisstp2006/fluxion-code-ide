@@ -43,6 +43,8 @@ internal sealed class DocumentInks
     public List<InkRange> Syntax => _syntax;
     public List<InkRange> Marks { get; } = [];
     public IReadOnlyList<LineChange> Changes { get; set; } = [];
+    /// <summary>The lines with a bookmark, in their order. Who keeps them has them follow the edits.</summary>
+    public int[] Bookmarks { get; set; } = [];
 
     /// <summary>Finds and writes the colours of the document's language.</summary>
     public ColorReader? Colors { get; private set; }

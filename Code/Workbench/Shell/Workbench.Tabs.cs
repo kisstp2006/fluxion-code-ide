@@ -3,6 +3,7 @@ using System.Text;
 using Fluxion.Code.EditorCore.Documents;
 using Fluxion.Code.EditorCore.Languages;
 using Fluxion.Code.EditorCore.Text;
+using Fluxion.Code.Workbench.Workspace;
 using Fluxion.RendererCore.UI;
 
 namespace Fluxion.Code.Workbench.Shell;
@@ -22,6 +23,7 @@ public sealed partial class Workbench
             Language = language;
             Name = Path.GetFileName(document.Path);
             EncodingName = document.EncodingName;
+            KnownLines = document.LineCount;
             var shown = root is not null && !document.IsUntitled && IsWithin(document.Path, root) ? Path.GetRelativePath(root, document.Path) : document.Path;
             Crumbs = shown.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
         }
@@ -32,6 +34,10 @@ public sealed partial class Workbench
         public string EncodingName { get; }
         public string[] Crumbs { get; }
         public bool HasChangedOnDisk { get; set; }
+        /// <summary>What it shows of a search, if it is not a file.</summary>
+        public SearchDocument? Found { get; set; }
+        /// <summary>How many lines it had before the edit that is told of.</summary>
+        public int KnownLines { get; set; }
         /// <summary>What was picked for the file here, over what it says itself.</summary>
         public FileIndentation Indentation { get; set; }
         /// <summary>The revision last coloured without the compiler, or -1.</summary>
@@ -68,6 +74,8 @@ public sealed partial class Workbench
         public Page? Page { get; }
         public byte[] Id { get; }
         public byte[] CloseId { get; }
+        /// <summary>When it was last in front of the side that is typed in: the later, the higher.</summary>
+        public long UsedAt { get; set; }
         /// <summary>Whether it stays before the others, and open when they are closed.</summary>
         public bool IsPinned { get; set; }
         /// <summary>Whether the next file that is only looked at takes its place.</summary>
@@ -106,13 +114,22 @@ public sealed partial class Workbench
 
     // ---- In front
 
-    private DocumentTab MakeFile(EditorDocument document) => new(document, _data.LanguageOf(Path.GetFileName(document.Path)), _tree?.Root.Path);
+    private DocumentTab MakeFile(EditorDocument document)
+    {
+        document.Buffer.Changed += change =>
+        {
+            // One that was saved under another name has another tab.
+            if (_tabs.Find(tab => tab.Document == document) is { } file) TextChanged(file, change);
+        };
+        return new DocumentTab(document, _data.LanguageOf(Path.GetFileName(document.Path)), _tree?.Root.Path);
+    }
 
     /// <param name="isPreview">Whether it is only looked at, in the tab for that.</param>
     private DocumentTab AddTab(EditorDocument document, bool isPreview = false)
     {
         var file = MakeFile(document);
         _tabs.Add(file);
+        SettleBookmarks(file);
         var side = _typed.Side;
         var used = isPreview ? side.Tabs.Find(static tab => tab is { IsPreview: true, File.Document.IsModified: false }) : null;
         Show(side, side.Add(new SideTab(side, file) { IsPreview = isPreview }, used is null ? null : side.Tabs.IndexOf(used)));
@@ -157,7 +174,9 @@ public sealed partial class Workbench
     private void FrontChanged()
     {
         ClearLanguagePopup();
+        EndTypedSearch();
         FocusEditor();
+        if (_typed.Side.Front is { } front) front.UsedAt = ++_tabUses;
         if (FrontPage is { } page)
         {
             RenewFields(page);

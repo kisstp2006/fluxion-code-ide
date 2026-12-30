@@ -32,6 +32,8 @@ public sealed partial class Workbench
     private SearchRow[] _searchRows = [];
     private CancellationTokenSource? _searchStop;
     private bool _searchWaits;
+    /// <summary>Whether only the files are searched that are not as they were committed.</summary>
+    private bool _searchesChanged;
 
     private sealed record SearchRow(string Path, string Folder, LineMatch? Match, string Count);
 
@@ -206,6 +208,9 @@ public sealed partial class Workbench
         StartTextSearch();
     }
 
+    /// <summary>The files that are not as they were committed. One that was deleted has no text to find anything in.</summary>
+    private string[] ChangedPaths => _git is null ? [] : [.. _git.Files.Select(static file => file.Path).Distinct(StringComparer.OrdinalIgnoreCase)];
+
     private void StartTextSearch()
     {
         _searchStop?.Cancel();
@@ -219,7 +224,7 @@ public sealed partial class Workbench
         }
 
         RefreshFiles();
-        if (!_filesAreRead)
+        if (!_filesAreRead || _searchesChanged && _git is null && _gitIsRead)
         {
             _searchWaits = true;
             return;
@@ -227,8 +232,9 @@ public sealed partial class Workbench
 
         var source = _searchStop = CancellationTokenSource.CreateLinkedTokenSource(_workspaceStop.Token);
         var stop = source.Token;
-        var (files, root) = (_files.Paths, _tree.Root.Path);
-        var unsaved = _tabs.Where(tab => tab.Document.IsModified).ToDictionary(tab => tab.Document.Path, tab => tab.Document.Text, StringComparer.OrdinalIgnoreCase);
+        var root = _tree.Root.Path;
+        var files = _searchesChanged ? ChangedPaths : _files.Paths;
+        var unsaved = UnsavedTexts();
         InBackground(() =>
         {
             if (stop.WaitHandle.WaitOne(SearchDelay)) throw new OperationCanceledException(stop);
@@ -294,10 +300,12 @@ public sealed partial class Workbench
         ui.Open(new Declaration { Width = Sizing.Grow(), Gap = ui.Sizes.Hair, AlignY = AlignY.CenterY });
         ui.TextField(_text[SearchField], new TextFieldOptions { Placeholder = _text.Of(Word("search.placeholder")), Bad = _searchProblem is not null });
         if (DrawQueryOptions(ui, "search", _search) is { } changed) LaterSearch(changed);
+        if (_repository is not null) CommandButton(ui, "search", "search.changedOnly", ui.Sizes.FieldHeight, showsState: true);
         ui.Close();
         ui.Open(new Declaration { Width = Sizing.Grow(), Gap = ui.Sizes.Hair, AlignY = AlignY.CenterY });
         ui.TextField(_text[SearchReplaceField], new TextFieldOptions { Placeholder = _text.Of(Word("find.replacePlaceholder")) });
         CommandButton(ui, "search", "find.replaceInFiles");
+        CommandButton(ui, "search", "search.toDocument");
         ui.Close();
         var summary = _searchProblem is not null ? Word("find.badPattern") : _searchStop is not null || _searchWaits ? Word("search.running")
             : _searchResult is { Count: > 0 } result ? _searchSummary.Of((result.Count, result.Files.Length), _locale,

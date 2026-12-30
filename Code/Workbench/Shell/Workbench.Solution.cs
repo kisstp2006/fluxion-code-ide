@@ -156,6 +156,7 @@ public sealed partial class Workbench
     private void CloseWorkspace()
     {
         _workspaceTurn++;
+        SaveBookmarks();
         // The one in front goes last, so that no other is shown for a moment.
         foreach (var tab in _tabs.OrderBy(tab => tab == ActiveTab).ToArray()) RemoveTab(tab);
         _openingPaths.Clear();
@@ -164,6 +165,10 @@ public sealed partial class Workbench
         _navigation = null;
         _placesBack.Clear();
         _placesForward.Clear();
+        _recentPlaces.Clear();
+        _bookmarks.Clear();
+        ShowBookmarks();
+        _searchesChanged = false;
         _changeSets.Clear();
         _results = null;
         _madeFolders.Clear();
@@ -200,6 +205,7 @@ public sealed partial class Workbench
         _session = _session.WithRecent(project is null ? path : found[0]);
         Log("note.workspace", project is null ? path : found[0]);
         RefreshWorkspace();
+        LoadBookmarks();
         TakeSolutionState();
         ReloadLanguage();
         UpdateTitle();

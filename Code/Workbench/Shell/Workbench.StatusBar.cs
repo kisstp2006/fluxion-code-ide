@@ -37,6 +37,7 @@ public sealed partial class Workbench
             case "shortcut" when _waitingKey is { } key:
                 DrawStatusItem(ui, item, "keyboard", _waitingLabel.Of(key, _locale, static (locale, key) => locale.Format("status.waitingKey", key.Describe(locale))));
                 break;
+            case "typedSearch" when _typedSearch is not null: DrawTypedSearch(ui, item); break;
             case "macro" when _recorder is not null: DrawStatusItem(ui, item, "record", Word("status.recording"), "macro.record", Inks.Bad); break;
             case "activity" when _activities.Count > 0:
                 Space(ui, ui.Sizes.Tight);

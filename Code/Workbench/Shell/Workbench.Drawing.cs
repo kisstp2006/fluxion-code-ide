@@ -132,6 +132,7 @@ public sealed partial class Workbench
         _foundLabel.Forget();
         _findCount.Forget();
         _callCount.Forget();
+        _typedLabel.Forget();
         foreach (var page in Pages) RenewFields(page);
     }
 

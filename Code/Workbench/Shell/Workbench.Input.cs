@@ -11,7 +11,7 @@ namespace Fluxion.Code.Workbench.Shell;
 
 public sealed partial class Workbench
 {
-    private const string GlobalKeys = "global", TextKeys = Keymap.CodeContext, ListKeys = "list", WordListKeys = "words", FieldKeys = "field", TerminalKeys = "terminal", FindKeys = "find", MenuKeys = "menu", MessageKeys = "message", DialogKeys = "dialog", PageKeys = "page", PackageKeys = "packages";
+    private const string GlobalKeys = "global", TextKeys = Keymap.CodeContext, ListKeys = "list", WordListKeys = "words", FieldKeys = "field", TerminalKeys = "terminal", FindKeys = "find", PickerKeys = "picker", MenuKeys = "menu", MessageKeys = "message", DialogKeys = "dialog", PageKeys = "page", PackageKeys = "packages";
 
     private bool TakesText => _editor.FocusedSurface is not null || _editor.Interface.FocusedEdit(out _);
 
@@ -21,8 +21,9 @@ public sealed partial class Workbench
     private string[] KeyContexts =>
         _dialog is not null ? [DialogKeys, FieldKeys]
         : _menu is not null || _contextMenu is not null ? [MenuKeys]
-        : _quick is not null ? [ListKeys, FieldKeys, GlobalKeys]
-        : _editor.SourceFocused ? _completions.Length > 0 ? [_offersAsTyped ? WordListKeys : ListKeys, TextKeys, GlobalKeys] : [TextKeys, GlobalKeys]
+        : _quick is not null ? [PickerKeys, ListKeys, FieldKeys, GlobalKeys]
+        : _editor.SourceFocused ? _typedSearch is not null ? [TypedKeys, TextKeys, GlobalKeys]
+            : _completions.Length > 0 ? [_offersAsTyped ? WordListKeys : ListKeys, TextKeys, GlobalKeys] : [TextKeys, GlobalKeys]
         : _editor.Interface.IsFocused(_text[FilterField]) ? [FilterKeys, FieldKeys, GlobalKeys]
         : _editor.Interface.IsFocused(_text[MessageField]) ? [MessageKeys, FieldKeys, GlobalKeys]
         : IsTerminalFocused ? [TerminalKeys]
@@ -65,6 +66,8 @@ public sealed partial class Workbench
             case EventKind.Focus:
                 EndGliding();
                 RefreshGit();
+                // The keys that are let go elsewhere are not told of here.
+                if (!happened.State.Value && _quick is { IsHeld: true }) CloseQuickPick(accepted: false);
                 if (happened.State.Value && _data.RenewEditorTheme()) ApplySettings();
                 if (!happened.State.Value && _settings.Text("files.autoSave") == SavesWhenLeft) SaveUnasked();
                 break;
@@ -143,6 +146,7 @@ public sealed partial class Workbench
         if (EndGliding()) return;
         if (!_editor.Interface.IsPointerWithin(_text[ColorPopup])) ClosePicker(keeps: true);
         ClearLanguagePopup();
+        EndTypedSearch();
         if (_dialog is not null) return;
         if (_menu is null && _contextMenu is null && _quick is null && SideAtPointer() is { } side) GoTo(side);
         switch (button.Button)
@@ -246,7 +250,12 @@ public sealed partial class Workbench
         var ui = _editor.Interface;
         ui.SetShift((key.Mods & Mods.Shift) != 0);
         ui.SetControl((key.Mods & Mods.Control) != 0);
-        if (key.Action == KeyAction.Release) return;
+        if (key.Action == KeyAction.Release)
+        {
+            KeyReleased(key.Key);
+            return;
+        }
+
         _dropsCharacter = false;
         if (key.Key == Key.Escape && EndGliding()) return;
         if (key.Key == Key.Escape && _pulledTab is { Moves: true })
@@ -273,9 +282,13 @@ public sealed partial class Workbench
             }
 
             if (_keymap.CommandFor(context, chord) is not { } command) continue;
-            if (key.Action == KeyAction.Repeat && context == GlobalKeys) return;
+            if (key.Action == KeyAction.Repeat && context == GlobalKeys && _quick is not { IsHeld: true }) return;
+            if (context != TypedKeys) EndTypedSearch();
+            _heldKeys = chord.Mods;
+            var hasRun = _commands.TryRun(command);
+            _heldKeys = default;
             // A key whose command has nothing to do goes to the shell: Ctrl+C copies, or stops a program.
-            if (!_commands.TryRun(command) && context == TerminalKeys) break;
+            if (!hasRun && context == TerminalKeys) break;
             return;
         }
 
@@ -306,6 +319,12 @@ public sealed partial class Workbench
         if (IsTerminalFocused)
         {
             SendText(rune.ToString());
+            return;
+        }
+
+        if (_editor.SourceFocused && _typedSearch is { } search)
+        {
+            LookForTyped(search.Text + rune);
             return;
         }
 
@@ -387,7 +406,7 @@ public sealed partial class Workbench
         if (_quick is not null && Changed(QuickField, _quickText, out var quick))
         {
             _quickText = quick;
-            RefreshQuickItems();
+            RefreshQuickItems(isNewText: true);
         }
 
         if (_findShown && _here == _typed)

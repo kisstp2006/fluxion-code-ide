@@ -39,6 +39,7 @@
   { "id": "files.autoSaveRest", "group": "files", "kind": "number", "default": 1, "minimum": 0.2, "maximum": 60, "step": 0.2 },
   { "id": "files.previewTab", "group": "files", "kind": "toggle", "default": true },
   { "id": "files.restoreSession", "group": "files", "kind": "toggle", "default": true },
+  { "id": "search.linesAround", "group": "files", "kind": "number", "default": 2, "minimum": 0, "maximum": 20 },
   { "id": "files.watch", "group": "files", "kind": "toggle", "default": true },
   { "id": "files.excluded", "group": "files", "kind": "text", "default": ".git, .vs, .idea, bin, obj, node_modules, .zig-cache, zig-out" },
   { "id": "files.nesting", "group": "files", "kind": "text", "default": ".xaml.cs = .xaml, .axaml.cs = .axaml, .razor.cs = .razor, .razor.css = .razor, .razor.js = .razor, .cshtml.cs = .cshtml, .cshtml.css = .cshtml, .aspx.cs = .aspx, .Designer.cs = .cs, .*.resx = .resx, .resx = .cs, .*.json = .json, .*.cs = .cs, .uid = *, .import = *" },

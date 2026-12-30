@@ -105,8 +105,8 @@ public sealed partial class Workbench
         BeginControl(ui, id, Sizing.Fixed(width), ButtonHeight, look: Look.Tile, inset: ui.Sizes.Loose, align: AlignX.Left);
         DrawIcon(ui, "search", ui.Sizes.SmallSize, ui.Ink(Inks.DimText));
         SayFitting(ui, Word("toolbar.search"), ui.Ink(Inks.DimText));
-        Say(ui, KeysOf("go.file"), Inks.DisabledText, size: ui.Sizes.SmallerSize);
-        if (EndControl(ui, id)) Later(() => OpenQuickPick(string.Empty));
+        Say(ui, KeysOf("go.everywhere"), Inks.DisabledText, size: ui.Sizes.SmallerSize);
+        if (EndControl(ui, id)) Later(() => OpenQuickPick(EveryKind));
     }
 
     private Color? TintOf(Ui ui, string command) => _layout.Tints.GetValueOrDefault(command) switch

@@ -214,6 +214,7 @@ var tests = new (string Name, Action<DesktopFixture> Run)[]
         desktop.Draw();
         desktop.Check(desktop.Text == "class B { }", "Undo restored the edit from a different tab.");
         desktop.Key(Key.Tab, Mods.Control);
+        desktop.Release(Key.LeftControl);
         desktop.Draw();
         desktop.Key(Key.Z, Mods.Control);
         desktop.Draw();
@@ -1007,7 +1008,7 @@ var unservedTests = new (string Name, Action<DesktopFixture> Run)[]
 };
 
 var testCount = 0;
-RunAll([.. tests, .. ViewTests.All, .. SideTests.All, .. TabTests.All, .. WindowTests.All, .. BarTests.All, .. TreeTests.All, .. TemplateTests.All, .. ProfileTests.All, .. MarkdownTests.All, .. StartTests.All, .. FluxionTests.All], null);
+RunAll([.. tests, .. FindTests.All, .. ViewTests.All, .. SideTests.All, .. TabTests.All, .. WindowTests.All, .. BarTests.All, .. TreeTests.All, .. TemplateTests.All, .. ProfileTests.All, .. MarkdownTests.All, .. StartTests.All, .. FluxionTests.All], null);
 RunAll(unservedTests, new ToolingPaths("none.dll", "none.dll"));
 
 void RunAll((string Name, Action<DesktopFixture> Run)[] all, ToolingPaths? tooling)
@@ -1610,7 +1611,7 @@ if (args.Length == 2)
             desktop.Check(desktop.Text.Contains("Version=\"1.1.0", StringComparison.Ordinal), $"The newest version is not the first: {desktop.Text}");
         }),
     ];
-    RunAll([.. languageTests, .. StartTests.WithService, .. FluxionTests.WithService], new ToolingPaths(Path.GetFullPath(args[0]), Path.GetFullPath(args[1])));
+    RunAll([.. languageTests, .. StartTests.WithService, .. FluxionTests.WithService, .. FindTests.WithService], new ToolingPaths(Path.GetFullPath(args[0]), Path.GetFullPath(args[1])));
 }
 Console.WriteLine($"{testCount - failed}/{testCount} desktop integration checks passed.");
 return failed == 0 ? 0 : 1;
@@ -1955,6 +1956,11 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
     public (bool UsesTabs, int Width) Indentation => (editor.Code.Rules.UsesTabs, editor.Code.Rules.IndentationWidth);
     public string Selected => editor.Document.Buffer.SelectedText;
 
+    /// <summary>The message beside the line of the caret, if there is one.</summary>
+    public string LineNote => editor.Code.Note ?? string.Empty;
+
+    public (int Line, string Name)[] Bookmarks => [.. workbench.Bookmarks];
+
     public void Insert(string text)
     {
         editor.Code.Insert(text);
@@ -2131,6 +2137,8 @@ internal sealed partial class DesktopFixture(Window window, GraphicsDevice graph
     {
         Kind = EventKind.Key, Window = window.Id, Key = new KeyData { Key = key, VirtualKey = virtualKey, Mods = mods, Action = KeyAction.Press },
     });
+
+    public void Release(Key key) => workbench.Handle(new Event { Kind = EventKind.Key, Window = window.Id, Key = new KeyData { Key = key, Action = KeyAction.Release } });
 
     public bool HasBox(string id) => editor.Interface.BoxOf(Encoding.UTF8.GetBytes(id), out _);
 

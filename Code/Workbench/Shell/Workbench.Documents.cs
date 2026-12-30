@@ -15,15 +15,11 @@ namespace Fluxion.Code.Workbench.Shell;
 
 public sealed partial class Workbench
 {
-    private const int MostPlaces = 100;
     /// <summary>The files that are being read, and whether each is only to be looked at.</summary>
     private readonly Dictionary<string, bool> _openingPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _savingPaths = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>What goes on once a file that is being written is written.</summary>
     private readonly Queue<Action> _afterSaving = [];
-    private readonly List<SourceLocation> _placesBack = [];
-    private readonly List<SourceLocation> _placesForward = [];
-    private (SourceLocation Location, int Length)? _navigation;
     private WorkspaceTree? _tree;
     private WorkspaceWatcher? _watcher;
     private ExcludedFolders _excluded = new([]);
@@ -214,7 +210,7 @@ public sealed partial class Workbench
         _editor.Code.SetChanges(file.Document, []);
         foreach (var (side, tab) in PlacesOf(file).ToArray())
         {
-            var again = new SideTab(side, renamed) { Compared = tab.Compared, Rendered = tab.Rendered };
+            var again = new SideTab(side, renamed) { Compared = tab.Compared, Rendered = tab.Rendered, IsPinned = tab.IsPinned, UsedAt = tab.UsedAt };
             if (renamed.Language is not { HasPreview: true }) CloseMarkdown(side.Window, again);
             side.Tabs[side.Tabs.IndexOf(tab)] = again;
             if (side.FileTab == tab) side.FileTab = again;
@@ -227,6 +223,12 @@ public sealed partial class Workbench
 
     private void Save(DocumentTab[] tabs, Action? then = null)
     {
+        if (Array.Find(tabs, static tab => tab is { Found: not null, Document.IsModified: true }) is { } found)
+        {
+            SaveFound(found, () => Save([.. tabs.Where(tab => tab != found)], then));
+            return;
+        }
+
         // Each without a file is asked about before the rest is saved.
         if (Array.Find(tabs, static tab => tab.Document is { IsUntitled: true, IsModified: true }) is { } untitled)
         {
@@ -271,6 +273,7 @@ public sealed partial class Workbench
                 tab.HasChangedOnDisk = false;
                 Log("note.saved", path);
                 UserFileSaved(path);
+                SaveBookmarks();
             }
             else
             {
@@ -335,6 +338,7 @@ public sealed partial class Workbench
 
             tab.Document.TakeOver(fresh);
             tab.HasChangedOnDisk = false;
+            SettleBookmarks(tab);
             Log("note.reloaded", tab.Document.Path);
         }, error => Notify(Tones.Bad, "note.openFailed", tab.Name, error.Message));
     }
@@ -496,6 +500,7 @@ public sealed partial class Workbench
                 else File.Move(from, to);
                 foreach (var ending in companions) File.Move(from + ending, to + ending);
                 MoveInTree(from, to);
+                MovePlaces(from, to);
                 foreach (var tab in inside)
                 {
                     RemoveTab(tab);
@@ -537,63 +542,5 @@ public sealed partial class Workbench
         if (_tree?.Find(Path.GetDirectoryName(path)!) is { IsLoaded: true } folder) LoadFolder(folder);
         // The project's list of files is another one now. The watcher tells of it, where there is one.
         if (_watcher is null && Path.GetExtension(path).Equals(CSharpExtension, StringComparison.OrdinalIgnoreCase)) RefreshProjects();
-    }
-
-    // ---- Places gone to
-
-    private SourceLocation? CurrentPlace
-    {
-        get
-        {
-            if (ActiveTab is not { Document: { IsReadOnly: false, IsUntitled: false } } tab) return null;
-            var (line, column) = tab.Document.PositionAt(tab.Document.Buffer.Caret);
-            return new SourceLocation(tab.Document.Path, line, column);
-        }
-    }
-
-    private void RememberPlace()
-    {
-        if (CurrentPlace is not { } place) return;
-        _placesForward.Clear();
-        Push(_placesBack, place);
-    }
-
-    private static void Push(List<SourceLocation> places, SourceLocation place)
-    {
-        if (places.Count == MostPlaces) places.RemoveAt(0);
-        places.Add(place);
-    }
-
-    private void StepPlace(List<SourceLocation> from, List<SourceLocation> to)
-    {
-        if (from.Count == 0) return;
-        if (CurrentPlace is { } place) Push(to, place);
-        var target = from[^1];
-        from.RemoveAt(from.Count - 1);
-        GoTo(target, 0);
-    }
-
-    private void NavigateTo(SourceLocation location, int length = 0)
-    {
-        if (!File.Exists(location.Path) && TabOf(location.Path) is null) return;
-        RememberPlace();
-        GoTo(location, length);
-    }
-
-    private void GoTo(SourceLocation location, int length)
-    {
-        _navigation = (location, length);
-        if (TabOf(location.Path) is { } open) Activate(open);
-        else RequestDocumentOpen(location.Path);
-    }
-
-    private void CompleteNavigation()
-    {
-        if (_navigation is not { } wanted || !wanted.Location.Path.Equals(ActiveTab?.Document.Path, StringComparison.OrdinalIgnoreCase)) return;
-        _navigation = null;
-        _editor.GoTo(wanted.Location.Line, wanted.Location.Column);
-        if (wanted.Length == 0) return;
-        var start = _editor.Document.Buffer.Caret;
-        _editor.Code.Show(start, Math.Min(start + wanted.Length, _editor.Document.Buffer.Length));
     }
 }

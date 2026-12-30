@@ -61,6 +61,7 @@ public sealed partial class CodeView
             DrawFoldMark(piece, y);
         }
 
+        DrawNote();
         CaretBox = BoxOf(main.Caret);
         if (isFocused && isCaretLit)
         {
@@ -73,6 +74,7 @@ public sealed partial class CodeView
 
         var pointer = ui.PointerState().Position;
         var isInGutter = pointer.X >= Area.X && pointer.X < TextLeft && pointer.Y >= Area.Y && pointer.Y < Area.Y + Area.Height;
+        DrawBookmarks();
         for (var row = _firstRow; row <= _lastRow; row++)
         {
             if (PieceAt(row) is not { IsFirst: true, Line: var line }) continue;
@@ -191,7 +193,7 @@ public sealed partial class CodeView
 
     private void ReserveText()
     {
-        var (longest, characters) = (0, _preedit.Length);
+        var (longest, characters) = (0, _preedit.Length + (_note?.Text.Length ?? 0));
         for (var row = _firstRow; row <= _lastRow; row++) Count(PieceAt(row));
         foreach (var line in _headers) Count(PieceOf(line, 0));
         var (first, last) = PreviewedRows;
@@ -335,6 +337,8 @@ public sealed partial class CodeView
         var x = Area.X + Area.Width - width;
         for (var index = 0; index < Math.Min(_matches.Count, MostOverviewMarks); index++) At(_matches[index].Start, _colors.CurrentMatch);
         for (var index = 0; index < Math.Min(_inks.Marks.Count, MostOverviewMarks); index++) At(_inks.Marks[index].Start, _markColors[_inks.Marks[index].Ink]);
+        foreach (var line in _inks.Bookmarks)
+            if (line < _document.LineCount) At(_document.Buffer.LineStart(line), _markColors[(int)MarkKind.Info]);
 
         void At(int offset, Color color) =>
             Rectangle(x, Area.Y + (float)PieceWith(offset).Row / Rows.RowCount * (Area.Height - height), width, height, color);
